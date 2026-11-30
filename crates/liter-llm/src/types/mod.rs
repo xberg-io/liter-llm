@@ -26,6 +26,7 @@ pub mod rerank;
 pub mod responses;
 #[allow(missing_docs)]
 pub mod search;
+pub mod stream_accumulator;
 pub mod thinking;
 
 pub use audio::*;
@@ -42,4 +43,5 @@ pub use raw::*;
 pub use rerank::*;
 pub use responses::*;
 pub use search::*;
+pub use stream_accumulator::*;
 pub use thinking::*;

@@ -1,0 +1,33 @@
+{
+  "openai_usage": {
+    "content": "Hi there!",
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 8,
+      "total_tokens": 18
+    },
+    "finish_reason": "stop"
+  },
+  "openai_tool_calls": {
+    "tool_calls": [
+      {
+        "id": "call_1",
+        "name": "get_weather",
+        "arguments": "{\"location\":\"NYC\"}"
+      }
+    ],
+    "finish_reason": "tool_calls"
+  },
+  "anthropic": {
+    "content": "One Two Three",
+    "finish_reason": "stop"
+  },
+  "gemini": {
+    "content": "One Two Three",
+    "finish_reason": "stop"
+  },
+  "bedrock": {
+    "content": "One Two Three",
+    "finish_reason": "stop"
+  }
+}
