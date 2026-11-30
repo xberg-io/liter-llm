@@ -20,9 +20,13 @@ use crate::types::FinishReason;
 ///   [`LlmRequest::ListModels`].
 /// - `gen_ai.system` — the provider prefix extracted from the model name (e.g.
 ///   `"openai"` for `"openai/gpt-4"`), or `""` when absent.
+/// - `gen_ai.provider.name` — the same provider value under the current GenAI
+///   semantic-convention key.
 /// - `gen_ai.usage.input_tokens` — populated on successful chat / embed
-///   responses where usage data is present.
-/// - `gen_ai.usage.output_tokens` — populated on successful chat responses.
+///   responses where usage data is present, and on streamed chat responses once
+///   the stream ends.
+/// - `gen_ai.usage.output_tokens` — populated on successful chat responses, and
+///   on streamed chat responses once the stream ends.
 /// - `gen_ai.response.id` — the completion ID from the response.
 /// - `gen_ai.response.model` — the actual model used (may differ from requested).
 /// - `gen_ai.response.finish_reasons` — space-separated finish reasons from
@@ -81,6 +85,7 @@ where
             gen_ai.operation.name = operation_name,
             gen_ai.request.model = %model,
             gen_ai.system = system,
+            gen_ai.provider.name = system,
             gen_ai.usage.input_tokens = tracing::field::Empty,
             gen_ai.usage.output_tokens = tracing::field::Empty,
             gen_ai.response.id = tracing::field::Empty,
@@ -95,6 +100,19 @@ where
         Box::pin(
             async move {
                 match fut.await {
+                    Ok(LlmResponse::ChatStream(stream)) => {
+                        // ~keep A stream only reports usage on its final chunk, so
+                        // ~keep record it once the stream ends rather than on the
+                        // ~keep `None` that `resp.usage()` returns at stream start.
+                        let span = tracing::Span::current();
+                        let wrapped = crate::tower::cost::observe_stream_usage(stream, move |usage| {
+                            if let Some(usage) = usage {
+                                span.record("gen_ai.usage.input_tokens", usage.prompt_tokens);
+                                span.record("gen_ai.usage.output_tokens", usage.completion_tokens);
+                            }
+                        });
+                        Ok(LlmResponse::ChatStream(wrapped))
+                    }
                     Ok(resp) => {
                         record_response(&tracing::Span::current(), &resp);
                         Ok(resp)
@@ -205,10 +223,13 @@ mod tests {
     use tracing::span::{Attributes, Id, Record};
     use tracing::{Event, Metadata, Subscriber};
 
+    use futures_util::StreamExt as _;
+
     use super::*;
     use crate::tower::service::LlmService;
-    use crate::tower::tests_common::{MockClient, chat_req};
-    use crate::tower::types::LlmRequest;
+    use crate::tower::tests_common::{MockClient, StreamingClient, chat_req};
+    use crate::tower::types::{LlmRequest, LlmResponse};
+    use crate::types::Usage;
 
     /// A captured span: its declared field-name schema (from [`Metadata`],
     /// which lists every field named in the `tracing::info_span!` macro
@@ -413,6 +434,7 @@ mod tests {
             vec![
                 "error.type",
                 "gen_ai.operation.name",
+                "gen_ai.provider.name",
                 "gen_ai.request.model",
                 "gen_ai.response.finish_reasons",
                 "gen_ai.response.id",
@@ -458,6 +480,7 @@ mod tests {
 
         assert_eq!(get("gen_ai.operation.name"), Some("chat"));
         assert_eq!(get("gen_ai.system"), Some("openai"));
+        assert_eq!(get("gen_ai.provider.name"), get("gen_ai.system"));
         assert_eq!(get("gen_ai.request.model"), Some("openai/gpt-4"));
         assert_eq!(get("gen_ai.response.id"), Some("test-id"));
         assert_eq!(get("gen_ai.response.model"), Some("openai/gpt-4"));
@@ -468,6 +491,47 @@ mod tests {
             !span.values.contains_key("error.type"),
             "error.type must not be recorded on a successful response"
         );
+    }
+
+    /// A streamed response only reports usage on its final chunk, so the span's
+    /// `gen_ai.usage.*` attributes must be recorded when the stream ends, not
+    /// when `TracingService::call` returns the stream.
+    ///
+    /// Revert line: dropping the `LlmResponse::ChatStream` wrap in
+    /// `TracingService::call` (so the stream falls through to `record_response`,
+    /// which sees `None` from `resp.usage()`) leaves both token attributes
+    /// unrecorded and the assertions below observe `None`.
+    #[tokio::test]
+    async fn gen_ai_span_records_usage_when_stream_completes() {
+        let capture = SpanCapture::default();
+        let subscriber = RecordingSubscriber {
+            capture: capture.clone(),
+        };
+        let _guard = tracing::subscriber::set_default(subscriber);
+
+        let usage = Usage {
+            prompt_tokens: 42,
+            completion_tokens: 7,
+            total_tokens: 49,
+            prompt_tokens_details: None,
+            completion_tokens_details: None,
+        };
+        let inner = LlmService::new(StreamingClient::new(usage));
+        let mut svc = TracingLayer.layer(inner);
+
+        let resp = svc
+            .call(LlmRequest::ChatStream(chat_req("openai/gpt-4")))
+            .await
+            .expect("should succeed");
+        let LlmResponse::ChatStream(mut stream) = resp else {
+            panic!("expected a ChatStream response");
+        };
+        while stream.next().await.is_some() {}
+
+        let span = capture.only_span();
+        let get = |key: &str| span.values.get(key).map(String::as_str);
+        assert_eq!(get("gen_ai.usage.input_tokens"), Some("42"));
+        assert_eq!(get("gen_ai.usage.output_tokens"), Some("7"));
     }
 
     /// Verify `error.type` is recorded with the bounded `&'static str` from

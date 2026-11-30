@@ -21,8 +21,8 @@ use crate::types::rerank::{RerankRequest, RerankResponse};
 use crate::types::search::{SearchRequest, SearchResponse};
 use crate::types::{
     AssistantMessage, ChatCompletionChunk, ChatCompletionRequest, ChatCompletionResponse, Choice, EmbeddingObject,
-    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, PromptTokensDetails, SystemMessage,
-    Usage,
+    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, PromptTokensDetails, StreamChoice,
+    StreamDelta, SystemMessage, Usage,
 };
 
 /// A stream that yields no items.
@@ -32,6 +32,116 @@ impl Stream for EmptyStream {
     type Item = Result<ChatCompletionChunk>;
     fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         Poll::Ready(None)
+    }
+}
+
+/// A stream that yields a fixed sequence of chunks then ends.
+pub struct VecStream {
+    /// Chunks to yield, in order.
+    pub items: std::collections::VecDeque<Result<ChatCompletionChunk>>,
+}
+
+impl Stream for VecStream {
+    type Item = Result<ChatCompletionChunk>;
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(self.items.pop_front())
+    }
+}
+
+/// A client whose `chat_stream` yields one usage-less chunk and then a final
+/// chunk carrying `usage` and a `stop` finish reason; every other method
+/// delegates to an inner [`MockClient`].
+#[derive(Clone)]
+pub struct StreamingClient {
+    inner: MockClient,
+    usage: Usage,
+}
+
+impl StreamingClient {
+    /// Build a streaming client that reports `usage` on its final chunk.
+    pub fn new(usage: Usage) -> Self {
+        Self {
+            inner: MockClient::ok(),
+            usage,
+        }
+    }
+}
+
+impl LlmClient for StreamingClient {
+    fn chat(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        self.inner.chat(req)
+    }
+
+    fn chat_stream(
+        &self,
+        req: ChatCompletionRequest,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        let usage = self.usage.clone();
+        let model = req.model.clone();
+        Box::pin(async move {
+            let chunk = |usage: Option<Usage>, finish_reason: Option<FinishReason>| {
+                let choices = finish_reason.map_or_else(Vec::new, |finish_reason| {
+                    vec![StreamChoice {
+                        index: 0,
+                        delta: StreamDelta::default(),
+                        finish_reason: Some(finish_reason),
+                    }]
+                });
+                Ok(ChatCompletionChunk {
+                    id: "chunk".into(),
+                    object: "chat.completion.chunk".into(),
+                    created: 0,
+                    model: model.clone(),
+                    choices,
+                    usage,
+                    system_fingerprint: None,
+                    service_tier: None,
+                })
+            };
+            let stream: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(VecStream {
+                items: std::collections::VecDeque::from([
+                    chunk(None, None),
+                    chunk(Some(usage), Some(FinishReason::Stop)),
+                ]),
+            });
+            Ok(stream)
+        })
+    }
+
+    fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        self.inner.embed(req)
+    }
+
+    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
+        self.inner.list_models()
+    }
+
+    fn image_generate(&self, req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>> {
+        self.inner.image_generate(req)
+    }
+
+    fn speech(&self, req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>> {
+        self.inner.speech(req)
+    }
+
+    fn transcribe(&self, req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>> {
+        self.inner.transcribe(req)
+    }
+
+    fn moderate(&self, req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>> {
+        self.inner.moderate(req)
+    }
+
+    fn rerank(&self, req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>> {
+        self.inner.rerank(req)
+    }
+
+    fn search(&self, req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>> {
+        self.inner.search(req)
+    }
+
+    fn ocr(&self, req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>> {
+        self.inner.ocr(req)
     }
 }
 

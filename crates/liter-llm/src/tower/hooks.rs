@@ -34,20 +34,23 @@ use std::cell::Cell;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Instant;
 
+use futures_core::Stream;
 use futures_util::FutureExt as _;
 use tower::Layer;
 use tower::Service;
 
 use super::cache::CACHE_STATE_CELL;
 use super::types::{LlmRequest, LlmResponse};
-use crate::client::BoxFuture;
+use crate::client::{BoxFuture, BoxStream};
 use crate::error::{LiterLlmError, Result};
 use crate::observability::usage::{CacheState, UsageEvent, UsageEventOutcome, UsageSinkErased};
+use crate::tenant::TenantId;
+use crate::types::{ChatCompletionChunk, Usage};
 
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -250,6 +253,14 @@ impl Completion<'_> {
             }
         }
 
+        let resp = match resp {
+            // ~keep A stream reports usage only on its final chunk, so its event
+            // ~keep cannot be built here. Defer it to stream end instead of
+            // ~keep emitting the zero-token event `resp.usage()` would produce.
+            LlmResponse::ChatStream(stream) => return Ok(self.defer_stream(stream)),
+            other => other,
+        };
+
         if let Some(guard) = self.cancel_guard.take() {
             guard.disarm();
         }
@@ -274,6 +285,82 @@ impl Completion<'_> {
         }
 
         Ok(resp)
+    }
+
+    /// Defer the usage event of a streamed response until the stream ends.
+    ///
+    /// The cancellation guard stays armed inside the completion callback: a
+    /// stream that runs to completion disarms it and emits one event with the
+    /// final usage, finish reason and outcome, while a stream the caller drops
+    /// leaves it armed so its `Drop` emits the single `Cancelled` event.
+    fn defer_stream(self, stream: BoxStream<'static, Result<ChatCompletionChunk>>) -> LlmResponse {
+        let Some(sink) = self.usage_sink else {
+            return LlmResponse::ChatStream(stream);
+        };
+
+        let identity = UsageEventIdentity::from_request(self.req);
+        let state = Arc::new(Mutex::new(StreamEventState::default()));
+        let latency_ms = self.latency_ms;
+        let cache_state = self.cache_state;
+        let guard = self.cancel_guard;
+
+        let tracked: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(StreamEventTracker {
+            inner: stream,
+            state: Arc::clone(&state),
+        });
+        let callback_state = Arc::clone(&state);
+
+        let wrapped = crate::tower::cost::observe_stream_usage(tracked, move |usage| {
+            let (abandoned, errored, finish_reason) = match callback_state.lock() {
+                Ok(mut state) => (state.abandoned, state.errored, state.finish_reason.take()),
+                Err(_) => (false, false, None),
+            };
+
+            if abandoned {
+                // ~keep Keep the guard armed: dropping it emits the single
+                // ~keep Cancelled event for the stream the caller abandoned.
+                return;
+            }
+
+            if let Some(guard) = guard {
+                guard.disarm();
+            }
+
+            let outcome = if errored {
+                UsageEventOutcome::Error
+            } else {
+                UsageEventOutcome::Success
+            };
+            let event = build_usage_event_from_parts(
+                &identity,
+                UsageEventResponse {
+                    usage: usage.as_ref(),
+                    effective_model: None,
+                    finish_reason,
+                },
+                latency_ms,
+                outcome,
+                cache_state,
+            );
+
+            // ~keep The callback runs synchronously inside `poll_next`; spawn so
+            // ~keep a slow sink never blocks the caller draining the stream.
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    if let Err(err) = sink.emit_erased(event).await {
+                        tracing::warn!(
+                            target: "gen_ai.usage",
+                            error = %err,
+                            "usage sink emit failed for streamed request"
+                        );
+                    }
+                });
+            } else {
+                tracing::warn!("no Tokio runtime available to emit the streamed usage event");
+            }
+        });
+
+        LlmResponse::ChatStream(Box::pin(AbandonAwareStream { inner: wrapped, state }))
     }
 
     async fn on_error(mut self, err: LiterLlmError) -> Result<LlmResponse> {
@@ -306,6 +393,84 @@ impl Completion<'_> {
         }
 
         Err(err)
+    }
+}
+
+/// Observations from a chat stream that are only known once it ends.
+#[derive(Default)]
+struct StreamEventState {
+    /// Last non-`None` `finish_reason` seen on a chunk.
+    finish_reason: Option<String>,
+    /// Whether the stream yielded an error item.
+    errored: bool,
+    /// Whether the caller dropped the stream before it ended.
+    abandoned: bool,
+}
+
+/// Pass-through stream adapter that records the finish reason and error status
+/// needed by the deferred usage event.
+struct StreamEventTracker {
+    inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+    state: Arc<Mutex<StreamEventState>>,
+}
+
+impl Stream for StreamEventTracker {
+    type Item = Result<ChatCompletionChunk>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        match this.inner.as_mut().poll_next(cx) {
+            Poll::Ready(Some(Ok(chunk))) => {
+                if let Some(reason) = chunk
+                    .choices
+                    .iter()
+                    .filter_map(|c| c.finish_reason.as_ref())
+                    .next_back()
+                    && let Ok(mut state) = this.state.lock()
+                {
+                    state.finish_reason = Some(format!("{reason:?}").to_lowercase());
+                }
+                Poll::Ready(Some(Ok(chunk)))
+            }
+            Poll::Ready(Some(Err(err))) => {
+                if let Ok(mut state) = this.state.lock() {
+                    state.errored = true;
+                }
+                Poll::Ready(Some(Err(err)))
+            }
+            Poll::Ready(None) => Poll::Ready(None),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+/// Stream wrapper that flags abandonment before the inner
+/// `observe_stream_usage` adapter's `Drop` drains the stream.
+///
+/// The flag makes that completion callback skip the success/error event, leaving
+/// the still-armed cancellation guard to emit the single `Cancelled` event. A
+/// stream that already errored is not treated as abandoned: its error outcome
+/// wins over cancellation.
+struct AbandonAwareStream {
+    inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+    state: Arc<Mutex<StreamEventState>>,
+}
+
+impl Stream for AbandonAwareStream {
+    type Item = Result<ChatCompletionChunk>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.get_mut().inner.as_mut().poll_next(cx)
+    }
+}
+
+impl Drop for AbandonAwareStream {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock()
+            && !state.errored
+        {
+            state.abandoned = true;
+        }
     }
 }
 
@@ -404,6 +569,27 @@ fn effective_model_from_response(resp: &LlmResponse) -> Option<String> {
     }
 }
 
+/// Owned request fields needed to build a usage event once the request borrow
+/// has ended (the streamed-response path builds its event after `call` returns).
+struct UsageEventIdentity {
+    tenant_id: Option<TenantId>,
+    request_id: String,
+    model: String,
+    provider: String,
+}
+
+impl UsageEventIdentity {
+    fn from_request(req: &LlmRequest) -> Self {
+        let model = req.model().unwrap_or("").to_owned();
+        Self {
+            tenant_id: req.tenant_id.clone(),
+            request_id: request_id(req),
+            provider: provider_from_model(&model),
+            model,
+        }
+    }
+}
+
 /// Build a `UsageEvent` from a successful response.
 fn build_usage_event(
     req: &LlmRequest,
@@ -412,22 +598,6 @@ fn build_usage_event(
     outcome: UsageEventOutcome,
     cache_state: CacheState,
 ) -> UsageEvent {
-    let model = req.model().unwrap_or("").to_owned();
-    let provider = provider_from_model(&model);
-
-    let usage = resp.usage();
-    let (prompt_tokens, completion_tokens, cached_tokens, total_tokens) = usage
-        .map(|u| {
-            let cached = u.prompt_tokens_details.as_ref().map_or(0, |d| d.cached_tokens);
-            (u.prompt_tokens, u.completion_tokens, cached, u.total_tokens)
-        })
-        .unwrap_or((0, 0, 0, 0));
-
-    let cost_usd = usage
-        .and_then(|usage| crate::cost::usage_cost(&model, usage))
-        .and_then(|f| rust_decimal::Decimal::try_from(f).ok())
-        .unwrap_or(rust_decimal::Decimal::ZERO);
-
     let finish_reason = match resp {
         LlmResponse::Chat(r) => r
             .choices
@@ -437,21 +607,65 @@ fn build_usage_event(
         _ => None,
     };
 
-    let effective_model = effective_model_from_response(resp);
+    build_usage_event_from_parts(
+        &UsageEventIdentity::from_request(req),
+        UsageEventResponse {
+            usage: resp.usage(),
+            effective_model: effective_model_from_response(resp),
+            finish_reason,
+        },
+        latency_ms,
+        outcome,
+        cache_state,
+    )
+}
+
+/// Response-derived fields for a usage event.
+struct UsageEventResponse<'a> {
+    usage: Option<&'a Usage>,
+    effective_model: Option<String>,
+    finish_reason: Option<String>,
+}
+
+/// Build a `UsageEvent` from already-extracted response fields.
+fn build_usage_event_from_parts(
+    identity: &UsageEventIdentity,
+    response: UsageEventResponse<'_>,
+    latency_ms: u64,
+    outcome: UsageEventOutcome,
+    cache_state: CacheState,
+) -> UsageEvent {
+    let usage = response.usage;
+    let prompt_tokens = usage.map_or(0, |u| u.prompt_tokens);
+    let completion_tokens = usage.map_or(0, |u| u.completion_tokens);
+    let total_tokens = usage.map_or(0, |u| u.total_tokens);
+    let prompt_details = usage.and_then(|u| u.prompt_tokens_details.as_ref());
+    let cached_tokens = prompt_details.map_or(0, |d| d.cached_tokens);
+    let cache_creation_tokens = prompt_details.map_or(0, |d| d.cache_creation_tokens);
+    let reasoning_tokens = usage
+        .and_then(|u| u.completion_tokens_details.as_ref())
+        .map_or(0, |d| d.reasoning_tokens);
+
+    let cost_usd = usage
+        .and_then(|usage| crate::cost::usage_cost(&identity.model, usage))
+        .and_then(|f| rust_decimal::Decimal::try_from(f).ok())
+        .unwrap_or(rust_decimal::Decimal::ZERO);
 
     UsageEvent {
-        tenant_id: req.tenant_id.clone(),
-        request_id: request_id(req),
-        model,
-        provider,
+        tenant_id: identity.tenant_id.clone(),
+        request_id: identity.request_id.clone(),
+        model: identity.model.clone(),
+        provider: identity.provider.clone(),
         prompt_tokens,
         completion_tokens,
         cached_tokens,
+        cache_creation_tokens,
+        reasoning_tokens,
         total_tokens,
         cost_usd,
         cache_state,
-        effective_model,
-        finish_reason,
+        effective_model: response.effective_model,
+        finish_reason: response.finish_reason,
         outcome,
         latency_ms,
         metadata: std::collections::HashMap::new(),
@@ -466,405 +680,18 @@ fn build_error_usage_event(
     outcome: UsageEventOutcome,
     cache_state: CacheState,
 ) -> UsageEvent {
-    let model = req.model().unwrap_or("").to_owned();
-    let provider = provider_from_model(&model);
-
-    UsageEvent {
-        tenant_id: req.tenant_id.clone(),
-        request_id: request_id(req),
-        model,
-        provider,
-        prompt_tokens: 0,
-        completion_tokens: 0,
-        cached_tokens: 0,
-        total_tokens: 0,
-        cost_usd: rust_decimal::Decimal::ZERO,
-        cache_state,
-        effective_model: None,
-        finish_reason: None,
-        outcome,
+    build_usage_event_from_parts(
+        &UsageEventIdentity::from_request(req),
+        UsageEventResponse {
+            usage: None,
+            effective_model: None,
+            finish_reason: None,
+        },
         latency_ms,
-        metadata: std::collections::HashMap::new(),
-        received_at: std::time::SystemTime::now(),
-    }
+        outcome,
+        cache_state,
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use super::*;
-    use crate::observability::UsageSink;
-    use crate::observability::usage::{UsageEvent, UsageSinkError};
-    use crate::tower::service::LlmService;
-    use crate::tower::tests_common::{
-        CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req, make_chat_response,
-    };
-    use crate::tower::types::{LlmRequest, LlmResponse};
-
-    /// In-test sink that records every received event.
-    #[derive(Default)]
-    struct VecSink {
-        events: Arc<std::sync::Mutex<Vec<UsageEvent>>>,
-    }
-
-    impl VecSink {
-        #[allow(dead_code)]
-        fn collected(&self) -> Vec<UsageEvent> {
-            self.events.lock().expect("lock poisoned").clone()
-        }
-    }
-
-    impl UsageSink for VecSink {
-        async fn emit(&self, event: UsageEvent) -> std::result::Result<(), UsageSinkError> {
-            self.events.lock().expect("lock poisoned").push(event);
-            Ok(())
-        }
-    }
-
-    /// Sink that waits 500 ms before completing — used to verify non-blocking
-    /// behaviour on the response path.
-    #[derive(Default)]
-    struct SlowSink {
-        events: Arc<std::sync::Mutex<Vec<UsageEvent>>>,
-    }
-
-    impl UsageSink for SlowSink {
-        async fn emit(&self, event: UsageEvent) -> std::result::Result<(), UsageSinkError> {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            self.events.lock().expect("lock poisoned").push(event);
-            Ok(())
-        }
-    }
-
-    /// A hook that records how many times each callback was invoked.
-    struct CountingHook {
-        on_request_count: AtomicUsize,
-        on_response_count: AtomicUsize,
-        on_error_count: AtomicUsize,
-    }
-
-    impl CountingHook {
-        fn new() -> Self {
-            Self {
-                on_request_count: AtomicUsize::new(0),
-                on_response_count: AtomicUsize::new(0),
-                on_error_count: AtomicUsize::new(0),
-            }
-        }
-    }
-
-    impl LlmHook for CountingHook {
-        fn on_request(&self, _req: &LlmRequest) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
-            self.on_request_count.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async { Ok(()) })
-        }
-
-        fn on_response(&self, _req: &LlmRequest, _resp: &LlmResponse) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-            self.on_response_count.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async {})
-        }
-
-        fn on_error(&self, _req: &LlmRequest, _err: &LiterLlmError) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-            self.on_error_count.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async {})
-        }
-    }
-
-    /// A hook that rejects all requests (guardrail).
-    struct RejectAllHook;
-
-    impl LlmHook for RejectAllHook {
-        fn on_request(&self, _req: &LlmRequest) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
-            Box::pin(async {
-                Err(LiterLlmError::HookRejected {
-                    message: "rejected by guardrail".into(),
-                })
-            })
-        }
-    }
-
-    /// A hook that records its invocation order into a shared vector.
-    struct OrderTrackingHook {
-        id: usize,
-        order: Arc<std::sync::Mutex<Vec<usize>>>,
-    }
-
-    impl LlmHook for OrderTrackingHook {
-        fn on_request(&self, _req: &LlmRequest) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
-            self.order.lock().expect("lock poisoned").push(self.id);
-            Box::pin(async { Ok(()) })
-        }
-
-        fn on_response(&self, _req: &LlmRequest, _resp: &LlmResponse) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-            self.order.lock().expect("lock poisoned").push(self.id + 100);
-            Box::pin(async {})
-        }
-    }
-
-    #[tokio::test]
-    async fn on_request_hook_is_called() {
-        let hook = Arc::new(CountingHook::new());
-        let inner = LlmService::new(MockClient::ok());
-        let mut svc = HooksLayer::single(Arc::clone(&hook) as Arc<dyn LlmHook>).layer(inner);
-
-        let _resp = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect("should succeed");
-
-        assert_eq!(hook.on_request_count.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn on_response_hook_is_called_on_success() {
-        let hook = Arc::new(CountingHook::new());
-        let inner = LlmService::new(MockClient::ok());
-        let mut svc = HooksLayer::single(Arc::clone(&hook) as Arc<dyn LlmHook>).layer(inner);
-
-        let _resp = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect("should succeed");
-
-        assert_eq!(hook.on_response_count.load(Ordering::SeqCst), 1);
-        assert_eq!(hook.on_error_count.load(Ordering::SeqCst), 0);
-    }
-
-    #[tokio::test]
-    async fn on_error_hook_is_called_on_failure() {
-        let hook = Arc::new(CountingHook::new());
-        let inner = LlmService::new(MockClient::failing_timeout());
-        let mut svc = HooksLayer::single(Arc::clone(&hook) as Arc<dyn LlmHook>).layer(inner);
-
-        let err = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect_err("should fail");
-
-        assert!(matches!(err, LiterLlmError::Timeout));
-        assert_eq!(hook.on_error_count.load(Ordering::SeqCst), 1);
-        assert_eq!(hook.on_response_count.load(Ordering::SeqCst), 0);
-    }
-
-    #[tokio::test]
-    async fn guardrail_rejection_short_circuits_inner_service() {
-        let mock = MockClient::ok();
-        let call_count = Arc::clone(&mock.call_count);
-        let inner = LlmService::new(mock);
-        let mut svc = HooksLayer::single(Arc::new(RejectAllHook) as Arc<dyn LlmHook>).layer(inner);
-
-        let err = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect_err("should be rejected by guardrail");
-
-        assert!(matches!(err, LiterLlmError::HookRejected { .. }));
-        assert_eq!(call_count.load(Ordering::SeqCst), 0);
-    }
-
-    /// A layer that does its accounting in the *synchronous* body of `call`, the way
-    /// `ModelRateLimitService` increments its RPM counter, rather than inside the returned
-    /// future. `MockClient` counts inside its async body, so it cannot observe whether the
-    /// inner service was entered — only a synchronous counter can.
-    #[derive(Clone)]
-    struct SyncCountingService {
-        entered: Arc<AtomicUsize>,
-        inner: LlmService<MockClient>,
-    }
-
-    impl SyncCountingService {
-        fn new(entered: Arc<AtomicUsize>) -> Self {
-            Self {
-                entered,
-                inner: LlmService::new(MockClient::ok()),
-            }
-        }
-    }
-
-    impl Service<LlmRequest> for SyncCountingService {
-        type Response = LlmResponse;
-        type Error = LiterLlmError;
-        type Future = BoxFuture<'static, Result<LlmResponse>>;
-
-        fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<()>> {
-            self.inner.poll_ready(cx)
-        }
-
-        fn call(&mut self, req: LlmRequest) -> Self::Future {
-            self.entered.fetch_add(1, Ordering::SeqCst);
-            self.inner.call(req)
-        }
-    }
-
-    /// Regression test: `call` used to invoke `self.inner.call(req)` before the `on_request`
-    /// loop, so a hook rejection still ran every inner layer's synchronous body. Under the
-    /// real stack that meant a hook-rejected request consumed an RPM slot, letting a burst of
-    /// rejected traffic starve legitimate requests.
-    ///
-    /// Revert line: move `let mut inner = std::mem::replace(...)` back to
-    /// `let fut = self.inner.call(req);` above the `Box::pin`, and call `fut.await` below.
-    #[tokio::test]
-    async fn hook_rejection_does_not_enter_the_inner_service() {
-        let entered = Arc::new(AtomicUsize::new(0));
-        let inner = SyncCountingService::new(Arc::clone(&entered));
-        let mut svc = HooksLayer::single(Arc::new(RejectAllHook) as Arc<dyn LlmHook>).layer(inner);
-
-        let err = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect_err("the hook rejects every request");
-
-        assert!(matches!(err, LiterLlmError::HookRejected { .. }));
-        assert_eq!(
-            entered.load(Ordering::SeqCst),
-            0,
-            "a hook-rejected request must not enter the inner service at all"
-        );
-    }
-
-    /// The counterpart: a request the hooks allow must still reach the inner service exactly
-    /// once, so the fix above cannot be satisfied by never calling inner at all.
-    #[tokio::test]
-    async fn accepted_request_enters_the_inner_service_exactly_once() {
-        let entered = Arc::new(AtomicUsize::new(0));
-        let inner = SyncCountingService::new(Arc::clone(&entered));
-        let mut svc = HooksLayer::new(Vec::new()).layer(inner);
-
-        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect("no hooks are registered, so the request must pass through");
-
-        assert_eq!(entered.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn multiple_hooks_called_in_registration_order() {
-        let order = Arc::new(std::sync::Mutex::new(Vec::new()));
-
-        let hooks: Vec<Arc<dyn LlmHook>> = vec![
-            Arc::new(OrderTrackingHook {
-                id: 1,
-                order: Arc::clone(&order),
-            }),
-            Arc::new(OrderTrackingHook {
-                id: 2,
-                order: Arc::clone(&order),
-            }),
-            Arc::new(OrderTrackingHook {
-                id: 3,
-                order: Arc::clone(&order),
-            }),
-        ];
-
-        let inner = LlmService::new(MockClient::ok());
-        let mut svc = HooksLayer::new(hooks).layer(inner);
-
-        let _resp = svc
-            .call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect("should succeed");
-
-        let recorded = order.lock().expect("lock poisoned").clone();
-        assert_eq!(recorded, vec![1, 2, 3, 101, 102, 103]);
-    }
-
-    /// Verify that a slow sink does not block the caller's response path.
-    ///
-    /// The `SlowSink` sleeps 500 ms in `emit`; the request must return in
-    /// under 100 ms because the sink is spawned detached.
-    #[tokio::test]
-    async fn sink_does_not_block_response_path() {
-        let sink = Arc::new(SlowSink::default());
-        let inner = LlmService::new(MockClient::ok());
-        let mut svc = HooksLayer::new(vec![]).with_usage_sink(Arc::clone(&sink)).layer(inner);
-
-        let t0 = tokio::time::Instant::now();
-        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
-            .await
-            .expect("should succeed");
-        let elapsed = t0.elapsed();
-
-        assert!(
-            elapsed < std::time::Duration::from_millis(100),
-            "response should return in <100 ms even with a slow sink; got {elapsed:?}"
-        );
-    }
-
-    /// When the response future is dropped before completion, the
-    /// `CancellationGuard` must fire exactly one `Cancelled` event.
-    #[tokio::test]
-    async fn cancelled_outcome_emitted_when_future_dropped() {
-        use std::task::{Context, Poll};
-
-        use tower::Service as _;
-
-        #[derive(Clone)]
-        struct PendingService;
-
-        impl tower::Service<LlmRequest> for PendingService {
-            type Response = LlmResponse;
-            type Error = LiterLlmError;
-            type Future = BoxFuture<'static, Result<LlmResponse>>;
-
-            fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<()>> {
-                Poll::Ready(Ok(()))
-            }
-
-            fn call(&mut self, _req: LlmRequest) -> Self::Future {
-                Box::pin(std::future::pending())
-            }
-        }
-
-        let sink = Arc::new(VecSink::default());
-        let events_ref = Arc::clone(&sink.events);
-
-        let mut svc = HooksLayer::new(vec![]).with_usage_sink(sink).layer(PendingService);
-
-        let handle = tokio::spawn(async move { svc.call(LlmRequest::Chat(chat_req("gpt-4"))).await });
-
-        tokio::task::yield_now().await;
-
-        handle.abort();
-        let _ = handle.await;
-
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-
-        let collected = events_ref.lock().expect("lock poisoned").clone();
-        assert_eq!(collected.len(), 1, "exactly one Cancelled event must be emitted");
-        assert_eq!(
-            collected[0].outcome,
-            crate::observability::UsageEventOutcome::Cancelled,
-            "outcome must be Cancelled"
-        );
-    }
-
-    /// The usage event prices cache reads and writes through the same path as
-    /// every other layer, so its `cost_usd` carries the cache-write surcharge.
-    #[test]
-    fn usage_event_prices_cache_creation_tokens() {
-        let req = LlmRequest::Chat(chat_req(CACHE_PRICED_MODEL));
-        let mut resp = make_chat_response(CACHE_PRICED_MODEL);
-        resp.usage = Some(cache_priced_usage());
-
-        let event = build_usage_event(
-            &req,
-            &LlmResponse::Chat(resp),
-            0,
-            crate::observability::UsageEventOutcome::Success,
-            crate::observability::CacheState::Bypass,
-        );
-
-        let cost_usd: f64 = event
-            .cost_usd
-            .to_string()
-            .parse()
-            .expect("a priced usage must produce a decimal cost");
-        assert!(
-            (cost_usd - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
-            "expected {}, got {cost_usd}",
-            CACHE_PRICED_USAGE_COST
-        );
-    }
-}
+mod tests;

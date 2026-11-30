@@ -28,6 +28,8 @@
 //! Every instrument observation carries the following key-value pairs from
 //! the GenAI semantic conventions:
 //! - `gen_ai.system` — provider prefix (e.g. `"openai"`).
+//! - `gen_ai.provider.name` — the same provider prefix under the current GenAI
+//!   semantic-convention key.
 //! - `gen_ai.request.model` — the model name from the request.
 //! - `gen_ai.response.model` — the model from the response (may differ).
 //! - `gen_ai.operation.name` — `"chat"`, `"embeddings"`, etc.
@@ -241,9 +243,10 @@ mod inner {
     }
 
     /// Retrieve or build the STATIC subset of GenAI attributes for a (system,
-    /// model) pair: `gen_ai.system` and `gen_ai.request.model`.
+    /// model) pair: `gen_ai.system`, `gen_ai.provider.name` and
+    /// `gen_ai.request.model`.
     ///
-    /// ~keep Only these two fields are safe to key a process-wide cache on.
+    /// ~keep Only these static fields are safe to key a process-wide cache on.
     /// ~keep `gen_ai.response.model` and `gen_ai.operation.name` vary *per call*
     /// ~keep even for the same (system, model) — the response model can differ
     /// ~keep from the request model, and `req.model()` is `None` (so `model` is
@@ -268,6 +271,7 @@ mod inner {
         let attrs: Arc<[KeyValue]> = Arc::from(
             vec![
                 KeyValue::new("gen_ai.system", system_arc.to_string()),
+                KeyValue::new("gen_ai.provider.name", system_arc.to_string()),
                 KeyValue::new("gen_ai.request.model", model_arc.to_string()),
             ]
             .into_boxed_slice(),
@@ -514,6 +518,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", system.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", system.to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.operation.name", operation.to_owned()),
                 ],
@@ -539,6 +544,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", system.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", system.to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                 ],
             );
@@ -555,6 +561,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", system.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", system.to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.operation.name", operation.to_owned()),
                 ],
@@ -573,6 +580,7 @@ mod inner {
                 cost_usd,
                 &[
                     KeyValue::new("gen_ai.system", system.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", system.to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.operation.name", operation.to_owned()),
                 ],
@@ -611,6 +619,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", resolve_system(system, model).to_owned()),
+                    KeyValue::new("gen_ai.provider.name", resolve_system(system, model).to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.cache.tier", tier.to_owned()),
                 ],
@@ -632,6 +641,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", resolve_system(system, model).to_owned()),
+                    KeyValue::new("gen_ai.provider.name", resolve_system(system, model).to_owned()),
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.cache.tier", tier.to_owned()),
                 ],
@@ -658,6 +668,7 @@ mod inner {
             let mut attrs = vec![
                 KeyValue::new("gen_ai.request.model", model.to_owned()),
                 KeyValue::new("gen_ai.system", provider.to_owned()),
+                KeyValue::new("gen_ai.provider.name", provider.to_owned()),
             ];
             if let Some(tenant) = tenant_id {
                 attrs.push(KeyValue::new("gen_ai.budget.tenant_id", tenant.to_owned()));
@@ -690,6 +701,7 @@ mod inner {
                 &[
                     KeyValue::new("gen_ai.request.model", model.to_owned()),
                     KeyValue::new("gen_ai.system", provider.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", provider.to_owned()),
                     KeyValue::new("gen_ai.budget.dimension", dimension.to_owned()),
                 ],
             );
@@ -702,9 +714,13 @@ mod inner {
     /// If the meter has not been initialized, this call is a no-op.
     pub fn record_realtime_session_duration(provider: &str, duration_secs: f64) {
         if let Some(instr) = instruments() {
-            instr
-                .realtime_session_duration
-                .record(duration_secs, &[KeyValue::new("gen_ai.system", provider.to_owned())]);
+            instr.realtime_session_duration.record(
+                duration_secs,
+                &[
+                    KeyValue::new("gen_ai.system", provider.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", provider.to_owned()),
+                ],
+            );
         }
     }
 
@@ -720,6 +736,7 @@ mod inner {
                 1,
                 &[
                     KeyValue::new("gen_ai.system", provider.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", provider.to_owned()),
                     KeyValue::new("gen_ai.realtime.direction", direction.to_owned()),
                     KeyValue::new("gen_ai.realtime.event_type", event_type.to_owned()),
                 ],
@@ -738,6 +755,7 @@ mod inner {
                 byte_count,
                 &[
                     KeyValue::new("gen_ai.system", provider.to_owned()),
+                    KeyValue::new("gen_ai.provider.name", provider.to_owned()),
                     KeyValue::new("gen_ai.realtime.direction", direction.to_owned()),
                 ],
             );
@@ -860,6 +878,26 @@ mod inner {
                 Arc::ptr_eq(&first, &second),
                 "expected the second lookup to reuse the cached Arc, not allocate a new one"
             );
+        }
+
+        /// GenAI semantic conventions replaced `gen_ai.system` with
+        /// `gen_ai.provider.name`; both are emitted so consumers reading either
+        /// key see the same provider.
+        ///
+        /// Revert line: deleting the `gen_ai.provider.name` entry from
+        /// `get_or_build_static_attrs` makes the first assertion observe `None`.
+        #[test]
+        fn base_attrs_carry_provider_name_matching_system() {
+            let attrs = build_base_attrs("openai", "gpt-4-provider-name-test", "gpt-4", "chat");
+            let value = |key: &str| {
+                attrs
+                    .iter()
+                    .find(|kv| kv.key.as_str() == key)
+                    .map(|kv| kv.value.as_str().into_owned())
+            };
+
+            assert_eq!(value("gen_ai.provider.name"), Some("openai".to_owned()));
+            assert_eq!(value("gen_ai.provider.name"), value("gen_ai.system"));
         }
 
         /// Regression for the attribute-cache poisoning bug: the cache used to be

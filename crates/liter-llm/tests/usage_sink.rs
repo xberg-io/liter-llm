@@ -35,6 +35,22 @@ impl UsageSink for VecSink {
     }
 }
 
+/// Wait for the detached sink task to deliver its first event, then return
+/// everything collected so far.
+async fn wait_for_first_event(sink: &VecSink) -> Vec<UsageEvent> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let events = sink.collected();
+            if !events.is_empty() {
+                return events;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("a usage event must be emitted")
+}
+
 mod helpers {
     use std::pin::Pin;
     use std::sync::Arc;
@@ -53,7 +69,8 @@ mod helpers {
     use liter_llm::types::search::{SearchRequest, SearchResponse};
     use liter_llm::types::{
         AssistantMessage, ChatCompletionChunk, ChatCompletionRequest, ChatCompletionResponse, Choice, EmbeddingObject,
-        EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, SystemMessage, Usage,
+        EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, StreamChoice, StreamDelta,
+        SystemMessage, Usage,
     };
 
     pub struct EmptyStream;
@@ -61,6 +78,114 @@ mod helpers {
         type Item = Result<ChatCompletionChunk>;
         fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
             Poll::Ready(None)
+        }
+    }
+
+    /// A stream that yields a fixed sequence of chunks then ends.
+    pub struct VecStream {
+        pub items: std::collections::VecDeque<Result<ChatCompletionChunk>>,
+    }
+
+    impl Stream for VecStream {
+        type Item = Result<ChatCompletionChunk>;
+        fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            Poll::Ready(self.items.pop_front())
+        }
+    }
+
+    /// A client whose `chat_stream` yields one usage-less chunk and then a final
+    /// chunk carrying `usage` and a `stop` finish reason; every other method
+    /// delegates to an inner [`OkClient`].
+    #[derive(Clone)]
+    pub struct StreamingClient {
+        inner: OkClient,
+        usage: Usage,
+    }
+
+    impl StreamingClient {
+        pub fn new(usage: Usage) -> Self {
+            Self {
+                inner: OkClient::new(),
+                usage,
+            }
+        }
+    }
+
+    impl LlmClient for StreamingClient {
+        fn chat(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+            self.inner.chat(req)
+        }
+
+        fn chat_stream(
+            &self,
+            req: ChatCompletionRequest,
+        ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+            let usage = self.usage.clone();
+            let model = req.model.clone();
+            Box::pin(async move {
+                let chunk = |usage: Option<Usage>, finish_reason: Option<FinishReason>| {
+                    let choices = finish_reason.map_or_else(Vec::new, |finish_reason| {
+                        vec![StreamChoice {
+                            index: 0,
+                            delta: StreamDelta::default(),
+                            finish_reason: Some(finish_reason),
+                        }]
+                    });
+                    Ok(ChatCompletionChunk {
+                        id: "chunk".into(),
+                        object: "chat.completion.chunk".into(),
+                        created: 0,
+                        model: model.clone(),
+                        choices,
+                        usage,
+                        system_fingerprint: None,
+                        service_tier: None,
+                    })
+                };
+                let stream: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(VecStream {
+                    items: std::collections::VecDeque::from([
+                        chunk(None, None),
+                        chunk(Some(usage), Some(FinishReason::Stop)),
+                    ]),
+                });
+                Ok(stream)
+            })
+        }
+
+        fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+            self.inner.embed(req)
+        }
+
+        fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
+            self.inner.list_models()
+        }
+
+        fn image_generate(&self, req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>> {
+            self.inner.image_generate(req)
+        }
+
+        fn speech(&self, req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>> {
+            self.inner.speech(req)
+        }
+
+        fn transcribe(&self, req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>> {
+            self.inner.transcribe(req)
+        }
+
+        fn moderate(&self, req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>> {
+            self.inner.moderate(req)
+        }
+
+        fn rerank(&self, req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>> {
+            self.inner.rerank(req)
+        }
+
+        fn search(&self, req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>> {
+            self.inner.search(req)
+        }
+
+        fn ocr(&self, req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>> {
+            self.inner.ocr(req)
         }
     }
 
@@ -265,7 +390,9 @@ mod helpers {
     }
 }
 
-use helpers::{OkClient, TimeoutClient, chat_req};
+use futures_util::StreamExt as _;
+use helpers::{OkClient, StreamingClient, TimeoutClient, chat_req};
+use liter_llm::tower::types::LlmResponse;
 use tower::Layer as _;
 use tower::Service as _;
 
@@ -282,6 +409,8 @@ async fn vec_sink_collects_events() {
         prompt_tokens: 10,
         completion_tokens: 5,
         cached_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
         total_tokens: 15,
         cost_usd: rust_decimal::Decimal::ZERO,
         cache_state: CacheState::Miss,
@@ -326,6 +455,88 @@ async fn hooks_layer_emits_usage_event_on_success() {
     assert_eq!(ev.completion_tokens, 5);
     assert_eq!(ev.total_tokens, 15);
     assert_eq!(ev.cache_state, CacheState::Bypass);
+}
+
+/// A streamed chat response reports usage only on its final chunk, so the sink
+/// must receive exactly one event once the stream completes, priced from that
+/// final usage rather than the zero-usage event previously emitted at stream
+/// start.
+///
+/// Revert line: removing the `ChatStream` wrap in `HooksService`'s success path
+/// emits the zero-token event as soon as `call` returns, so `prompt_tokens`,
+/// `completion_tokens` and `cost_usd` all stay zero and the assertions fail.
+#[tokio::test]
+async fn hooks_layer_emits_one_usage_event_when_stream_completes() {
+    let sink = Arc::new(VecSink::default());
+    let usage = liter_llm::types::Usage {
+        prompt_tokens: 42,
+        completion_tokens: 7,
+        total_tokens: 49,
+        prompt_tokens_details: None,
+        completion_tokens_details: None,
+    };
+    let inner = LlmService::new(StreamingClient::new(usage));
+    let mut svc = HooksLayer::new(vec![]).with_usage_sink(Arc::clone(&sink)).layer(inner);
+
+    let resp = svc
+        .call(LlmRequest::ChatStream(chat_req("openai/gpt-4o")))
+        .await
+        .expect("should succeed");
+    let LlmResponse::ChatStream(mut stream) = resp else {
+        panic!("expected a ChatStream response");
+    };
+    while stream.next().await.is_some() {}
+
+    let events = wait_for_first_event(&sink).await;
+    assert_eq!(events.len(), 1, "exactly one event for a completed stream");
+
+    let ev = &events[0];
+    assert_eq!(ev.outcome, UsageEventOutcome::Success);
+    assert_eq!(ev.prompt_tokens, 42);
+    assert_eq!(ev.completion_tokens, 7);
+    assert_eq!(ev.total_tokens, 49);
+    assert_eq!(ev.finish_reason.as_deref(), Some("stop"));
+    assert!(
+        ev.cost_usd > rust_decimal::Decimal::ZERO,
+        "a priced streamed usage must produce a non-zero cost, got {}",
+        ev.cost_usd
+    );
+}
+
+/// Dropping a stream before it ends must still produce exactly one event, with
+/// the existing `Cancelled` outcome rather than a completed or zero event.
+///
+/// Revert line: disarming the cancellation guard before returning the stream
+/// (the pre-fix behaviour) emits a zero-token `Success` event at stream start,
+/// so the outcome assertion fails.
+#[tokio::test]
+async fn dropped_stream_emits_one_cancelled_usage_event() {
+    let sink = Arc::new(VecSink::default());
+    let usage = liter_llm::types::Usage {
+        prompt_tokens: 42,
+        completion_tokens: 7,
+        total_tokens: 49,
+        prompt_tokens_details: None,
+        completion_tokens_details: None,
+    };
+    let inner = LlmService::new(StreamingClient::new(usage));
+    let mut svc = HooksLayer::new(vec![]).with_usage_sink(Arc::clone(&sink)).layer(inner);
+
+    let resp = svc
+        .call(LlmRequest::ChatStream(chat_req("openai/gpt-4o")))
+        .await
+        .expect("should succeed");
+    let LlmResponse::ChatStream(stream) = resp else {
+        panic!("expected a ChatStream response");
+    };
+    drop(stream);
+
+    let _ = wait_for_first_event(&sink).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    let events = sink.collected();
+    assert_eq!(events.len(), 1, "exactly one event for an abandoned stream");
+    assert_eq!(events[0].outcome, UsageEventOutcome::Cancelled);
 }
 
 /// HooksLayer emits an event with outcome=TimedOut on the error path.
@@ -381,6 +592,8 @@ async fn multi_usage_sink_fans_out() {
         prompt_tokens: 0,
         completion_tokens: 0,
         cached_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
         total_tokens: 0,
         cost_usd: rust_decimal::Decimal::ZERO,
         cache_state: CacheState::Bypass,
@@ -410,6 +623,8 @@ async fn logging_sink_does_not_error() {
         prompt_tokens: 1,
         completion_tokens: 2,
         cached_tokens: 0,
+        cache_creation_tokens: 0,
+        reasoning_tokens: 0,
         total_tokens: 3,
         cost_usd: rust_decimal::Decimal::ZERO,
         cache_state: CacheState::Miss,
