@@ -11,7 +11,8 @@ use crate::provider::anthropic::request::{ClaudeModel, disabled_thinking};
 ///
 /// See [`super::BedrockProvider`]'s `transform_request` for the differences
 /// handled. The body is rebuilt wholesale, so any field not mapped here is
-/// dropped.
+/// dropped; the caller's `extra_body` is re-attached for the client's
+/// post-transform merge.
 pub(super) fn transform_converse_request(body: &mut Value) -> Result<()> {
     // ~keep The Bedrock Converse API's InferenceConfiguration documents both `temperature`
     // ~keep and `topP` as 0-1, narrower than this crate's OpenAI-shaped 0.0-2.0 doc for
@@ -33,7 +34,7 @@ pub(super) fn transform_converse_request(body: &mut Value) -> Result<()> {
 
     let (mut system_parts, converse_messages) = convert_messages(&messages)?;
     let inference_config = inference_config(body);
-    let tool_config = tool_config(body);
+    let tool_config = tool_config(body, tool_choice(body));
     let additional_model_fields = additional_model_fields(body);
     append_response_format_instruction(body, &mut system_parts);
     let guardrail_config = body.get("extra_body").and_then(|eb| eb.get("guardrailConfig")).cloned();
@@ -58,6 +59,9 @@ pub(super) fn transform_converse_request(body: &mut Value) -> Result<()> {
     if let Some(gc) = guardrail_config {
         new_body["guardrailConfig"] = gc;
     }
+
+    crate::provider::carry_extra_body(body, &mut new_body);
+    merge_extra_body_objects(&mut new_body);
 
     apply_service_tier_and_metadata(body, &mut new_body);
     warn_on_dropped_params(body);
@@ -265,7 +269,7 @@ fn inference_config(body: &Value) -> Value {
 }
 
 /// `toolConfig` from OpenAI `tools`, when present.
-fn tool_config(body: &Value) -> Option<Value> {
+fn tool_config(body: &Value, tool_choice: Option<Value>) -> Option<Value> {
     body.get("tools").and_then(|tools| {
         tools.as_array().map(|arr| {
             let bedrock_tools: Vec<serde_json::Value> = arr
@@ -284,9 +288,80 @@ fn tool_config(body: &Value) -> Option<Value> {
                     })
                 })
                 .collect();
-            json!({"tools": bedrock_tools})
+            let mut tool_config = json!({"tools": bedrock_tools});
+            if let Some(tool_choice) = tool_choice {
+                tool_config["toolChoice"] = tool_choice;
+            }
+            tool_config
         })
     })
+}
+
+/// Map an OpenAI `tool_choice` value to Converse's `toolChoice`.
+///
+/// ~keep Converse has no `none`: the field is omitted and the tools stay, because a history
+/// ~keep that contains `toolUse` blocks needs their definitions. `any` and `tool` are only
+/// ~keep accepted by some model families (Anthropic Claude and Amazon Nova; Titan and the
+/// ~keep text-generation Llama models reject them), so forcing one can still fail at the
+/// ~keep provider.
+fn tool_choice(body: &Value) -> Option<Value> {
+    match body.get("tool_choice")? {
+        Value::String(choice) => match choice.as_str() {
+            "none" => {
+                tracing::warn!(
+                    "chat request set tool_choice `none`, which Bedrock's Converse API cannot \
+                     express; `toolChoice` was omitted and the tools were kept because history \
+                     may contain toolUse blocks"
+                );
+                None
+            }
+            "required" => Some(json!({"any": {}})),
+            _ => Some(json!({"auto": {}})),
+        },
+        Value::Object(_) => {
+            let name = body.pointer("/tool_choice/function/name").and_then(Value::as_str);
+            Some(match name {
+                Some(name) => json!({"tool": {"name": name}}),
+                None => json!({"auto": {}}),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Merge the caller's object-valued `extra_body` fields into the generated Converse
+/// objects key by key.
+///
+/// `carry_extra_body` leaves `extra_body` on the body for the client to merge into the
+/// root after the transform, which would replace a whole object and drop the fields
+/// generated from typed request settings (`thinking`, `maxTokens`, ...). A merged object
+/// is removed from `extra_body` so the root-level merge cannot replace it again. ~keep
+fn merge_extra_body_objects(new_body: &mut Value) {
+    let Some(mut extra_body) = new_body.as_object_mut().and_then(|o| o.remove("extra_body")) else {
+        return;
+    };
+    if let Some(extra_fields) = extra_body.as_object_mut() {
+        for key in ["additionalModelRequestFields", "inferenceConfig"] {
+            let Some(caller_fields) = extra_fields.remove(key) else {
+                continue;
+            };
+            let Value::Object(caller_fields) = caller_fields else {
+                // ~keep Not an object: leave it for the root-level merge, which replaces
+                // ~keep the generated object exactly as it did before this mapping.
+                extra_fields.insert(key.to_owned(), caller_fields);
+                continue;
+            };
+            let generated = new_body
+                .as_object_mut()
+                .expect("new_body is an object")
+                .entry(key)
+                .or_insert_with(|| json!({}));
+            if let Some(generated) = generated.as_object_mut() {
+                generated.extend(caller_fields);
+            }
+        }
+    }
+    new_body["extra_body"] = extra_body;
 }
 
 /// `additionalModelRequestFields` enabling extended thinking for `reasoning_effort`.
@@ -388,6 +463,12 @@ fn warn_on_dropped_params(body: &Value) {
         tracing::warn!(
             "chat request set `web_search_options`, which was dropped: Bedrock's Converse \
              API has no built-in web-search tool configuration equivalent"
+        );
+    }
+    if body.get("parallel_tool_calls").is_some() {
+        tracing::warn!(
+            "chat request set `parallel_tool_calls`, which Bedrock's Converse API has no field \
+             for; the setting was dropped and the model decides how many tools to call"
         );
     }
 }
