@@ -50,6 +50,29 @@ fn parse_stream_event_refusal_finishes_with_content_filter() {
 }
 
 #[test]
+fn parse_stream_event_context_window_exceeded_finishes_with_length() {
+    assert_eq!(
+        finish_reason_of_stream("model_context_window_exceeded"),
+        Some(FinishReason::Length),
+        "a streamed reply cut by the context window"
+    );
+    assert_eq!(
+        finish_reason_of_full_reply("model_context_window_exceeded"),
+        FinishReason::Length
+    );
+}
+
+#[test]
+fn parse_stream_event_pause_turn_finishes_with_other() {
+    assert_eq!(
+        finish_reason_of_stream("pause_turn"),
+        Some(FinishReason::Other),
+        "a streamed server tool turn that paused"
+    );
+    assert_eq!(finish_reason_of_full_reply("pause_turn"), FinishReason::Other);
+}
+
+#[test]
 fn parse_stream_event_finish_reason_matches_the_full_reply_for_every_stop_reason() {
     for stop_reason in [
         "end_turn",
