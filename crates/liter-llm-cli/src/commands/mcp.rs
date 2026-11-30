@@ -121,6 +121,7 @@ async fn run_http(
                 .build(),
         ),
         shutdown: None,
+        readiness_probes: Default::default(),
         usage_sink: None,
     };
 

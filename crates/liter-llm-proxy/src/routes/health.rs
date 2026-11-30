@@ -18,7 +18,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use axum::Json;
@@ -28,6 +28,7 @@ use axum::response::IntoResponse;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::shutdown::ShutdownHandle;
 use crate::state::AppState;
 
 /// The instant the process initialised this module for the first time.
@@ -92,6 +93,17 @@ pub trait ReadinessProbe: Send + Sync + 'static {
     /// Must be non-blocking: use `.await` for I/O but must not call
     /// blocking functions.  The caller may impose a timeout.
     fn check(&self) -> Pin<Box<dyn Future<Output = ProbeResult> + Send + '_>>;
+}
+
+// ~keep Lets the state hold probes behind `Arc` and still hand them to `run_probes` as trait objects.
+impl ReadinessProbe for Arc<dyn ReadinessProbe> {
+    fn name(&self) -> &'static str {
+        (**self).name()
+    }
+
+    fn check(&self) -> Pin<Box<dyn Future<Output = ProbeResult> + Send + '_>> {
+        (**self).check()
+    }
 }
 
 /// Probe: at least one model service is configured in the service pool.
@@ -175,6 +187,42 @@ impl ReadinessProbe for TokioQueueDepthProbe {
     }
 }
 
+/// Probe: the server has not started draining for shutdown.
+///
+/// Registered by `/readyz` when the proxy was started with a shutdown handle.
+/// It fails as soon as the coordinator enters `Draining`, which gives a load
+/// balancer the configured `[server].drain_delay_secs` window to stop routing
+/// new traffic before the listener closes.
+pub struct DrainingProbe {
+    handle: ShutdownHandle,
+}
+
+impl DrainingProbe {
+    /// Build from the live shutdown handle.
+    pub fn new(handle: ShutdownHandle) -> Self {
+        Self { handle }
+    }
+}
+
+impl ReadinessProbe for DrainingProbe {
+    fn name(&self) -> &'static str {
+        "draining"
+    }
+
+    fn check(&self) -> Pin<Box<dyn Future<Output = ProbeResult> + Send + '_>> {
+        let draining = self.handle.is_draining();
+        Box::pin(async move {
+            if draining {
+                ProbeResult::NotReady {
+                    reason: "server is draining for shutdown".into(),
+                }
+            } else {
+                ProbeResult::Ready
+            }
+        })
+    }
+}
+
 /// Health check response body (legacy `/health` endpoint).
 #[derive(Serialize, ToSchema)]
 pub struct HealthResponse {
@@ -238,9 +286,14 @@ pub async fn healthz() -> Json<LivenessResponse> {
 
 /// GET /readyz — readiness endpoint.
 ///
-/// Runs all built-in readiness probes in sequence:
-/// 1. `service_pool` — at least one upstream model is configured.
-/// 2. `tokio_queue_depth` — Tokio injection queue depth is below threshold.
+/// Runs the built-in readiness probes in sequence:
+/// 1. `draining` — the server has not started shutting down (only present when
+///    started with a shutdown handle).
+/// 2. `service_pool` — at least one upstream model is configured.
+/// 3. `tokio_queue_depth` — Tokio injection queue depth is below threshold.
+///
+/// Then runs any probes registered with
+/// [`crate::ProxyServer::with_readiness_probe`].
 ///
 /// Returns 200 on success or 503 with a JSON body naming the failed probe.
 ///
@@ -256,10 +309,18 @@ pub async fn healthz() -> Json<LivenessResponse> {
     ),
 )]
 pub async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
-    let probes: Vec<Box<dyn ReadinessProbe>> = vec![
-        Box::new(ServicePoolProbe::from_state(&state)),
-        Box::new(TokioQueueDepthProbe::new()),
-    ];
+    let mut probes: Vec<Box<dyn ReadinessProbe>> = Vec::with_capacity(3 + state.readiness_probes.len());
+    if let Some(handle) = state.shutdown.clone() {
+        probes.push(Box::new(DrainingProbe::new(handle)));
+    }
+    probes.push(Box::new(ServicePoolProbe::from_state(&state)));
+    probes.push(Box::new(TokioQueueDepthProbe::new()));
+    probes.extend(
+        state
+            .readiness_probes
+            .iter()
+            .map(|probe| Box::new(Arc::clone(probe)) as Box<dyn ReadinessProbe>),
+    );
     run_probes(&probes).await
 }
 
@@ -328,7 +389,8 @@ pub async fn liveness() -> StatusCode {
     StatusCode::OK
 }
 
-/// GET /health/readiness — returns 200 only when at least one service is configured.
+/// GET /health/readiness — returns 200 only when at least one service is
+/// configured and the server is not draining.
 #[utoipa::path(
     get,
     path = "/health/readiness",
@@ -339,18 +401,136 @@ pub async fn liveness() -> StatusCode {
     ),
 )]
 pub async fn readiness(State(state): State<AppState>) -> StatusCode {
-    if state.service_pool.has_any_service() {
-        StatusCode::OK
-    } else {
+    let draining = state.shutdown.as_ref().is_some_and(ShutdownHandle::is_draining);
+    if draining || !state.service_pool.has_any_service() {
         StatusCode::SERVICE_UNAVAILABLE
+    } else {
+        StatusCode::OK
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
+    use arc_swap::ArcSwap;
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::Request;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    use crate::auth::KeyStore;
+    use crate::config::{FileStorageConfig, ProxyConfig};
+    use crate::file_store::FileStore;
+    use crate::secrets::{EnvVarSecretManager, SecretManager, SecretManagerRegistry};
+    use crate::service_pool::ServicePool;
+    use crate::shutdown::ShutdownCoordinator;
+
     use super::*;
+
+    /// Build an [`AppState`] with one configured model so readiness passes.
+    /// Mirrors `routes::batches::tests::test_state`; no network access happens
+    /// at construction time.
+    fn test_state(shutdown: Option<crate::shutdown::ShutdownHandle>, probes: Vec<Arc<dyn ReadinessProbe>>) -> AppState {
+        let config = ProxyConfig::from_toml_str(
+            r#"
+[[models]]
+name = "test-model"
+provider_model = "openai/gpt-4o"
+api_key = "sk-test"
+"#,
+        )
+        .expect("valid TOML");
+
+        let service_pool = Arc::new(ServicePool::from_config(&config, None).expect("service pool"));
+        let file_store = Arc::new(FileStore::from_config(&FileStorageConfig::default()).expect("file store"));
+        let key_store = Arc::new(KeyStore::from_config(None, &[]));
+        let secret_registry = Arc::new(
+            SecretManagerRegistry::builder()
+                .default_backend(Arc::new(EnvVarSecretManager::new()) as Arc<dyn SecretManager>)
+                .build(),
+        );
+
+        AppState {
+            key_store: key_store.clone(),
+            key_resolver: key_store,
+            guardrails: service_pool.guardrails(),
+            service_pool,
+            file_store,
+            config: Arc::new(ArcSwap::from(Arc::new(config))),
+            secret_registry,
+            shutdown,
+            readiness_probes: Arc::new(probes),
+            usage_sink: None,
+        }
+    }
+
+    async fn status(app: &Router, path: &str) -> StatusCode {
+        app.clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn readiness_routes_return_200_before_the_first_shutdown_signal() {
+        let coordinator = ShutdownCoordinator::new();
+        let app = crate::routes::build_router(test_state(Some(coordinator.handle()), vec![]));
+
+        assert_eq!(status(&app, "/health/readiness").await, StatusCode::OK);
+        assert_eq!(status(&app, "/readyz").await, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn draining_returns_503_on_both_readiness_routes_and_keeps_liveness_200() {
+        let coordinator = ShutdownCoordinator::new();
+        let app = crate::routes::build_router(test_state(Some(coordinator.handle()), vec![]));
+
+        coordinator.begin_draining();
+
+        assert_eq!(
+            status(&app, "/health/readiness").await,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "/health/readiness must report not-ready as soon as draining starts"
+        );
+        assert_eq!(
+            status(&app, "/readyz").await,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "/readyz must report not-ready as soon as draining starts"
+        );
+        assert_eq!(
+            status(&app, "/health/liveness").await,
+            StatusCode::OK,
+            "liveness must stay 200 while draining"
+        );
+        assert_eq!(
+            status(&app, "/healthz").await,
+            StatusCode::OK,
+            "liveness must stay 200 while draining"
+        );
+    }
+
+    #[tokio::test]
+    async fn readyz_runs_an_embedder_registered_probe_and_reports_its_failure() {
+        let probe: Arc<dyn ReadinessProbe> = Arc::new(MockProbe::failing("custom_upstream", "cache unreachable"));
+        let app = crate::routes::build_router(test_state(None, vec![probe]));
+
+        let response = app
+            .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            json["failed_probe"], "custom_upstream",
+            "/readyz must name the embedder probe that reported NotReady"
+        );
+    }
 
     #[test]
     fn probe_result_is_ready_returns_true_for_ready() {

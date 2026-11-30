@@ -12,6 +12,10 @@ fn default_request_timeout() -> u64 {
     600
 }
 
+fn default_drain_delay() -> u64 {
+    0
+}
+
 fn default_body_limit() -> usize {
     10_485_760
 }
@@ -30,6 +34,12 @@ pub struct ServerConfig {
     pub port: u16,
     #[serde(default = "default_request_timeout")]
     pub request_timeout_secs: u64,
+    /// How long the listener keeps accepting new connections after the first
+    /// shutdown signal, while readiness already reports 503. Applies when the
+    /// server is started with a shutdown handle; `0` closes the listener
+    /// immediately.
+    #[serde(default = "default_drain_delay")]
+    pub drain_delay_secs: u64,
     #[serde(default = "default_body_limit")]
     pub body_limit_bytes: usize,
     #[serde(default = "default_cors")]
@@ -42,6 +52,7 @@ impl Default for ServerConfig {
             host: default_host(),
             port: default_port(),
             request_timeout_secs: default_request_timeout(),
+            drain_delay_secs: default_drain_delay(),
             body_limit_bytes: default_body_limit(),
             cors_origins: default_cors(),
         }

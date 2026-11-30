@@ -466,6 +466,7 @@ mod tests {
         let config = ProxyConfig::from_toml_str("").expect("TOML config should parse");
         assert_eq!(config.server.host, "0.0.0.0");
         assert_eq!(config.server.port, 4000);
+        assert_eq!(config.server.drain_delay_secs, 0);
         assert_eq!(config.general.default_timeout_secs, 120);
         assert_eq!(config.general.max_retries, 3);
         assert!(config.models.is_empty());
@@ -485,6 +486,7 @@ mod tests {
 host = "127.0.0.1"
 port = 8080
 request_timeout_secs = 300
+drain_delay_secs = 10
 body_limit_bytes = 5242880
 cors_origins = ["https://example.com"]
 
@@ -554,6 +556,7 @@ duration_secs = 60
         assert_eq!(config.server.host, "127.0.0.1");
         assert_eq!(config.server.port, 8080);
         assert_eq!(config.server.request_timeout_secs, 300);
+        assert_eq!(config.server.drain_delay_secs, 10);
         assert_eq!(config.server.body_limit_bytes, 5_242_880);
         assert_eq!(config.server.cors_origins, vec!["https://example.com"]);
 
@@ -796,6 +799,7 @@ unknown_option = true
         assert_eq!(config.server.host, "0.0.0.0");
         assert_eq!(config.server.port, 4000);
         assert_eq!(config.server.request_timeout_secs, 600);
+        assert_eq!(config.server.drain_delay_secs, 0);
         assert_eq!(config.server.body_limit_bytes, 10_485_760);
         assert!(config.server.cors_origins.is_empty());
         assert_eq!(config.general.default_timeout_secs, 120);
