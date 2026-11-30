@@ -6,10 +6,12 @@
 //! # Architecture
 //!
 //! Tokenizers are loaded from HuggingFace Hub on first use and cached in a
-//! process-global `LazyLock<RwLock<HashMap>>`. A two-phase locking strategy
-//! minimises contention: the fast path takes a read lock to look up a cached
-//! tokenizer; only on a cache miss is the write lock acquired (with a
-//! double-check to handle concurrent misses).
+//! process-global `LazyLock<RwLock<HashMap>>`, one cell per tokenizer ID. The
+//! map lock is held only long enough to clone a cell: a cache hit returns
+//! immediately, and a miss inserts a fresh cell before loading, so a slow load
+//! never blocks callers for other models. A per-cell mutex makes concurrent
+//! first callers for one model share a single load; a failed load leaves the
+//! cell empty, so a later call retries.
 //!
 //! # Model Mapping
 //!
@@ -18,16 +20,32 @@
 //! which gives a reasonable approximation for most modern LLMs.
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
 use tokenizers::Tokenizer;
 
 use crate::error::{LiterLlmError, Result};
 use crate::types::{AssistantContent, AssistantPart, ChatCompletionRequest, ContentPart, Message, UserContent};
 
+/// A lazily loaded tokenizer plus the lock that serializes its first load.
+#[derive(Default)]
+struct TokenizerSlot {
+    /// Set once a load succeeds; stays empty after a failed load so a later call can retry.
+    tokenizer: OnceLock<Arc<Tokenizer>>,
+    /// Held only while loading, so concurrent first callers for this ID share one load.
+    load: Mutex<()>,
+}
+
 /// Process-global tokenizer cache keyed by HuggingFace tokenizer ID.
-static TOKENIZER_CACHE: LazyLock<RwLock<HashMap<String, Arc<Tokenizer>>>> =
+static TOKENIZER_CACHE: LazyLock<RwLock<HashMap<String, Arc<TokenizerSlot>>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// Test-only override for the HuggingFace load, used to simulate slow and failing loads.
+#[cfg(test)]
+type TokenizerLoader = dyn Fn(&str) -> std::result::Result<Tokenizer, String> + Send + Sync;
+
+#[cfg(test)]
+static TOKENIZER_LOADER: LazyLock<Mutex<Option<Arc<TokenizerLoader>>>> = LazyLock::new(|| Mutex::new(None));
 
 /// Map a model name to the HuggingFace tokenizer repository ID best
 /// approximating its vocabulary.
@@ -60,37 +78,74 @@ fn resolve_tokenizer_id(model: &str) -> &'static str {
 
 /// Retrieve a cached tokenizer or load one from HuggingFace Hub.
 ///
-/// Uses two-phase locking: read lock (fast path), then write lock on miss
-/// with a double-check to avoid redundant downloads under contention.
+/// The map lock only guards the cache map: it is released before any load, so
+/// a slow load cannot block callers for other models. A per-cell mutex makes
+/// concurrent first callers for the same model share one load.
 fn get_or_load_tokenizer(model: &str) -> Result<Arc<Tokenizer>> {
     let tokenizer_id = resolve_tokenizer_id(model);
+    let slot = tokenizer_slot(tokenizer_id)?;
 
+    if let Some(tokenizer) = slot.tokenizer.get() {
+        return Ok(Arc::clone(tokenizer));
+    }
+
+    let _load = slot.load.lock().map_err(|e| LiterLlmError::InternalError {
+        message: format!("tokenizer load lock poisoned: {e}"),
+    })?;
+
+    // Another caller may have completed the load while this one waited for the cell's lock.
+    if let Some(tokenizer) = slot.tokenizer.get() {
+        return Ok(Arc::clone(tokenizer));
+    }
+
+    // A failed load returns before the cell is initialized, leaving it empty for a later retry.
+    let tokenizer = load_tokenizer(tokenizer_id)?;
+    Ok(Arc::clone(slot.tokenizer.get_or_init(|| tokenizer)))
+}
+
+/// Look up the cache cell for `tokenizer_id`, inserting an empty one on a miss.
+fn tokenizer_slot(tokenizer_id: &str) -> Result<Arc<TokenizerSlot>> {
     {
-        let cache = TOKENIZER_CACHE.read().map_err(|e| LiterLlmError::BadRequest {
+        let cache = TOKENIZER_CACHE.read().map_err(|e| LiterLlmError::InternalError {
             message: format!("tokenizer cache lock poisoned: {e}"),
-            status: 400,
         })?;
-        if let Some(tok) = cache.get(tokenizer_id) {
-            return Ok(Arc::clone(tok));
+        if let Some(slot) = cache.get(tokenizer_id) {
+            return Ok(Arc::clone(slot));
         }
     }
 
-    let mut cache = TOKENIZER_CACHE.write().map_err(|e| LiterLlmError::BadRequest {
+    let mut cache = TOKENIZER_CACHE.write().map_err(|e| LiterLlmError::InternalError {
         message: format!("tokenizer cache lock poisoned: {e}"),
-        status: 400,
     })?;
-    if let Some(tok) = cache.get(tokenizer_id) {
-        return Ok(Arc::clone(tok));
+    // A concurrent miss may have inserted the cell between the read and write locks.
+    Ok(Arc::clone(cache.entry(tokenizer_id.to_owned()).or_default()))
+}
+
+/// Load a tokenizer from HuggingFace Hub, honoring the test-only loader override.
+fn load_tokenizer(tokenizer_id: &str) -> Result<Arc<Tokenizer>> {
+    #[cfg(test)]
+    {
+        let loader = TOKENIZER_LOADER
+            .lock()
+            .expect("tokenizer loader lock should not be poisoned")
+            .clone();
+        if let Some(loader) = loader {
+            return loader(tokenizer_id)
+                .map(Arc::new)
+                .map_err(|e| tokenizer_load_error(tokenizer_id, &e));
+        }
     }
 
-    let tokenizer = Tokenizer::from_pretrained(tokenizer_id, None).map_err(|e| LiterLlmError::BadRequest {
-        message: format!("failed to load tokenizer '{tokenizer_id}': {e}"),
-        status: 400,
-    })?;
+    Tokenizer::from_pretrained(tokenizer_id, None)
+        .map(Arc::new)
+        .map_err(|e| tokenizer_load_error(tokenizer_id, &e))
+}
 
-    let arc = Arc::new(tokenizer);
-    cache.insert(tokenizer_id.to_owned(), Arc::clone(&arc));
-    Ok(arc)
+/// A Hub load failure is an environment problem, not a bad request, so callers may retry it.
+fn tokenizer_load_error(tokenizer_id: &str, error: &dyn std::fmt::Display) -> LiterLlmError {
+    LiterLlmError::Network {
+        message: format!("failed to load tokenizer '{tokenizer_id}': {error}"),
+    }
 }
 
 /// Count tokens in a text string using the tokenizer for the given model.
@@ -101,8 +156,10 @@ fn get_or_load_tokenizer(model: &str) -> Result<Arc<Tokenizer>> {
 ///
 /// # Errors
 ///
-/// Returns [`LiterLlmError::BadRequest`] if the tokenizer cannot be loaded
-/// (e.g. network failure on first use) or if tokenization itself fails.
+/// Returns [`LiterLlmError::Network`] if the tokenizer cannot be loaded from
+/// HuggingFace Hub (e.g. a network failure on first use),
+/// [`LiterLlmError::InternalError`] if a tokenizer cache lock is poisoned, or
+/// [`LiterLlmError::BadRequest`] if the text cannot be tokenized.
 pub fn count_tokens(model: &str, text: &str) -> Result<usize> {
     let tokenizer = get_or_load_tokenizer(model)?;
     let encoding = tokenizer.encode(text, false).map_err(|e| LiterLlmError::BadRequest {
@@ -141,8 +198,9 @@ fn assistant_part_text(part: &AssistantPart) -> Option<&str> {
 ///
 /// # Errors
 ///
-/// Returns [`LiterLlmError::BadRequest`] if the tokenizer cannot be loaded or
-/// if tokenization fails for any message.
+/// Returns [`LiterLlmError::Network`] if the tokenizer cannot be loaded,
+/// [`LiterLlmError::InternalError`] if a tokenizer cache lock is poisoned, or
+/// [`LiterLlmError::BadRequest`] if tokenization fails for any message.
 pub fn count_request_tokens(model: &str, req: &ChatCompletionRequest) -> Result<usize> {
     let tokenizer = get_or_load_tokenizer(model)?;
     let mut total = 0usize;
@@ -219,6 +277,12 @@ fn assistant_content_token_count(content: &AssistantContent, encode: &impl Fn(&s
 #[cfg(test)]
 mod tests {
     use std::str::FromStr;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Barrier, mpsc};
+    use std::thread;
+    use std::time::Duration;
+
+    use serial_test::serial;
 
     use super::*;
     use crate::types::{AssistantMessage, FunctionCall, ToolCall, ToolType};
@@ -241,15 +305,56 @@ mod tests {
         "model": { "type": "WordLevel", "vocab": { "[UNK]": 0 }, "unk_token": "[UNK]" }
     }"#;
 
-    /// Seed the process-global cache so `count_request_tokens` runs offline against a
-    /// deterministic one-token-per-word tokenizer. Idempotent: re-seeding writes the same value
-    /// under the same key, so tests stay order-independent. ~keep
-    fn install_offline_tokenizer() {
+    /// Seed the cache for `model` with a deterministic one-token-per-word tokenizer, so tests
+    /// run offline. Idempotent: re-seeding writes the same value under the same key.
+    fn seed_tokenizer(model: &str) {
         let tokenizer = Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).expect("tokenizer spec should parse");
         let mut cache = TOKENIZER_CACHE
             .write()
             .expect("tokenizer cache lock should not be poisoned");
-        cache.insert(resolve_tokenizer_id(OFFLINE_TEST_MODEL).to_owned(), Arc::new(tokenizer));
+        cache.insert(
+            resolve_tokenizer_id(model).to_owned(),
+            Arc::new(TokenizerSlot {
+                tokenizer: OnceLock::from(Arc::new(tokenizer)),
+                ..Default::default()
+            }),
+        );
+    }
+
+    /// Seed the process-global cache so `count_request_tokens` runs offline against a
+    /// deterministic one-token-per-word tokenizer. Idempotent: re-seeding writes the same value
+    /// under the same key, so tests stay order-independent. ~keep
+    fn install_offline_tokenizer() {
+        seed_tokenizer(OFFLINE_TEST_MODEL);
+    }
+
+    /// Drop any cached cell for `model`, so a test starts from a cold cache. ~keep
+    fn clear_tokenizer(model: &str) {
+        TOKENIZER_CACHE
+            .write()
+            .expect("tokenizer cache lock should not be poisoned")
+            .remove(resolve_tokenizer_id(model));
+    }
+
+    /// Installs a test loader for the guard's lifetime and restores the real loader on drop. ~keep
+    struct LoaderGuard;
+
+    impl LoaderGuard {
+        fn install(loader: impl Fn(&str) -> std::result::Result<Tokenizer, String> + Send + Sync + 'static) -> Self {
+            let loader: Arc<TokenizerLoader> = Arc::new(loader);
+            *TOKENIZER_LOADER
+                .lock()
+                .expect("tokenizer loader lock should not be poisoned") = Some(loader);
+            Self
+        }
+    }
+
+    impl Drop for LoaderGuard {
+        fn drop(&mut self) {
+            *TOKENIZER_LOADER
+                .lock()
+                .expect("tokenizer loader lock should not be poisoned") = None;
+        }
     }
 
     fn assistant_request(message: AssistantMessage) -> ChatCompletionRequest {
@@ -384,6 +489,96 @@ mod tests {
     #[test]
     fn test_resolve_tokenizer_id_unknown_falls_back() {
         assert_eq!(resolve_tokenizer_id("some-unknown-model"), "Xenova/gpt-4o");
+    }
+
+    #[test]
+    #[serial(tokenizer_loader)]
+    fn tokenizer_load_failure_is_a_network_error() {
+        clear_tokenizer("gpt-4o");
+        let _loader = LoaderGuard::install(|_| Err("simulated hub failure".to_owned()));
+
+        let error = count_tokens("gpt-4o", "hello").expect_err("loading the tokenizer should fail");
+
+        assert!(
+            matches!(&error, LiterLlmError::Network { message } if message.contains("simulated hub failure")),
+            "a load failure must be Network, got {error:?}"
+        );
+    }
+
+    #[test]
+    #[serial(tokenizer_loader)]
+    fn cached_model_returns_while_another_model_loads() {
+        seed_tokenizer("mistral-large");
+        clear_tokenizer("command-r-plus");
+
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let loader_entered = Arc::clone(&entered);
+        let loader_release = Arc::clone(&release);
+        let _loader = LoaderGuard::install(move |id| {
+            if id == "Cohere/command-r-plus-tokenizer" {
+                loader_entered.wait();
+                loader_release.wait();
+            }
+            Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
+        });
+
+        let loading = thread::spawn(|| count_tokens("command-r-plus", "alpha beta"));
+        entered.wait();
+
+        let (result_tx, result_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = result_tx.send(count_tokens("mistral-large", "alpha beta"));
+        });
+        let cached = result_rx.recv_timeout(Duration::from_secs(2));
+
+        // Release the blocked load before asserting, so a failure cannot leave it holding the cache lock.
+        release.wait();
+        assert_eq!(
+            cached
+                .expect("a cached model must not wait for another model's load")
+                .expect("cached count should succeed"),
+            2
+        );
+        assert_eq!(
+            loading
+                .join()
+                .expect("load thread should not panic")
+                .expect("count should succeed"),
+            2
+        );
+    }
+
+    #[test]
+    #[serial(tokenizer_loader)]
+    fn concurrent_first_calls_share_one_load() {
+        clear_tokenizer("claude-3-opus");
+        let loads = Arc::new(AtomicUsize::new(0));
+        let loader_loads = Arc::clone(&loads);
+        let _loader = LoaderGuard::install(move |_| {
+            loader_loads.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(50));
+            Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
+        });
+
+        let callers: Vec<_> = (0..8)
+            .map(|_| thread::spawn(|| count_tokens("claude-3-opus", "alpha beta gamma")))
+            .collect();
+        for caller in callers {
+            assert_eq!(
+                caller
+                    .join()
+                    .expect("caller should not panic")
+                    .expect("count should succeed"),
+                3
+            );
+        }
+
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            1,
+            "concurrent first callers must share one load"
+        );
     }
 
     /// Integration test: requires network access to download tokenizers from
