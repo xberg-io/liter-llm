@@ -406,6 +406,7 @@ impl Stream for RequireTerminalChunk {
 
 /// Remove `thinking_blocks` from every message of a chat body bound for a provider whose
 /// transform does not consume them ([`Provider::accepts_thinking_blocks`]).
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn strip_unaccepted_thinking_blocks(prov: &dyn Provider, body: &mut serde_json::Value) {
     if prov.accepts_thinking_blocks() {
         return;

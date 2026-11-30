@@ -306,7 +306,7 @@ fn same_origin(left: &Url, right: &Url) -> bool {
         && left.port_or_known_default() == right.port_or_known_default()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> {
     let host = url.host_str().ok_or_else(|| LiterLlmError::OutboundForbidden {
         url: endpoint_label(url),
@@ -331,6 +331,15 @@ async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> 
             });
         }
     }
+    Ok(())
+}
+
+#[cfg(all(not(feature = "native-http"), not(target_arch = "wasm32")))]
+async fn check_deny_private(_url: &Url, _raw: &str) -> Result<(), LiterLlmError> {
+    // ~keep Without `native-http` there is no transport that could reach the resolved
+    // ~keep address, so a DNS-rebinding check protects nothing; literal private hosts are
+    // ~keep still rejected by `validate_literal_host`. Keeping the stub lets featureless
+    // ~keep builds (for example `--no-default-features --features tower`) compile without tokio.
     Ok(())
 }
 

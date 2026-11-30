@@ -60,7 +60,12 @@ wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet"]
 
 otel = ["dep:tracing-opentelemetry", "dep:opentelemetry"]
 
-tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:ahash"]
+# ~keep `tower` supplies Service/Layer, `futures-util` the combinators, `rand` the
+# ~keep weighted-routing PRNG and `ahash` the layer maps. `tokio` is needed directly
+# ~keep by every middleware layer: `sync` (locks, broadcast, semaphores), `task_local!`,
+# ~keep `runtime::Handle::try_current` and, on native targets, `net::lookup_host`.
+# ~keep Relying on `native-http` to enable it made `--features tower` alone fail to compile.
+tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:ahash", "dep:tokio"]
 
 opendal-cache = ["dep:opendal", "dep:opendal-http-transport-reqwest", "dep:rustls", "tower"]
 
@@ -106,7 +111,8 @@ full = [
   "opendal-cache",
 ]
 
-etcd-key-resolver = ["dep:etcd-client"]
+# ~keep `EtcdKeyResolver` holds a `tokio::sync::Mutex`; native-http is not implied here.
+etcd-key-resolver = ["dep:etcd-client", "dep:tokio"]
 
 # ~keep Default remains native HTTP only so downstream `cargo build` avoids heavy deps.
 default = ["native-http"]
