@@ -48,6 +48,13 @@ impl EnvGuard {
             // ~keep SAFETY: every chain test is `#[serial]`, so no other test mutates env here.
             unsafe { std::env::remove_var(name) };
         }
+        // ~keep Point the profile source at a path that does not exist so an ambient
+        // ~keep ~/.aws/credentials cannot decide the result on a developer machine.
+        let absent = std::env::temp_dir().join("liter-llm-absent-aws-profile");
+        for name in ["AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"] {
+            // ~keep SAFETY: every chain test is `#[serial]`.
+            unsafe { std::env::set_var(name, &absent) };
+        }
         Self { saved }
     }
 

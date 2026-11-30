@@ -40,13 +40,12 @@ pub(crate) fn parse_rfc3339(value: &str) -> Option<SystemTime> {
 
     let offset = &value[19..];
     let utc = match offset {
-        "Z" => true,
-        "+00:00" | "-00:00" => true,
+        "Z" | "+00:00" | "-00:00" | "UTC" => true,
         _ => {
             // ~keep Fractional seconds are allowed before the timezone marker.
             offset.strip_prefix('.').is_some_and(|fraction| {
                 let rest = fraction.trim_end_matches(|c: char| c.is_ascii_digit());
-                rest == "Z" || rest == "+00:00" || rest == "-00:00"
+                matches!(rest, "Z" | "+00:00" | "-00:00" | "UTC")
             })
         }
     };
@@ -94,6 +93,10 @@ mod tests {
     fn accepts_fractional_seconds_and_zero_offset() {
         assert!(parse_rfc3339("2024-01-02T03:04:05.123Z").is_some());
         assert!(parse_rfc3339("2024-01-02T03:04:05+00:00").is_some());
+        assert!(
+            parse_rfc3339("2024-01-02T03:04:05UTC").is_some(),
+            "AWS SSO cache files spell the UTC suffix as `UTC`"
+        );
     }
 
     #[test]

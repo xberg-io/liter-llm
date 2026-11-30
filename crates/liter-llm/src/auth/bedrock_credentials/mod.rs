@@ -123,7 +123,7 @@ impl AwsCredentialChain {
         }
     }
 
-    /// Build a chain using `AWS_REGION`, then `AWS_DEFAULT_REGION`, then `us-east-1`.
+    /// Build a chain using `AWS_DEFAULT_REGION`, then `AWS_REGION`, then `us-east-1`.
     #[must_use]
     pub fn from_env() -> Self {
         Self::new(region_from_env())
@@ -390,8 +390,8 @@ impl AwsCredentialChain {
             return Ok(None);
         };
         let session_name = env_nonempty("AWS_ROLE_SESSION_NAME").unwrap_or_else(|| DEFAULT_SESSION_NAME.to_owned());
-        let region = env_nonempty("AWS_REGION")
-            .or_else(|| env_nonempty("AWS_DEFAULT_REGION"))
+        let region = env_nonempty("AWS_DEFAULT_REGION")
+            .or_else(|| env_nonempty("AWS_REGION"))
             .unwrap_or_else(|| self.region.clone());
         let mut provider = WebIdentityCredentialProvider::new(role_arn, token_file, session_name, region);
         if let Some(seconds) = env_nonempty("AWS_ROLE_DURATION_SECONDS").and_then(|value| value.parse::<u64>().ok()) {
@@ -488,6 +488,9 @@ impl AwsCredentialChain {
             .text()
             .await
             .map_err(|error| auth_error(format!("EC2 metadata role response unreadable: {error}")))?
+            .lines()
+            .next()
+            .unwrap_or_default()
             .trim()
             .to_owned();
         if role.is_empty() {
@@ -561,8 +564,8 @@ impl CredentialProvider for AwsCredentialChain {
 }
 
 fn region_from_env() -> String {
-    env_nonempty("AWS_REGION")
-        .or_else(|| env_nonempty("AWS_DEFAULT_REGION"))
+    env_nonempty("AWS_DEFAULT_REGION")
+        .or_else(|| env_nonempty("AWS_REGION"))
         .unwrap_or_else(|| DEFAULT_REGION.to_owned())
 }
 
