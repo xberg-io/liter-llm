@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::atomic::AtomicU64;
 
 use crate::error::{LiterLlmError, Result};
-use crate::provider::Provider;
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider};
 use crate::types::ChatCompletionChunk;
 
 mod gemini_request;
@@ -151,6 +151,11 @@ impl Provider for VertexAiProvider {
 
     fn name(&self) -> &str {
         "vertex_ai"
+    }
+
+    /// Vertex AI's native API has no OpenAI batch, files or responses route.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     fn reports_invalid_key_as_400(&self) -> bool {

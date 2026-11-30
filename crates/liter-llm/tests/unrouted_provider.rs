@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use liter_llm::client::config::ClientConfigBuilder;
-use liter_llm::client::{DefaultClient, LlmClient, LlmClientRaw, ResponseClient};
+use liter_llm::client::{BatchClient, DefaultClient, FileClient, LlmClient, LlmClientRaw, ResponseClient};
 use liter_llm::error::LiterLlmError;
 use liter_llm::{AuthHeaderFormat, CustomProviderConfig, register_custom_provider, unregister_custom_provider};
 use serial_test::serial;
@@ -876,4 +876,88 @@ async fn every_chat_and_embedding_entry_point_of_a_marked_provider_sends() {
             "{provider}: every chat and embedding call reaches the network"
         );
     }
+}
+
+fn assert_endpoint_not_supported<T>(outcome: liter_llm::Result<T>, provider: &str, endpoint: &str) {
+    match outcome {
+        Err(LiterLlmError::EndpointNotSupported {
+            endpoint: refused_endpoint,
+            provider: refused_provider,
+        }) => {
+            assert_eq!(refused_endpoint, endpoint);
+            assert_eq!(refused_provider, provider);
+        }
+        Ok(_) => panic!("{provider} {endpoint}: expected EndpointNotSupported, got Ok"),
+        Err(other) => panic!("{provider} {endpoint}: expected EndpointNotSupported, got {other:?}"),
+    }
+}
+
+/// Revert line: dropping the `Endpoint::Batch`, `Endpoint::Files` and `Endpoint::Responses`
+/// checks from `DefaultClient` makes each call below reach `api.anthropic.com`, which the spy
+/// records. The error on main is an upstream failure, never `EndpointNotSupported`.
+#[tokio::test]
+#[serial]
+async fn anthropic_refuses_batch_files_and_responses_before_any_request() {
+    let proxy = ProxyGuard::install();
+    let client = client(None, Some("anthropic/claude-3-5-sonnet-20241022")).expect("client");
+
+    let batch = client
+        .create_batch(request(serde_json::json!({
+            "input_file_id": "file-1",
+            "endpoint": "/v1/chat/completions",
+            "completion_window": "24h"
+        })))
+        .await;
+    assert_endpoint_not_supported(batch, "anthropic", "batch");
+
+    // ~keep Anthropic's Files API exists at /v1/files, but it takes no OpenAI `purpose` field
+    // ~keep and returns a different file shape (`size_bytes`, RFC 3339 `created_at`), so the
+    // ~keep call is refused until that mapping lands.
+    let file = client
+        .create_file(request(serde_json::json!({"file": "aGVsbG8=", "purpose": "batch"})))
+        .await;
+    assert_endpoint_not_supported(file, "anthropic", "files");
+
+    let response = client
+        .create_response(request(
+            serde_json::json!({"model": "claude-3-5-sonnet-20241022", "input": "hi"}),
+        ))
+        .await;
+    assert_endpoint_not_supported(response, "anthropic", "responses");
+
+    assert!(
+        proxy.spy.seen().is_empty(),
+        "a refused call must not reach the network, saw {:?}",
+        proxy.spy.seen()
+    );
+}
+
+/// Control: an OpenAI client keeps the batch, files and responses routes, so the refusal is
+/// Anthropic's and not a blanket one.
+#[tokio::test]
+#[serial]
+async fn control_openai_client_still_reaches_batch_files_and_responses() {
+    let proxy = ProxyGuard::install();
+    let client = client(None, Some("gpt-4o")).expect("client");
+
+    let _ = client
+        .create_batch(request(serde_json::json!({
+            "input_file_id": "file-1",
+            "endpoint": "/v1/chat/completions",
+            "completion_window": "24h"
+        })))
+        .await;
+    let _ = client
+        .create_file(request(serde_json::json!({"file": "aGVsbG8=", "purpose": "batch"})))
+        .await;
+    let _ = client
+        .create_response(request(serde_json::json!({"model": "gpt-4o", "input": "hi"})))
+        .await;
+
+    let seen = proxy.spy.seen();
+    assert_eq!(seen.len(), 3, "each route reaches OpenAI, saw {seen:?}");
+    assert!(
+        seen.iter().all(|line| line.contains("api.openai.com")),
+        "every call goes to OpenAI, saw {seen:?}"
+    );
 }

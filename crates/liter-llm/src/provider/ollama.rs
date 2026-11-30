@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::{Map, Value, json};
 
 use crate::error::{LiterLlmError, Result};
-use crate::provider::{Provider, StreamFormat, unix_timestamp_secs};
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, StreamFormat, unix_timestamp_secs};
 use crate::types::ChatCompletionChunk;
 
 const DEFAULT_BASE_URL: &str = "http://localhost:11434";
@@ -67,6 +67,11 @@ impl Provider for OllamaProvider {
 
     fn name(&self) -> &str {
         "ollama"
+    }
+
+    /// Ollama's native API has no OpenAI batch, files or responses route.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     fn base_url(&self) -> &str {

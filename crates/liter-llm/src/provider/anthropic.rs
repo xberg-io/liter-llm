@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use crate::error::Result;
-use crate::provider::Provider;
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider};
 use crate::types::ChatCompletionChunk;
 
 pub(super) mod replay;
@@ -92,6 +92,12 @@ impl Provider for AnthropicProvider {
 
     fn name(&self) -> &str {
         "anthropic"
+    }
+
+    /// Anthropic's native API has no OpenAI batch, files or responses route. Its Files API
+    /// returns a different shape and its batch API takes a different body, neither mapped yet.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     fn base_url(&self) -> &str {
