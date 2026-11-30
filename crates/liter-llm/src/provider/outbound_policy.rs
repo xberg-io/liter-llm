@@ -99,6 +99,11 @@ pub fn current_policy() -> OutboundPolicy {
 ///
 /// Under [`OutboundPolicy::Off`] the function is a no-op and always returns
 /// `Ok(())`.
+///
+/// Native builds without the `native-http` feature have no resolver, so this
+/// checks literal addresses and the allow/deny rules but cannot reject a
+/// hostname that resolves to a private address. Enable `native-http` (the
+/// default) when that DNS guarantee is required.
 #[cfg_attr(alef, alef(skip))]
 pub async fn validate_outbound_url(raw_url: &str) -> Result<(), LiterLlmError> {
     let policy = current_policy();
@@ -306,7 +311,7 @@ fn same_origin(left: &Url, right: &Url) -> bool {
         && left.port_or_known_default() == right.port_or_known_default()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> {
     let host = url.host_str().ok_or_else(|| LiterLlmError::OutboundForbidden {
         url: endpoint_label(url),
@@ -331,6 +336,15 @@ async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> 
             });
         }
     }
+    Ok(())
+}
+
+#[cfg(all(not(feature = "native-http"), not(target_arch = "wasm32")))]
+async fn check_deny_private(_url: &Url, _raw: &str) -> Result<(), LiterLlmError> {
+    // ~keep Without `native-http` there is no transport that could reach the resolved
+    // ~keep address, so a DNS-rebinding check protects nothing; literal private hosts are
+    // ~keep still rejected by `validate_literal_host`. Keeping the stub lets featureless
+    // ~keep builds (for example `--no-default-features --features tower`) compile without tokio.
     Ok(())
 }
 

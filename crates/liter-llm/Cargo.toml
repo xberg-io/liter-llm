@@ -54,13 +54,21 @@ native-http = [
   "dep:memchr",
   "dep:gcp_auth",
   "dep:ipnet",
+  "dep:async-trait",
 ]
 
-wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet"]
+wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet", "dep:async-trait"]
 
-otel = ["dep:tracing-opentelemetry", "dep:opentelemetry"]
+# ~keep The OpenTelemetry layers live in `tower`, so `otel` without it would
+# ~keep pull the dependencies in but compile none of the instrumentation.
+otel = ["tower", "dep:tracing-opentelemetry", "dep:opentelemetry"]
 
-tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:ahash"]
+# ~keep `tower` supplies Service/Layer, `futures-util` the combinators, `rand` the
+# ~keep weighted-routing PRNG and `ahash` the layer maps. `tokio` is needed directly
+# ~keep by every middleware layer: `sync` (locks, broadcast, semaphores), `task_local!`,
+# ~keep `runtime::Handle::try_current` and, on native targets, `net::lookup_host`.
+# ~keep Relying on `native-http` to enable it made `--features tower` alone fail to compile.
+tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:ahash", "dep:tokio"]
 
 opendal-cache = ["dep:opendal", "dep:opendal-http-transport-reqwest", "dep:rustls", "tower"]
 
@@ -106,7 +114,8 @@ full = [
   "opendal-cache",
 ]
 
-etcd-key-resolver = ["dep:etcd-client"]
+# ~keep `EtcdKeyResolver` holds a `tokio::sync::Mutex`; native-http is not implied here.
+etcd-key-resolver = ["dep:etcd-client", "dep:tokio"]
 
 # ~keep Default remains native HTTP only so downstream `cargo build` avoids heavy deps.
 default = ["native-http"]
@@ -135,7 +144,8 @@ reqwest = { workspace = true, optional = true, features = ["native-tls"] }
 [dependencies]
 ahash = { workspace = true, optional = true }
 arc-swap = { workspace = true }
-async-trait = { workspace = true }
+# ~keep Only `BatchRetriever` uses it, and that trait is behind the HTTP features.
+async-trait = { workspace = true, optional = true }
 aws-credential-types = { version = "1", optional = true }
 aws-sigv4 = { version = "1", features = ["sign-http", "http1"], optional = true }
 # ~keep Image data-URI helpers are transport-agnostic and must stay available

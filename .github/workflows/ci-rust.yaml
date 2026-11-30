@@ -163,3 +163,52 @@ jobs:
           name: coverage-lcov
           path: lcov.info
           retention-days: 14
+
+  # ~keep Features must be additive: enabling one on top of `--no-default-features` has
+  # ~keep to compile on its own, or a downstream user gets E0432/E0433 instead of the
+  # ~keep feature they asked for. Nothing tested that until issue #543, where `tower`
+  # ~keep relied on `native-http` to pull in tokio. One native OS is enough: feature
+  # ~keep resolution is platform-independent, and `wasm-http` is the only target-specific
+  # ~keep feature, so it is skipped here.
+  feature-isolation:
+    name: Feature isolation
+    if: github.repository == 'xberg-io/liter-llm' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@v1
+        with:
+          cache-key-prefix: feature-isolation
+          use-sccache: "true"
+          install-llvm-cov: "false"
+
+      # ~keep Same gap as the `rust` job: etcd-client (pulled in by `etcd-key-resolver`)
+      # ~keep needs the well-known .proto files from libprotobuf-dev.
+      - name: Install protobuf includes
+        run: sudo apt-get install -y --no-install-recommends libprotobuf-dev
+
+      # ~keep The feature list comes from crates/liter-llm/Cargo.toml at run time so a
+      # ~keep new feature cannot silently escape this gate.
+      - name: Check each feature in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo check -p liter-llm --no-default-features --locked
+          metadata="$(cargo metadata --no-deps --format-version 1 --locked)"
+          features="$(python3 -c 'import json, sys; p = next(p for p in json.load(sys.stdin)["packages"] if p["name"] == "liter-llm"); print("\n".join(sorted(p["features"])))' <<<"$metadata")"
+          if [ -z "$features" ]; then
+            echo 'feature discovery produced no features' >&2
+            exit 1
+          fi
+          mapfile -t features <<<"$features"
+          for feature in "${features[@]}"; do
+            if [ "$feature" = "wasm-http" ]; then
+              continue
+            fi
+            echo "::group::cargo check --features $feature"
+            cargo check -p liter-llm --no-default-features --features "$feature" --locked
+            echo "::endgroup::"
+          done
