@@ -57,7 +57,7 @@ use liter_llm::tenant::TenantId;
 use liter_llm::tower::types::{LlmRequest, LlmResponse};
 use liter_llm::tower::{
     BudgetLedger, BudgetSnapshot, BudgetVerdict, CostCheckContext, CostRecordContext, DimensionLimits,
-    InMemoryBudgetLedger, observe_stream_usage,
+    InMemoryBudgetLedger, current_cache_is_hit, observe_stream_usage,
 };
 use liter_llm::types::Usage;
 
@@ -141,6 +141,7 @@ pub struct KeyLimitLayer {
     limits: Arc<ArcSwap<HashMap<TenantId, KeyLimits>>>,
     window: Duration,
     state: Arc<DashMap<TenantId, TenantWindow>>,
+    charge_cache_hits: bool,
 }
 
 impl KeyLimitLayer {
@@ -152,7 +153,17 @@ impl KeyLimitLayer {
             limits: Arc::new(ArcSwap::from_pointee(limits)),
             window: Duration::from_secs(60),
             state: Arc::new(DashMap::new()),
+            charge_cache_hits: false,
         }
+    }
+
+    /// Count a cache hit's stored tokens against the key's tpm window.
+    /// Defaults to `false`: a hit consumes no provider tokens, so it records
+    /// none. Set to `true` to restore the pre-cache-aware accounting.
+    #[must_use]
+    pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
+        self.charge_cache_hits = charge;
+        self
     }
 
     /// Replace the live rpm/tpm limits map, taking effect for every request
@@ -175,6 +186,7 @@ impl<S> Layer<S> for KeyLimitLayer {
             limits: Arc::clone(&self.limits),
             window: self.window,
             state: Arc::clone(&self.state),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -255,6 +267,7 @@ pub struct KeyLimitService<S> {
     limits: Arc<ArcSwap<HashMap<TenantId, KeyLimits>>>,
     window: Duration,
     state: Arc<DashMap<TenantId, TenantWindow>>,
+    charge_cache_hits: bool,
 }
 
 impl<S: Clone> Clone for KeyLimitService<S> {
@@ -264,6 +277,7 @@ impl<S: Clone> Clone for KeyLimitService<S> {
             limits: Arc::clone(&self.limits),
             window: self.window,
             state: Arc::clone(&self.state),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -296,11 +310,15 @@ where
 
         let window = self.window;
         let state = Arc::clone(&self.state);
+        let charge_cache_hits = self.charge_cache_hits;
 
         let fut = self.inner.call(req);
 
         Box::pin(async move {
             let resp = fut.await?;
+            // ~keep A hit carries the usage stored with the cache entry, which no provider
+            // ~keep call billed; recording it again would drain the key's tpm window per hit.
+            let cache_hit = !charge_cache_hits && current_cache_is_hit();
 
             match resp {
                 // ~keep `LlmResponse::usage()` is always `None` for `ChatStream`; the
@@ -316,7 +334,9 @@ where
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_tokens(&state, window, &tenant_id, other.usage());
+                    if !cache_hit {
+                        record_tokens(&state, window, &tenant_id, other.usage());
+                    }
                     Ok(other)
                 }
             }
@@ -427,7 +447,10 @@ impl BudgetLedger for PerKeyBudgetLedger {
 
 #[cfg(test)]
 mod tests {
+    use liter_llm::tower::{CacheBackend, CacheConfig, CacheLayer, CacheStateLayer};
     use liter_llm::types::ChatCompletionRequest;
+    use liter_llm::types::chat::{ChatCompletionResponse, Choice, FinishReason};
+    use liter_llm::types::{AssistantMessage, Usage};
 
     use super::*;
 
@@ -702,6 +725,93 @@ mod tests {
             matches!(after_reload, Err(LiterLlmError::InternalError { .. })),
             "raised rpm limit should let the request reach the inner service, got: {after_reload:?}"
         );
+    }
+
+    /// A cache hit must not add the cached response's tokens to the key's tpm
+    /// window: the provider was called once, so only that miss's usage counts.
+    #[tokio::test]
+    async fn cache_hits_do_not_add_tokens_to_the_key_tpm_window() {
+        let key = "vk-a";
+        let limits = limits_map(&[(
+            key,
+            KeyLimits {
+                rpm: None,
+                tpm: Some(60),
+            },
+        )]);
+        let layer = KeyLimitLayer::new(limits);
+        let cache = CacheLayer::new(CacheConfig {
+            max_entries: 10,
+            ttl: Duration::from_secs(60),
+            backend: CacheBackend::default(),
+        });
+        let mut svc = CacheStateLayer.layer(layer.layer(cache.layer(ChatWithUsage)));
+
+        svc.call(chat_request("gpt-4o").with_tenant_id(key))
+            .await
+            .expect("first request should succeed");
+        svc.call(chat_request("gpt-4o").with_tenant_id(key))
+            .await
+            .expect("cached request should succeed");
+        // ~keep The miss recorded 40 of the 60 allowed tokens. On the old accounting
+        // ~keep the hit pushed the window to 80 and this request was rejected.
+        svc.call(chat_request("gpt-4o").with_tenant_id(key))
+            .await
+            .expect("a cache hit must not consume the key's tpm window");
+
+        let window = layer
+            .state
+            .get(&TenantId::from(key))
+            .expect("the key must have a window after its first request");
+        assert_eq!(
+            window.token_count, 40,
+            "only the provider miss may be counted; got {} tokens",
+            window.token_count,
+        );
+    }
+
+    /// A successful chat response carrying 40 tokens for the tpm-window test.
+    #[derive(Clone)]
+    struct ChatWithUsage;
+
+    impl Service<LlmRequest> for ChatWithUsage {
+        type Response = LlmResponse;
+        type Error = LiterLlmError;
+        type Future = BoxFuture<'static, LlmResult<LlmResponse>>;
+
+        fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<LlmResult<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, req: LlmRequest) -> Self::Future {
+            let model = req.model().unwrap_or("gpt-4o").to_owned();
+            Box::pin(async move {
+                Ok(LlmResponse::Chat(ChatCompletionResponse {
+                    id: "test".into(),
+                    object: "chat.completion".into(),
+                    created: 0,
+                    model,
+                    choices: vec![Choice {
+                        index: 0,
+                        message: AssistantMessage {
+                            content: Some("hi".into()),
+                            ..Default::default()
+                        },
+                        finish_reason: Some(FinishReason::Stop),
+                        logprobs: None,
+                    }],
+                    usage: Some(Usage {
+                        prompt_tokens: 30,
+                        completion_tokens: 10,
+                        total_tokens: 40,
+                        prompt_tokens_details: None,
+                        completion_tokens_details: None,
+                    }),
+                    system_fingerprint: None,
+                    service_tier: None,
+                }))
+            })
+        }
     }
 
     fn record_cost(model: &'static str, tenant: &'static str, cost_usd: f64) -> CostRecordContext<'static> {

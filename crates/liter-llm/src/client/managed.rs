@@ -34,8 +34,8 @@ use crate::error::{LiterLlmError, Result};
 use crate::tower::OpenDalCacheStore;
 use crate::tower::types::{LlmRequest, LlmResponse};
 use crate::tower::{
-    BudgetLayer, BudgetState, CacheBackend, CacheLayer, CooldownLayer, CostTrackingLayer, HealthCheckLayer, HooksLayer,
-    InFlightLimitLayer, LlmService, ModelRateLimitLayer, TracingLayer,
+    BudgetLayer, BudgetState, CacheBackend, CacheLayer, CacheStateLayer, CooldownLayer, CostTrackingLayer,
+    HealthCheckLayer, HooksLayer, InFlightLimitLayer, LlmService, ModelRateLimitLayer, TracingLayer,
 };
 use crate::types::audio::{CreateSpeechRequest, CreateTranscriptionRequest, TranscriptionResponse};
 use crate::types::batch::{BatchListQuery, BatchListResponse, BatchObject, CreateBatchRequest};
@@ -345,6 +345,15 @@ fn build_service_stack(
 
     let svc = if has_tracing {
         tower::util::BoxCloneService::new(TracingLayer.layer(svc))
+    } else {
+        svc
+    };
+
+    // ~keep Outermost so a cache hit is visible to every charging layer. The core
+    // ~keep budget, rate-limit and cost layers also scope the cell themselves when
+    // ~keep no outer scope exists; this keeps a single cell for the whole stack.
+    let svc = if config.cache_config.is_some() {
+        tower::util::BoxCloneService::new(CacheStateLayer.layer(svc))
     } else {
         svc
     };

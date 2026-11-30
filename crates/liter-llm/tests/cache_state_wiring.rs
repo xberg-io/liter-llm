@@ -13,10 +13,11 @@ use liter_llm::client::{BoxFuture, BoxStream, LlmClient};
 use liter_llm::error::{LiterLlmError, Result};
 use liter_llm::observability::{CacheState, UsageEvent, UsageSink, UsageSinkError};
 use liter_llm::tower::cache_policy::StandardCachePolicy;
-use liter_llm::tower::types::LlmRequest;
+use liter_llm::tower::types::{LlmRequest, LlmResponse};
 use liter_llm::tower::{
-    CacheBackend, CacheConfig, CacheLayer, EmbeddingProvider, HooksLayer, InMemoryVectorStore, LlmService,
-    NoOpEmbeddingProvider, VectorMetadata, VectorStore,
+    BudgetLedger, BudgetLedgerLayer, CacheBackend, CacheConfig, CacheLayer, CacheStateLayer, DimensionLimits,
+    EmbeddingProvider, Enforcement, HooksLayer, InMemoryBudgetLedger, InMemoryVectorStore, LlmService,
+    ModelRateLimitLayer, NoOpEmbeddingProvider, RateLimitConfig, VectorMetadata, VectorStore,
 };
 use liter_llm::types::audio::{CreateSpeechRequest, CreateTranscriptionRequest, TranscriptionResponse};
 use liter_llm::types::image::{CreateImageRequest, ImagesResponse};
@@ -510,5 +511,137 @@ async fn effective_model_none_for_speech_variant() {
     assert_eq!(
         events[0].effective_model, None,
         "Speech variant carries no model echo — effective_model must be None"
+    );
+}
+
+type BillingStack = tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>;
+
+fn billing_cache_config() -> CacheConfig {
+    CacheConfig {
+        max_entries: 10,
+        ttl: Duration::from_secs(60),
+        backend: CacheBackend::Memory,
+    }
+}
+
+/// Cache + budget ledger + model tpm, with the cache-state cell scoped either
+/// by `HooksLayer` (with a usage sink) or by the charging layers themselves.
+fn cache_billing_stack(with_usage_sink: bool) -> (BillingStack, Arc<InMemoryBudgetLedger>) {
+    let ledger = Arc::new(InMemoryBudgetLedger::new(
+        DimensionLimits::default(),
+        Duration::from_secs(3600),
+    ));
+    // ~keep EchoClient's usage is 8 tokens. tpm=12 leaves room for the miss, but a
+    // ~keep second 8-token hit would exhaust the window if it were charged again.
+    let rate = ModelRateLimitLayer::new(RateLimitConfig {
+        rpm: None,
+        tpm: Some(12),
+        window: Duration::from_secs(60),
+    });
+    let cache = CacheLayer::new(billing_cache_config());
+    let with_ledger = BudgetLedgerLayer::new(Arc::clone(&ledger), Enforcement::Hard)
+        .layer(rate.layer(cache.layer(LlmService::new(EchoClient))));
+
+    let stack: BillingStack = if with_usage_sink {
+        let hooks = HooksLayer::new(vec![]).with_usage_sink(Arc::new(VecSink::default()));
+        tower::util::BoxCloneService::new(hooks.layer(with_ledger))
+    } else {
+        tower::util::BoxCloneService::new(with_ledger)
+    };
+
+    (stack, ledger)
+}
+
+async fn assert_hits_leave_budget_and_tpm_unchanged(with_usage_sink: bool) {
+    let (mut svc, ledger) = cache_billing_stack(with_usage_sink);
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("first request should succeed");
+    let spend_after_miss = ledger.snapshot().global_spend_usd;
+    assert!(spend_after_miss > 0.0, "the miss must be charged");
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("cached request should succeed");
+    assert_eq!(
+        ledger.snapshot().global_spend_usd,
+        spend_after_miss,
+        "a cache hit must not add spend to the budget ledger (usage sink: {with_usage_sink})",
+    );
+
+    // ~keep With tpm=12 the miss leaves 8 tokens counted, so a third request still
+    // ~keep has room. On the old accounting the hit pushed the window to 16 and this
+    // ~keep request was rejected with RateLimited.
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("a cache hit must not consume the tpm window");
+    assert_eq!(
+        ledger.snapshot().global_spend_usd,
+        spend_after_miss,
+        "repeated hits must keep the budget ledger unchanged",
+    );
+}
+
+#[tokio::test]
+async fn cache_hits_leave_budget_ledger_and_tpm_unchanged_without_usage_sink() {
+    assert_hits_leave_budget_and_tpm_unchanged(false).await;
+}
+
+#[tokio::test]
+async fn cache_hits_leave_budget_ledger_and_tpm_unchanged_with_usage_sink() {
+    assert_hits_leave_budget_and_tpm_unchanged(true).await;
+}
+
+#[tokio::test]
+async fn budget_ledger_charges_cache_hit_when_opted_in() {
+    let ledger = Arc::new(InMemoryBudgetLedger::new(
+        DimensionLimits::default(),
+        Duration::from_secs(3600),
+    ));
+    let with_cache = CacheLayer::new(billing_cache_config()).layer(LlmService::new(EchoClient));
+    let with_ledger = BudgetLedgerLayer::new(Arc::clone(&ledger), Enforcement::Hard)
+        .with_charge_cache_hits(true)
+        .layer(with_cache);
+    let mut svc = CacheStateLayer.layer(with_ledger);
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("first request should succeed");
+    let spend_after_miss = ledger.snapshot().global_spend_usd;
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("cached request should succeed");
+
+    assert!(
+        ledger.snapshot().global_spend_usd > spend_after_miss,
+        "opting in must charge the cache hit (spend: {spend_after_miss} -> {})",
+        ledger.snapshot().global_spend_usd,
+    );
+}
+
+#[tokio::test]
+async fn tpm_window_charges_cache_hit_when_opted_in() {
+    let cache = CacheLayer::new(billing_cache_config());
+    let rate = ModelRateLimitLayer::new(RateLimitConfig {
+        rpm: None,
+        tpm: Some(12),
+        window: Duration::from_secs(60),
+    })
+    .with_charge_cache_hits(true);
+    let mut svc = CacheStateLayer.layer(rate.layer(cache.layer(LlmService::new(EchoClient))));
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("first request should succeed");
+    svc.call(LlmRequest::Chat(chat_req("gpt-4o")))
+        .await
+        .expect("cached request should succeed");
+
+    let rejected = svc.call(LlmRequest::Chat(chat_req("gpt-4o"))).await;
+    assert!(
+        matches!(rejected, Err(LiterLlmError::RateLimited { .. })),
+        "opting in must count the hit's 8 tokens, exhausting tpm=12; got: {rejected:?}",
     );
 }

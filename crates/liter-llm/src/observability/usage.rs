@@ -129,6 +129,16 @@ pub enum CacheState {
     Bypass,
 }
 
+#[cfg_attr(alef, alef(skip))]
+impl CacheState {
+    /// Returns `true` when the response was served from the cache, so no
+    /// provider call produced it and no provider cost was incurred.
+    #[must_use]
+    pub fn is_hit(self) -> bool {
+        matches!(self, Self::ExactHit | Self::SemanticHit | Self::StaleHit)
+    }
+}
+
 /// High-level outcome of the request.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]

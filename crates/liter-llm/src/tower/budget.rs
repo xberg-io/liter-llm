@@ -24,6 +24,17 @@
 //! [`DashMap`]s.  Supply any type implementing [`BudgetLedger`] to plug in a
 //! database-backed or remote ledger.
 //!
+//! # Cache hits
+//!
+//! Both budget layers skip charging a response served from the cache by
+//! default: the cache stores the original `usage`, but no provider call billed
+//! it, so charging again would drain the budget on every hit. The layer reads
+//! the cache outcome scoped by [`crate::tower::cache::CacheStateLayer`],
+//! [`crate::tower::hooks::HooksLayer`], or itself when neither is present. Call
+//! [`BudgetLayer::with_charge_cache_hits`] or
+//! [`BudgetLedgerLayer::with_charge_cache_hits`] with `true` to restore the old
+//! accounting.
+//!
 //! # Example
 //!
 //! ```rust,ignore
@@ -57,6 +68,7 @@ use arc_swap::ArcSwap;
 use dashmap::DashMap;
 use tower::{Layer, Service};
 
+use super::cache::observe_cache_state;
 use super::cost::observe_stream_usage;
 use super::types::{LlmRequest, LlmRequestKind, LlmResponse};
 use crate::client::BoxFuture;
@@ -552,6 +564,7 @@ pub struct BudgetLedgerLayer<L: BudgetLedger> {
     ledger: Arc<L>,
     enforcement: Enforcement,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 impl<L: BudgetLedger> BudgetLedgerLayer<L> {
@@ -566,6 +579,7 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
             ledger,
             enforcement,
             pricing: None,
+            charge_cache_hits: false,
         }
     }
 
@@ -579,7 +593,17 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
             ledger,
             enforcement,
             pricing: Some(pricing),
+            charge_cache_hits: false,
         }
+    }
+
+    /// Charge a cache hit's stored usage to the ledger. Defaults to `false`:
+    /// a hit costs no provider call, so it records no spend. Set to `true` to
+    /// restore the pre-cache-aware accounting.
+    #[must_use]
+    pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
+        self.charge_cache_hits = charge;
+        self
     }
 }
 
@@ -592,6 +616,7 @@ impl<L: BudgetLedger, S> Layer<S> for BudgetLedgerLayer<L> {
             ledger: Arc::clone(&self.ledger),
             enforcement: self.enforcement,
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -603,6 +628,7 @@ pub struct BudgetLedgerService<L: BudgetLedger, S> {
     ledger: Arc<L>,
     enforcement: Enforcement,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
@@ -612,6 +638,7 @@ impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
             ledger: Arc::clone(&self.ledger),
             enforcement: self.enforcement,
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -728,6 +755,7 @@ pub struct BudgetLayer {
     config: BudgetConfig,
     state: Arc<BudgetState>,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 #[cfg_attr(alef, alef(skip))]
@@ -742,6 +770,7 @@ impl BudgetLayer {
             config,
             state,
             pricing: None,
+            charge_cache_hits: false,
         }
     }
 
@@ -753,7 +782,17 @@ impl BudgetLayer {
             config,
             state,
             pricing: Some(pricing),
+            charge_cache_hits: false,
         }
+    }
+
+    /// Charge a cache hit's stored usage to the budget. Defaults to `false`:
+    /// a hit costs no provider call, so it records no spend. Set to `true` to
+    /// restore the pre-cache-aware accounting.
+    #[must_use]
+    pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
+        self.charge_cache_hits = charge;
+        self
     }
 }
 
@@ -766,6 +805,7 @@ impl<S> Layer<S> for BudgetLayer {
             config: self.config.clone(),
             state: Arc::clone(&self.state),
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -777,6 +817,7 @@ pub struct BudgetService<S> {
     config: BudgetConfig,
     state: Arc<BudgetState>,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 impl<S: Clone> Clone for BudgetService<S> {
@@ -786,6 +827,7 @@ impl<S: Clone> Clone for BudgetService<S> {
             config: self.config.clone(),
             state: Arc::clone(&self.state),
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -808,6 +850,7 @@ where
         let config = self.config.clone();
         let state = Arc::clone(&self.state);
         let pricing = self.pricing.clone();
+        let charge_cache_hits = self.charge_cache_hits;
 
         if config.enforcement == Enforcement::Hard
             && let Some(err) = check_budget(&config, &state, &model)
@@ -818,7 +861,11 @@ where
         let fut = self.inner.call(req);
 
         Box::pin(async move {
-            let resp = fut.await?;
+            let (resp, served_from_cache) = observe_cache_state(fut).await;
+            let resp = resp?;
+            // ~keep A hit carries the usage stored with the cache entry, which no provider
+            // ~keep call billed; recording it again would drain budget and tpm per hit.
+            let cache_hit = served_from_cache && !charge_cache_hits;
 
             match resp {
                 // ~keep LlmResponse::usage() always returns None for ChatStream (usage isn't known until the
@@ -840,7 +887,9 @@ where
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_usage(&config, &state, &model, other.usage(), pricing.as_deref());
+                    if !cache_hit {
+                        record_usage(&config, &state, &model, other.usage(), pricing.as_deref());
+                    }
                     Ok(other)
                 }
             }

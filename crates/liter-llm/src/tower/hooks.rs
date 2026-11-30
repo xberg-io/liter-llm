@@ -44,7 +44,7 @@ use futures_util::FutureExt as _;
 use tower::Layer;
 use tower::Service;
 
-use super::cache::CACHE_STATE_CELL;
+use super::cache::{CACHE_STATE_CELL, current_cache_state};
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::{BoxFuture, BoxStream};
 use crate::error::{LiterLlmError, Result};
@@ -188,14 +188,22 @@ where
                 .map(|s| CancellationGuard::new(Arc::clone(s), req_clone.clone(), start));
 
             // ~keep Scope the task-local so cache layers can report state without changing service types.
+            // ~keep Reuse an outer scope (`CacheStateLayer`) when one is active: nesting a second
+            // ~keep cell would hide the cache's update from readers outside this service.
             // ~keep Read the cell before leaving the task-local scope so the cache state survives.
-            let (inner_result, cache_state) = CACHE_STATE_CELL
-                .scope(Cell::new(CacheState::Bypass), async {
-                    let result = inner.call(req).await;
-                    let state = CACHE_STATE_CELL.with(|c| c.get());
-                    (result, state)
-                })
-                .await;
+            let (inner_result, cache_state) = if CACHE_STATE_CELL.try_with(|_| ()).is_ok() {
+                let result = inner.call(req).await;
+                let state = current_cache_state();
+                (result, state)
+            } else {
+                CACHE_STATE_CELL
+                    .scope(Cell::new(CacheState::Bypass), async {
+                        let result = inner.call(req).await;
+                        let state = CACHE_STATE_CELL.with(|c| c.get());
+                        (result, state)
+                    })
+                    .await
+            };
 
             let latency_ms = start.elapsed().as_millis() as u64;
             let completion = Completion {
@@ -214,9 +222,28 @@ where
     }
 }
 
+/// Run `future` in a fresh cache-state cell.
+///
+/// A hook may await another LLM call inline. Without a fresh cell that nested call inherits
+/// the enclosing request's cache outcome, so a nested provider call under an outer cache hit
+/// is treated as a hit and its spend is not charged, and a nested cache write replaces the
+/// outcome the enclosing budget, rate-limit and cost layers read.
+async fn in_isolated_cache_scope<F, T>(future: F) -> T
+where
+    F: Future<Output = T>,
+{
+    CACHE_STATE_CELL.scope(Cell::new(CacheState::Bypass), future).await
+}
+
 async fn run_on_request_hooks(hooks: &[Arc<dyn LlmHook>], req: &LlmRequest) -> Result<()> {
     for hook in hooks {
-        let result = AssertUnwindSafe(hook.on_request(req)).catch_unwind().await;
+        // ~keep Isolate the synchronous part too: `LlmHook` methods are plain functions, so
+        // ~keep any work they do before returning their future would otherwise run in the
+        // ~keep enclosing request's cell. The returned future is then awaited in its own fresh
+        // ~keep cell; awaiting it inside the creation scope is impossible because the hook
+        // ~keep future borrows `&LlmResponse`, which is not `Sync`.
+        let hook_future = CACHE_STATE_CELL.sync_scope(Cell::new(CacheState::Bypass), || hook.on_request(req));
+        let result = in_isolated_cache_scope(AssertUnwindSafe(hook_future).catch_unwind()).await;
         match result {
             Ok(Ok(())) => {}
             Ok(Err(e)) => return Err(e),
@@ -244,11 +271,10 @@ struct Completion<'a> {
 impl Completion<'_> {
     async fn on_success(mut self, resp: LlmResponse) -> Result<LlmResponse> {
         for hook in self.hooks {
-            if AssertUnwindSafe(hook.on_response(self.req, &resp))
-                .catch_unwind()
-                .await
-                .is_err()
-            {
+            let hook_future =
+                CACHE_STATE_CELL.sync_scope(Cell::new(CacheState::Bypass), || hook.on_response(self.req, &resp));
+            let hook_result = in_isolated_cache_scope(AssertUnwindSafe(hook_future).catch_unwind()).await;
+            if hook_result.is_err() {
                 tracing::error!("hook panicked during on_response");
             }
         }
@@ -365,8 +391,9 @@ impl Completion<'_> {
 
     async fn on_error(mut self, err: LiterLlmError) -> Result<LlmResponse> {
         for hook in self.hooks {
-            if AssertUnwindSafe(hook.on_error(self.req, &err))
-                .catch_unwind()
+            let hook_future =
+                CACHE_STATE_CELL.sync_scope(Cell::new(CacheState::Bypass), || hook.on_error(self.req, &err));
+            if in_isolated_cache_scope(AssertUnwindSafe(hook_future).catch_unwind())
                 .await
                 .is_err()
             {

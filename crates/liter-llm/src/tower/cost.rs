@@ -7,6 +7,13 @@
 //! The layer is a no-op (zero overhead) for models not present in the pricing
 //! registry — the span attribute is simply not recorded.
 //!
+//! # Cache hits
+//!
+//! A response served from the cache is not priced: the cached `usage` came from
+//! a provider call that was already recorded, and no new spend was incurred.
+//! The cache outcome is scoped by [`crate::tower::cache::CacheStateLayer`],
+//! [`crate::tower::hooks::HooksLayer`], or this layer when neither is present.
+//!
 //! # Example
 //!
 //! ```rust,ignore
@@ -28,6 +35,7 @@ use futures_core::Stream;
 use tower::Layer;
 use tower::Service;
 
+use super::cache::observe_cache_state;
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::{BoxFuture, BoxStream};
 use crate::cost;
@@ -276,7 +284,8 @@ where
         let fut = self.inner.call(req);
 
         Box::pin(async move {
-            let resp = fut.await?;
+            let (resp, cache_hit) = observe_cache_state(fut).await;
+            let resp = resp?;
             // ~keep Capture the span while still inside the caller's instrumented scope (e.g. TracingLayer's
             // ~keep `gen_ai` span); the ChatStream branch below records onto this handle after that scope exits.
             let span = tracing::Span::current();
@@ -296,7 +305,9 @@ where
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_cost(pricing.as_deref(), &model, &other, operation, &span);
+                    if !cache_hit {
+                        record_cost(pricing.as_deref(), &model, &other, operation, &span);
+                    }
                     Ok(other)
                 }
             }
@@ -869,8 +880,26 @@ mod tests {
 
     /// Minimal subscriber that records span field values without pulling in
     /// `tracing-subscriber`.
+    ///
+    /// It tracks entered spans because `Subscriber::current_span` defaults to "unknown": the
+    /// cost layer captures `tracing::Span::current()`, so a subscriber that skipped this would
+    /// silently record nothing and let every assertion here pass for the wrong reason.
     struct CostFieldSubscriber {
         capture: CostFieldCapture,
+        spans: std::sync::Mutex<std::collections::HashMap<u64, &'static Metadata<'static>>>,
+        entered: std::sync::Mutex<Vec<(Id, &'static Metadata<'static>)>>,
+        next_id: std::sync::atomic::AtomicU64,
+    }
+
+    impl CostFieldSubscriber {
+        fn new(capture: CostFieldCapture) -> Self {
+            Self {
+                capture,
+                spans: std::sync::Mutex::new(std::collections::HashMap::new()),
+                entered: std::sync::Mutex::new(Vec::new()),
+                next_id: std::sync::atomic::AtomicU64::new(1),
+            }
+        }
     }
 
     impl Subscriber for CostFieldSubscriber {
@@ -878,8 +907,13 @@ mod tests {
             true
         }
 
-        fn new_span(&self, _attrs: &Attributes<'_>) -> Id {
-            Id::from_u64(1)
+        fn new_span(&self, attrs: &Attributes<'_>) -> Id {
+            let id = self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.spans
+                .lock()
+                .expect("test mutex must not be poisoned")
+                .insert(id, attrs.metadata());
+            Id::from_u64(id)
         }
 
         fn record(&self, _span: &Id, values: &Record<'_>) {
@@ -888,8 +922,36 @@ mod tests {
 
         fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
         fn event(&self, _event: &Event<'_>) {}
-        fn enter(&self, _span: &Id) {}
-        fn exit(&self, _span: &Id) {}
+
+        fn enter(&self, span: &Id) {
+            let metadata = self
+                .spans
+                .lock()
+                .expect("test mutex must not be poisoned")
+                .get(&span.into_u64())
+                .copied();
+            if let Some(metadata) = metadata {
+                self.entered
+                    .lock()
+                    .expect("test mutex must not be poisoned")
+                    .push((span.clone(), metadata));
+            }
+        }
+
+        fn exit(&self, span: &Id) {
+            let mut entered = self.entered.lock().expect("test mutex must not be poisoned");
+            if entered.last().is_some_and(|(id, _)| id == span) {
+                entered.pop();
+            }
+        }
+
+        fn current_span(&self) -> tracing_core::span::Current {
+            let entered = self.entered.lock().expect("test mutex must not be poisoned");
+            match entered.last() {
+                Some((id, metadata)) => tracing_core::span::Current::new(id.clone(), metadata),
+                None => tracing_core::span::Current::none(),
+            }
+        }
     }
 
     /// The cost layer prices a usage with cache reads and writes through the
@@ -897,9 +959,7 @@ mod tests {
     #[test]
     fn cost_tracking_prices_cache_creation_tokens() {
         let capture = CostFieldCapture::default();
-        let subscriber = CostFieldSubscriber {
-            capture: capture.clone(),
-        };
+        let subscriber = CostFieldSubscriber::new(capture.clone());
         tracing::subscriber::with_default(subscriber, || {
             let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
             record_cost_for_usage(
@@ -941,9 +1001,7 @@ mod tests {
         }
 
         let capture = CostFieldCapture::default();
-        let subscriber = CostFieldSubscriber {
-            capture: capture.clone(),
-        };
+        let subscriber = CostFieldSubscriber::new(capture.clone());
         let usage = Usage {
             prompt_tokens: 10,
             completion_tokens: 5,
@@ -964,6 +1022,45 @@ mod tests {
         assert!(
             (recorded - 0.02).abs() < 1e-12,
             "expected 0.02 from the source, got {recorded}"
+        );
+    }
+
+    /// A cache hit must not be priced: its stored usage came from a provider
+    /// call that was already recorded, and the hit itself cost nothing.
+    #[tokio::test]
+    async fn cost_tracking_does_not_price_a_cache_hit() {
+        use crate::tower::cache::{CacheBackend, CacheConfig, CacheLayer, CacheStateLayer};
+
+        let capture = CostFieldCapture::default();
+        let _subscriber_guard = tracing::subscriber::set_default(CostFieldSubscriber::new(capture.clone()));
+
+        let cache = CacheLayer::new(CacheConfig {
+            max_entries: 10,
+            ttl: std::time::Duration::from_secs(60),
+            backend: CacheBackend::Memory,
+        });
+        let inner = LlmService::new(PricedMockClient { model: "gpt-4".into() });
+        let mut svc = CacheStateLayer.layer(CostTrackingLayer.layer(cache.layer(inner)));
+
+        let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
+        let _span_guard = span.enter();
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect("the miss should succeed");
+        assert!(
+            capture.0.lock().expect("test mutex must not be poisoned").is_some(),
+            "the provider miss must be priced"
+        );
+
+        *capture.0.lock().expect("test mutex must not be poisoned") = None;
+        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect("the hit should succeed");
+        assert_eq!(
+            *capture.0.lock().expect("test mutex must not be poisoned"),
+            None,
+            "a cache hit must not record a cost",
         );
     }
 }

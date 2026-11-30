@@ -124,7 +124,8 @@ pub use budget::{
     CostRecordContext, DimensionLimits, Enforcement, InMemoryBudgetLedger, should_hedge,
 };
 pub use cache::{
-    CacheBackend, CacheConfig, CacheLayer, CacheMetadata, CacheService, CacheStore, CachedResponse, InMemoryStore,
+    CacheBackend, CacheConfig, CacheLayer, CacheMetadata, CacheService, CacheStateLayer, CacheStateService, CacheStore,
+    CachedResponse, InMemoryStore, current_cache_is_hit,
 };
 pub use cache_negative::{FixedWindowNegativeCache, NegativeCacheLayer, NegativeCachePolicy, NegativeCacheService};
 #[cfg(feature = "opendal-cache")]

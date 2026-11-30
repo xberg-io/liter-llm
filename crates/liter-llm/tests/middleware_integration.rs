@@ -20,7 +20,7 @@ use liter_llm::client::{BoxFuture, BoxStream, LlmClient};
 use liter_llm::error::{LiterLlmError, Result};
 use liter_llm::tower::LlmService;
 use liter_llm::tower::budget::{BudgetConfig, BudgetLayer, BudgetState, Enforcement};
-use liter_llm::tower::cache::{CacheBackend, CacheConfig, CacheLayer};
+use liter_llm::tower::cache::{CacheBackend, CacheConfig, CacheLayer, CacheStateLayer};
 use liter_llm::tower::cooldown::CooldownLayer;
 use liter_llm::tower::hooks::{HooksLayer, LlmHook};
 use liter_llm::tower::rate_limit::{ModelRateLimitLayer, RateLimitConfig};
@@ -403,13 +403,11 @@ fn chat_req(model: &str) -> ChatCompletionRequest {
 ///   Request -> Budget (pre-check) -> Cache -> [inner service if miss]
 ///   Response <- Budget (record cost) <- Cache <- [inner response or cached]
 ///
-/// On a cache hit the response still flows through the budget layer's post-flight
-/// cost recording. Whether the cost is re-counted depends on whether the cached
-/// response contains `usage` data. Since cached responses preserve the original
-/// `Usage`, the budget layer WILL record cost again on cache hits. This test
-/// documents that behavior.
+/// A cached response preserves the original `Usage`, but no provider call
+/// billed it. `CacheStateLayer` scopes the cache outcome for the budget layer,
+/// which skips cost recording for a hit by default.
 #[tokio::test]
-async fn cache_plus_budget_cache_hit_does_record_cost_again() {
+async fn cache_plus_budget_cache_hit_does_not_record_cost_again() {
     let budget_state = Arc::new(BudgetState::new());
     let budget_config = BudgetConfig {
         global_limit: Some(1.0),
@@ -428,7 +426,8 @@ async fn cache_plus_budget_cache_hit_does_record_cost_again() {
 
     let base = LlmService::new(client);
     let with_cache = CacheLayer::new(cache_config).layer(base);
-    let mut svc = BudgetLayer::new(budget_config, Arc::clone(&budget_state)).layer(with_cache);
+    let with_budget = BudgetLayer::new(budget_config, Arc::clone(&budget_state)).layer(with_cache);
+    let mut svc = CacheStateLayer.layer(with_budget);
 
     let resp = svc.call(LlmRequest::Chat(chat_req("gpt-4o"))).await;
     assert!(resp.is_ok(), "first request should succeed");
@@ -446,11 +445,9 @@ async fn cache_plus_budget_cache_hit_does_record_cost_again() {
     );
 
     let spend_after_second = budget_state.global_spend();
-    assert!(
-        spend_after_second > spend_after_first,
-        "budget records cost even on cache hits because cached response includes Usage (spend: {} -> {})",
-        spend_after_first,
-        spend_after_second,
+    assert_eq!(
+        spend_after_second, spend_after_first,
+        "a cache hit must not add spend to the budget (spend: {spend_after_first} -> {spend_after_second})",
     );
 }
 
