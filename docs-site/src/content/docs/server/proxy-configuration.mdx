@@ -172,7 +172,7 @@ Global request-per-minute and token-per-minute caps applied on top of per-key li
 
 ## `[budget]`
 
-Aggregate spend enforcement. When `enforcement = "hard"`, requests that would cross the limit are rejected with 402. Under `"soft"`, they are logged and passed through. `global_limit` is one cap for the whole proxy: every configured model shares the same accumulated spend.
+Aggregate spend enforcement. When `enforcement = "hard"`, requests are rejected with 402 once recorded spend has exhausted the limit, so the request that first crosses the limit is still admitted. Under `"soft"`, they are logged and passed through. `global_limit` is one cap for the whole proxy: every configured model shares the same accumulated spend.
 
 Limits are read at startup. A hot config reload applies `[[keys]]` changes only, so changing `[budget]` requires restarting the proxy.
 
