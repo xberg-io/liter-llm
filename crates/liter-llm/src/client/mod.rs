@@ -1249,6 +1249,12 @@ impl DefaultClient {
         config::validate_response_limit(config.max_response_bytes)?;
         config::validate_connect_timeout(config.connect_timeout)?;
         let network_rule = network_rule_from(&config)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut config = config;
+        // ~keep Install the chain before the provider is built: `BedrockProvider` rejects a
+        // ~keep missing static key at validation, and the chain is the credential source then.
+        #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+        install_bedrock_credential_chain(&mut config, model_hint);
         let BuiltProvider {
             provider,
             hint_pins_provider,
@@ -1259,8 +1265,6 @@ impl DefaultClient {
         let _ = environment_keys;
         let prefixed_model_provider = prefixed_model_provider(&config, model_hint);
 
-        #[cfg(not(target_arch = "wasm32"))]
-        let mut config = config;
         #[cfg(not(target_arch = "wasm32"))]
         if config.load_env
             && environment_keys
@@ -1938,6 +1942,54 @@ fn build_bedrock_provider_config(config: &ClientConfig) -> provider::bedrock::Be
         config.bedrock_session_token.clone(),
     )
     .with_dynamic_credentials(config.credential_provider.is_some())
+}
+
+/// Install the default AWS credential chain for a Bedrock client with no static
+/// credential configured.
+///
+/// Static configuration and `AWS_BEARER_TOKEN_BEDROCK` keep their existing
+/// precedence; the chain only fills the gap when neither is present.  A client
+/// whose `base_url` is reached through a bare `bedrock` hint reads no AWS
+/// environment variable there, so it does not install the chain either.
+#[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+fn install_bedrock_credential_chain(config: &mut ClientConfig, model_hint: Option<&str>) {
+    let Some(hint) = model_hint else {
+        return;
+    };
+    if !names_bedrock(hint) || config.credential_provider.is_some() {
+        return;
+    }
+    if config.effective_base_url().is_some() && !hint.starts_with("bedrock/") {
+        return;
+    }
+    if has_static_bedrock_credentials(config) {
+        return;
+    }
+
+    let region = config
+        .bedrock_region
+        .clone()
+        .or_else(|| nonempty_env("AWS_DEFAULT_REGION"))
+        .or_else(|| nonempty_env("AWS_REGION"))
+        .unwrap_or_else(|| "us-east-1".to_owned());
+    config.credential_provider = Some(Arc::new(crate::auth::bedrock_credentials::AwsCredentialChain::new(
+        region,
+    )));
+}
+
+#[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+fn has_static_bedrock_credentials(config: &ClientConfig) -> bool {
+    let configured = |value: &Option<String>| value.as_deref().is_some_and(|value| !value.trim().is_empty());
+    configured(&config.bedrock_access_key_id)
+        || configured(&config.bedrock_secret_access_key)
+        || nonempty_env("AWS_ACCESS_KEY_ID").is_some()
+        || nonempty_env("AWS_SECRET_ACCESS_KEY").is_some()
+        || nonempty_env("AWS_BEARER_TOKEN_BEDROCK").is_some()
+}
+
+#[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+fn nonempty_env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
 /// The most pages that list models follows. A provider that never ends its paging is an error.
@@ -4385,6 +4437,135 @@ mod build_provider_tests {
             }
             _ => panic!("expected BearerToken"),
         }
+    }
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    struct BedrockEnvGuard(Vec<(&'static str, Option<String>)>);
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    impl BedrockEnvGuard {
+        fn clear() -> Self {
+            const KEYS: &[&str] = &[
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "AWS_SESSION_TOKEN",
+                "AWS_BEARER_TOKEN_BEDROCK",
+                "AWS_PROFILE",
+                "AWS_DEFAULT_PROFILE",
+                "AWS_CONFIG_FILE",
+                "AWS_SHARED_CREDENTIALS_FILE",
+                "AWS_ROLE_ARN",
+                "AWS_WEB_IDENTITY_TOKEN_FILE",
+                "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+                "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+            ];
+            let saved = KEYS.iter().map(|key| (*key, std::env::var(key).ok())).collect();
+            for key in KEYS {
+                unsafe {
+                    std::env::remove_var(key);
+                }
+            }
+            Self(saved)
+        }
+
+        fn set(&self, key: &str, value: &str) {
+            unsafe {
+                std::env::set_var(key, value);
+            }
+        }
+    }
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    impl Drop for BedrockEnvGuard {
+        fn drop(&mut self) {
+            for (key, value) in &self.0 {
+                unsafe {
+                    match value {
+                        Some(value) => std::env::set_var(key, value),
+                        None => std::env::remove_var(key),
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    fn bedrock_config() -> ClientConfig {
+        ClientConfigBuilder::new("").load_env(false).build()
+    }
+
+    /// A Bedrock client with no static key installs the default AWS credential
+    /// chain, so a workload on AWS authenticates with its platform identity.
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    #[test]
+    #[serial_test::serial]
+    fn bedrock_auto_installs_credential_chain_without_static_keys() {
+        let _env = BedrockEnvGuard::clear();
+        let config = bedrock_config();
+        assert!(
+            config.credential_provider.is_none(),
+            "the input config must have no credential_provider"
+        );
+
+        let client = DefaultClient::new(config, Some("bedrock/anthropic.claude-3-sonnet-20240229-v1:0"))
+            .expect("DefaultClient::new must accept a Bedrock client without static keys");
+
+        assert!(
+            client.config.credential_provider.is_some(),
+            "a Bedrock client with no static key must install the AWS credential chain"
+        );
+    }
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    #[test]
+    #[serial_test::serial]
+    fn bedrock_explicit_keys_skip_the_credential_chain() {
+        let _env = BedrockEnvGuard::clear();
+        let config = ClientConfigBuilder::new("")
+            .load_env(false)
+            .bedrock_credentials("AKIATEST", "test-secret", None)
+            .build();
+
+        let client = DefaultClient::new(config, Some("bedrock/anthropic.claude-3-sonnet-20240229-v1:0"))
+            .expect("DefaultClient::new should succeed");
+
+        assert!(
+            client.config.credential_provider.is_none(),
+            "explicit Bedrock keys must keep their existing signing path"
+        );
+    }
+
+    #[cfg(all(feature = "bedrock-credentials", not(target_arch = "wasm32")))]
+    #[test]
+    #[serial_test::serial]
+    fn bedrock_environment_keys_and_bearer_tokens_skip_the_credential_chain() {
+        let env = BedrockEnvGuard::clear();
+        env.set("AWS_ACCESS_KEY_ID", "AKIAFROMENV");
+        env.set("AWS_SECRET_ACCESS_KEY", "env-secret");
+        let client = DefaultClient::new(
+            bedrock_config(),
+            Some("bedrock/anthropic.claude-3-sonnet-20240229-v1:0"),
+        )
+        .expect("DefaultClient::new should succeed with environment keys");
+        assert!(
+            client.config.credential_provider.is_none(),
+            "environment keys must keep their existing signing path"
+        );
+
+        unsafe {
+            std::env::remove_var("AWS_ACCESS_KEY_ID");
+            std::env::remove_var("AWS_SECRET_ACCESS_KEY");
+        }
+        env.set("AWS_BEARER_TOKEN_BEDROCK", "ABSKtest");
+        let client = DefaultClient::new(
+            bedrock_config(),
+            Some("bedrock/anthropic.claude-3-sonnet-20240229-v1:0"),
+        )
+        .expect("DefaultClient::new should succeed with a Bedrock API key");
+        assert!(
+            client.config.credential_provider.is_none(),
+            "a Bedrock API key must keep precedence over the credential chain"
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]

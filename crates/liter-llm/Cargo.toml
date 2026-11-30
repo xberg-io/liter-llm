@@ -94,6 +94,11 @@ vertex-adc = ["native-http"]
 
 bedrock-auth = ["native-http"]
 
+# ~keep The default AWS credential chain reads local profile and SSO files and
+# ~keep reaches the link-local metadata endpoints, so it is opt-in rather than
+# ~keep part of `bedrock`.
+bedrock-credentials = ["native-http", "bedrock", "bedrock-auth", "tokio/process"]
+
 http3 = ["native-http"]
 
 tokenizer = ["dep:tokenizers"]
@@ -111,6 +116,7 @@ full = [
   "vertex-auth",
   "vertex-adc",
   "bedrock-auth",
+  "bedrock-credentials",
   "opendal-cache",
 ]
 

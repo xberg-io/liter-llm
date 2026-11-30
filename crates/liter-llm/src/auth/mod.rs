@@ -1,5 +1,9 @@
+#[cfg(any(feature = "bedrock-auth", feature = "bedrock-credentials"))]
+mod aws_expiry;
 #[cfg(feature = "azure-auth")]
 pub mod azure_ad;
+#[cfg(feature = "bedrock-credentials")]
+pub mod bedrock_credentials;
 #[cfg(feature = "bedrock-auth")]
 pub mod bedrock_sts;
 #[cfg(feature = "copilot-auth")]

@@ -19,6 +19,29 @@ use url::Url;
 use crate::error::LiterLlmError;
 use crate::provider::embedded_ip::{embedded_ipv4, is_isatap};
 
+/// Link-local endpoints of the well-known cloud instance credential services.
+///
+/// `169.254.169.254` is the EC2, ECS task and GCE metadata address,
+/// `169.254.170.2` the ECS container credentials endpoint and
+/// `169.254.170.23` the EKS pod identity endpoint.  Credential providers must
+/// reach these while [`OutboundPolicy::DenyPrivate`] is active; no other
+/// private address is exempt.
+const WELL_KNOWN_METADATA_V4: [std::net::Ipv4Addr; 3] = [
+    std::net::Ipv4Addr::new(169, 254, 169, 254),
+    std::net::Ipv4Addr::new(169, 254, 170, 2),
+    std::net::Ipv4Addr::new(169, 254, 170, 23),
+];
+
+/// Returns `true` for the exact link-local addresses of the well-known cloud
+/// instance credential services.
+///
+/// The exemption is scoped to these literals: a hostname that resolves to a
+/// metadata address is still refused, so DNS rebinding cannot reach them.
+#[cfg_attr(alef, alef(skip))]
+pub fn is_well_known_metadata(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(v4) if WELL_KNOWN_METADATA_V4.contains(&v4))
+}
+
 /// Controls which upstream URLs the library is allowed to connect to.
 ///
 /// Set once at application startup via [`set_outbound_policy`].  Checked at
@@ -220,20 +243,19 @@ fn endpoint_label(url: &Url) -> String {
 }
 
 fn validate_literal_host(url: &Url, _raw_url: &str) -> Result<(), LiterLlmError> {
-    match url.host() {
-        Some(url::Host::Ipv4(v4)) if is_forbidden(IpAddr::V4(v4)) => {
-            return Err(LiterLlmError::OutboundForbidden {
-                url: endpoint_label(url),
-                reason: format!("host is a forbidden address {v4}"),
-            });
-        }
-        Some(url::Host::Ipv6(v6)) if is_forbidden(IpAddr::V6(v6)) => {
-            return Err(LiterLlmError::OutboundForbidden {
-                url: endpoint_label(url),
-                reason: format!("host is a forbidden address {v6}"),
-            });
-        }
-        _ => {}
+    let host = match url.host() {
+        Some(url::Host::Ipv4(v4)) => Some(IpAddr::V4(v4)),
+        Some(url::Host::Ipv6(v6)) => Some(IpAddr::V6(v6)),
+        _ => None,
+    };
+    if let Some(ip) = host
+        && is_forbidden(ip)
+        && !is_well_known_metadata(ip)
+    {
+        return Err(LiterLlmError::OutboundForbidden {
+            url: endpoint_label(url),
+            reason: format!("host is a forbidden address {ip}"),
+        });
     }
     Ok(())
 }
@@ -317,6 +339,12 @@ async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> 
         url: endpoint_label(url),
         reason: "URL has no host".into(),
     })?;
+
+    // ~keep Only the exact literal metadata addresses are exempt. A hostname whose DNS
+    // ~keep answer is one of them still takes the resolution check below.
+    if host.parse::<IpAddr>().is_ok_and(is_well_known_metadata) {
+        return Ok(());
+    }
 
     let port = url.port_or_known_default().unwrap_or(0);
 
@@ -607,8 +635,13 @@ mod resolver_impl {
             _ => {}
         }
 
+        // ~keep Exempt only a literal well-known metadata address. The hostname form can
+        // ~keep rebind, so a DNS answer does not inherit the exemption.
+        let literal_metadata = host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(super::is_well_known_metadata);
         for sa in addrs {
-            if is_forbidden(sa.ip()) {
+            if is_forbidden(sa.ip()) && !(literal_metadata && super::is_well_known_metadata(sa.ip())) {
                 let err: Box<dyn std::error::Error + Send + Sync> = Box::new(LiterLlmError::OutboundForbidden {
                     url: format!("dns://{host}"),
                     reason: format!("DNS resolution produced forbidden address {}", sa.ip()),
@@ -921,6 +954,77 @@ mod tests {
             let ip: IpAddr = addr.parse().expect("valid IP");
             assert_eq!(is_forbidden(ip), *expected, "is_forbidden({addr}) should be {expected}");
         }
+    }
+
+    #[test]
+    #[serial(outbound_policy)]
+    fn deny_private_sync_validation_allows_only_well_known_metadata_literals() {
+        with_policy(OutboundPolicy::DenyPrivate, || {
+            for allowed in [
+                "http://169.254.169.254/latest/api/token",
+                "http://169.254.170.2/v2/credentials",
+                "http://169.254.170.23/v1/credentials",
+            ] {
+                validate_outbound_url_sync(allowed)
+                    .unwrap_or_else(|error| panic!("well-known metadata address {allowed} must be allowed: {error}"));
+                assert!(
+                    is_forbidden(allowed_addr(allowed)),
+                    "the exemption must not change the blanket private-address predicate"
+                );
+            }
+            for blocked in [
+                "http://169.254.169.250/latest/api/token",
+                "http://169.254.170.3/v2/credentials",
+                "http://10.0.0.1/",
+                "http://127.0.0.1/",
+            ] {
+                let error =
+                    validate_outbound_url_sync(blocked).expect_err("every other private address must stay refused");
+                assert!(
+                    matches!(error, LiterLlmError::OutboundForbidden { .. }),
+                    "blocked address {blocked} must fail with OutboundForbidden"
+                );
+            }
+        });
+    }
+
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn deny_private_url_validation_exempts_only_metadata_literals() {
+        set_outbound_policy(OutboundPolicy::DenyPrivate);
+        let allowed = validate_outbound_url("http://169.254.169.254/latest/api/token").await;
+        let link_local_sibling = validate_outbound_url("http://169.254.169.250/latest/api/token").await;
+        let private = validate_outbound_url("http://10.0.0.1/").await;
+        set_outbound_policy(OutboundPolicy::Off);
+
+        allowed.expect("well-known metadata literal must be reachable under DenyPrivate");
+        for rejected in [link_local_sibling, private] {
+            assert!(
+                matches!(rejected, Err(LiterLlmError::OutboundForbidden { .. })),
+                "a private address that is not a well-known metadata endpoint must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn is_well_known_metadata_is_exact() {
+        for allowed in ["169.254.169.254", "169.254.170.2", "169.254.170.23"] {
+            let ip: IpAddr = allowed.parse().expect("valid address");
+            assert!(is_well_known_metadata(ip), "{allowed} must be well known");
+        }
+        for blocked in ["169.254.169.253", "169.254.170.1", "8.8.8.8", "::1"] {
+            let ip: IpAddr = blocked.parse().expect("valid address");
+            assert!(!is_well_known_metadata(ip), "{blocked} must not be well known");
+        }
+    }
+
+    fn allowed_addr(url: &str) -> IpAddr {
+        url::Url::parse(url)
+            .expect("valid URL")
+            .host_str()
+            .expect("host")
+            .parse()
+            .expect("literal address")
     }
 
     #[test]
