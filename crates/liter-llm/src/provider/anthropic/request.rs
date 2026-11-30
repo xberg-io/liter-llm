@@ -49,10 +49,12 @@ pub(super) fn transform_request(body: &mut Value) -> Result<()> {
     apply_max_tokens(body);
     apply_stop_sequences(body);
     apply_tool_choice(body);
+    apply_parallel_tool_calls(body);
     convert_tools(body);
     apply_reasoning_effort(body, caller_set_max_tokens);
     apply_response_format(body);
     warn_on_dropped_params(body);
+    apply_user_and_service_tier(body);
     strip_unsupported_params(body);
     prepare_extra_body(body);
 
@@ -175,6 +177,30 @@ fn apply_tool_choice(body: &mut Value) {
         return;
     }
     body["tool_choice"] = convert_tool_choice(&tool_choice);
+}
+
+/// Map `parallel_tool_calls: false` onto `tool_choice.disable_parallel_tool_use`, creating an
+/// `auto` choice only when tools are present; `{"type": "none"}` is left alone.
+fn apply_parallel_tool_calls(body: &mut Value) {
+    let Some(parallel) = body.as_object_mut().and_then(|o| o.remove("parallel_tool_calls")) else {
+        return;
+    };
+    if parallel.as_bool() != Some(false) {
+        return;
+    }
+    if let Some(choice) = body.get_mut("tool_choice").and_then(Value::as_object_mut) {
+        if matches!(choice["type"].as_str(), Some("auto" | "any" | "tool")) {
+            choice.insert("disable_parallel_tool_use".to_owned(), Value::Bool(true));
+        }
+        return;
+    }
+    let has_tools = body
+        .get("tools")
+        .and_then(Value::as_array)
+        .is_some_and(|t| !t.is_empty());
+    if has_tools {
+        body["tool_choice"] = json!({"type": "auto", "disable_parallel_tool_use": true});
+    }
 }
 
 /// Convert OpenAI `function` tool wrappers to Anthropic `input_schema` tools,
@@ -528,6 +554,36 @@ fn warn_on_dropped_params(body: &Value) {
     }
 }
 
+/// Anthropic's maximum `metadata.user_id` length, in characters.
+const MAX_METADATA_USER_ID_CHARS: usize = 512;
+
+/// Map `user` and `service_tier` onto their Messages API equivalents. `metadata` is always
+/// removed; a valid `user` rebuilds the field as the opaque `metadata.user_id`.
+fn apply_user_and_service_tier(body: &mut Value) {
+    let Some(obj) = body.as_object_mut() else {
+        return;
+    };
+    obj.remove("metadata");
+    if let Some(user) = obj.remove("user") {
+        match user.as_str() {
+            Some(user) if user.chars().count() <= MAX_METADATA_USER_ID_CHARS => {
+                obj.insert("metadata".to_owned(), json!({"user_id": user}));
+            }
+            Some(_) => {
+                tracing::warn!("`user` exceeds Anthropic's 512-character `metadata.user_id` limit; field dropped")
+            }
+            None => tracing::warn!("`user` is not a string; field dropped"),
+        }
+    }
+    if let Some(tier) = obj.remove("service_tier") {
+        if matches!(tier.as_str(), Some("auto" | "standard_only")) {
+            obj.insert("service_tier".to_owned(), tier);
+        } else {
+            tracing::warn!("`service_tier` must be `auto` or `standard_only` for Anthropic; field dropped");
+        }
+    }
+}
+
 /// Remove fields Anthropic does not accept.
 fn strip_unsupported_params(body: &mut Value) {
     // ~keep Keep `stream` in the body; Anthropic requires it for streaming responses.
@@ -538,14 +594,10 @@ fn strip_unsupported_params(body: &mut Value) {
             "frequency_penalty",
             "logit_bias",
             "stream_options",
-            "parallel_tool_calls",
-            "service_tier",
-            "user",
             "reasoning_effort",
             "logprobs",
             "top_logprobs",
             "store",
-            "metadata",
             "prediction",
             "audio",
             "web_search_options",
@@ -733,7 +785,14 @@ fn tool_use_blocks(msg: &Value) -> Vec<Value> {
                 .pointer("/function/arguments")
                 .and_then(|v| v.as_str())
                 .unwrap_or("{}");
-            let input: Value = serde_json::from_str(arguments_str).unwrap_or_else(|_| json!({}));
+            let input: Value = serde_json::from_str(arguments_str).unwrap_or_else(|error| {
+                tracing::warn!(
+                    %error,
+                    "Anthropic tool_calls[].function.arguments was not valid JSON; using an \
+                     empty object"
+                );
+                json!({})
+            });
             json!({
                 "type": "tool_use",
                 "id": id,
