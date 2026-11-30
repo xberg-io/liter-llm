@@ -54,9 +54,10 @@ native-http = [
   "dep:memchr",
   "dep:gcp_auth",
   "dep:ipnet",
+  "dep:async-trait",
 ]
 
-wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet"]
+wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet", "dep:async-trait"]
 
 otel = ["dep:tracing-opentelemetry", "dep:opentelemetry"]
 
@@ -141,7 +142,8 @@ reqwest = { workspace = true, optional = true, features = ["native-tls"] }
 [dependencies]
 ahash = { workspace = true, optional = true }
 arc-swap = { workspace = true }
-async-trait = { workspace = true }
+# ~keep Only `BatchRetriever` uses it, and that trait is behind the HTTP features.
+async-trait = { workspace = true, optional = true }
 aws-credential-types = { version = "1", optional = true }
 aws-sigv4 = { version = "1", features = ["sign-http", "http1"], optional = true }
 # ~keep Image data-URI helpers are transport-agnostic and must stay available
