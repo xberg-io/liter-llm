@@ -2,7 +2,7 @@
 //!
 //! [`BudgetLayer`] wraps any [`Service<LlmRequest>`] and enforces spending
 //! limits (global and per-model) in USD.  Cost is calculated after each
-//! successful response using [`crate::cost::completion_cost`] and accumulated
+//! successful response using [`crate::cost::usage_cost`] and accumulated
 //! atomically in [`BudgetState`].
 //!
 //! Two enforcement modes are supported:
@@ -728,7 +728,7 @@ where
 /// fully consumed).
 fn record_usage(config: &BudgetConfig, state: &BudgetState, model: &str, usage: Option<&Usage>) {
     let Some(usage) = usage else { return };
-    let Some(usd) = cost::completion_cost(model, usage.prompt_tokens, usage.completion_tokens) else {
+    let Some(usd) = cost::usage_cost(model, usage) else {
         return;
     };
 

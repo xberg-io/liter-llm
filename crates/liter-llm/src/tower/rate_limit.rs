@@ -491,7 +491,7 @@ where
 /// fully consumed).
 fn record_cost_window(state: &CostRateLimitState, model: &str, usage: Option<&Usage>) {
     let Some(usage) = usage else { return };
-    if let Some(usd) = cost::completion_cost(model, usage.prompt_tokens, usage.completion_tokens) {
+    if let Some(usd) = cost::usage_cost(model, usage) {
         state.record(usd);
     }
 }
@@ -500,7 +500,9 @@ fn record_cost_window(state: &CostRateLimitState, model: &str, usage: Option<&Us
 mod tests {
 
     use super::*;
-    use crate::tower::tests_common::{MockClient, chat_req};
+    use crate::tower::tests_common::{
+        CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req,
+    };
 
     use crate::tower::service::LlmService;
     use crate::tower::types::LlmRequest;
@@ -805,5 +807,19 @@ mod tests {
             matches!(err, LiterLlmError::RateLimited { .. }),
             "expected RateLimited once streamed tokens push the window to its TPM limit; got {err:?}"
         );
+    }
+
+    /// The cost rate limiter prices cache reads and writes through the same
+    /// path as every other layer, so its windows include the cache-write
+    /// surcharge.
+    #[test]
+    fn record_cost_window_prices_cache_creation_tokens() {
+        let state = CostRateLimitState::new();
+        record_cost_window(&state, CACHE_PRICED_MODEL, Some(&cache_priced_usage()));
+
+        let now = CostRateLimitState::now_secs();
+        assert!((state.per_minute.spend_usd(now) - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
+        assert!((state.per_hour.spend_usd(now) - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
+        assert!((state.per_day.spend_usd(now) - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
     }
 }

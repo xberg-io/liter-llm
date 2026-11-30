@@ -11,6 +11,33 @@
 
 use super::*;
 
+use crate::types::{PromptTokensDetails, Usage};
+
+/// The fixed usage shared in shape and values with the tower cost-path tests:
+/// 300 cached and 100 cache-write tokens out of a 1,000-token prompt.
+fn cache_priced_usage() -> Usage {
+    Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 200,
+        total_tokens: 1_200,
+        prompt_tokens_details: Some(PromptTokensDetails {
+            cached_tokens: 300,
+            cache_creation_tokens: 100,
+            audio_tokens: 0,
+        }),
+        completion_tokens_details: None,
+    }
+}
+
+/// Model of the pinned test catalog with distinct cache-read and cache-write
+/// rates.
+const CACHE_PRICED_MODEL: &str = "claude-haiku-4-5";
+
+/// USD cost of [`cache_priced_usage`] from the fixture catalog rates: 600
+/// uncached × $1e-6 + 300 cached × $1e-7 + 100 cache-write × $1.25e-6 + 200
+/// output × $5e-6.
+const CACHE_PRICED_USAGE_COST: f64 = 0.001_755;
+
 fn without_resolution_metadata(mut info: ModelInfo) -> ModelInfo {
     info.matched_key.clear();
     info.exact = false;
@@ -157,6 +184,38 @@ fn completion_cost_with_cache_uses_registry_cache_pricing_when_available() {
 #[test]
 fn completion_cost_with_cache_unknown_model_returns_none() {
     assert!(completion_cost_with_cache("unknown-model-xyz", 100, 10, 50).is_none());
+}
+
+/// The single expected cost that every tower layer must compute for the shared
+/// fixed usage. A layer left on `completion_cost`/`completion_cost_with_cache`
+/// drops the cache-write surcharge and lands below this value.
+#[test]
+fn usage_cost_prices_cache_reads_and_cache_writes() {
+    let actual = usage_cost(CACHE_PRICED_MODEL, &cache_priced_usage()).expect("fixture model must be priceable");
+    assert!(
+        (actual - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
+        "expected {}, got {actual}",
+        CACHE_PRICED_USAGE_COST
+    );
+}
+
+#[test]
+fn usage_cost_without_prompt_details_matches_completion_cost() {
+    let usage = Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 50,
+        total_tokens: 1_050,
+        prompt_tokens_details: None,
+        completion_tokens_details: None,
+    };
+    let from_usage = usage_cost(CACHE_PRICED_MODEL, &usage).expect("fixture model must be priceable");
+    let plain = completion_cost(CACHE_PRICED_MODEL, 1_000, 50).expect("fixture model must be priceable");
+    assert!((from_usage - plain).abs() < 1e-12, "expected {plain}, got {from_usage}");
+}
+
+#[test]
+fn usage_cost_unknown_model_returns_none() {
+    assert!(usage_cost("unknown-model-xyz", &cache_priced_usage()).is_none());
 }
 
 #[test]

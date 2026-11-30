@@ -66,7 +66,7 @@ impl LedgerCallMeta {
     /// Cost of `usage` for this request's model, or `None` when the model has
     /// no pricing data.
     fn cost_of(&self, usage: &Usage) -> Option<f64> {
-        cost::completion_cost(&self.model, usage.prompt_tokens, usage.completion_tokens)
+        cost::usage_cost(&self.model, usage)
     }
 }
 
@@ -160,5 +160,29 @@ where
             }
             Ok(resp)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tower::tests_common::{CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, cache_priced_usage, chat_req};
+
+    /// The ledger layer prices cache reads and writes through the same path as
+    /// every other layer, so its recorded cost includes the cache-write
+    /// surcharge.
+    #[test]
+    fn cost_of_prices_cache_creation_tokens() {
+        let req = LlmRequest::Chat(chat_req(CACHE_PRICED_MODEL));
+        let meta = LedgerCallMeta::from_request(&req);
+
+        let usd = meta
+            .cost_of(&cache_priced_usage())
+            .expect("the fixture model must have pricing");
+        assert!(
+            (usd - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
+            "expected {}, got {usd}",
+            CACHE_PRICED_USAGE_COST
+        );
     }
 }

@@ -21,7 +21,8 @@ use crate::types::rerank::{RerankRequest, RerankResponse};
 use crate::types::search::{SearchRequest, SearchResponse};
 use crate::types::{
     AssistantMessage, ChatCompletionChunk, ChatCompletionRequest, ChatCompletionResponse, Choice, EmbeddingObject,
-    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, SystemMessage, Usage,
+    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, PromptTokensDetails, SystemMessage,
+    Usage,
 };
 
 /// A stream that yields no items.
@@ -263,3 +264,28 @@ pub fn chat_req(model: &str) -> ChatCompletionRequest {
         ..Default::default()
     }
 }
+
+/// A model of the pinned test catalog (`cost/test_catalog.json`) with distinct
+/// cache-read and cache-write rates.
+pub const CACHE_PRICED_MODEL: &str = "claude-haiku-4-5";
+
+/// One fixed usage that exercises both prompt-cache reads and cache writes, so
+/// every tower cost path prices the same non-zero cache-write surcharge.
+pub fn cache_priced_usage() -> Usage {
+    Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 200,
+        total_tokens: 1_200,
+        prompt_tokens_details: Some(PromptTokensDetails {
+            cached_tokens: 300,
+            cache_creation_tokens: 100,
+            audio_tokens: 0,
+        }),
+        completion_tokens_details: None,
+    }
+}
+
+/// USD cost of [`cache_priced_usage`] for [`CACHE_PRICED_MODEL`], from the
+/// fixture catalog rates: 600 uncached × $1e-6 + 300 cached × $1e-7 + 100
+/// cache-write × $1.25e-6 + 200 output × $5e-6.
+pub const CACHE_PRICED_USAGE_COST: f64 = 0.001_755;
