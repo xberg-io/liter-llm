@@ -22,9 +22,11 @@ fn init_crypto_for_unit_tests() {
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use config::ProxyConfig;
+use routes::health::ReadinessProbe;
 use state::AppState;
 
 /// Hot-reload mode selected by the `--watch` CLI flag.
@@ -51,6 +53,7 @@ pub struct ProxyServer {
     watch_mode: WatchMode,
     key_resolver_override: Option<Arc<dyn liter_llm::tenant::KeyResolver>>,
     usage_sink: Option<Arc<dyn liter_llm::observability::UsageSinkErased>>,
+    readiness_probes: Vec<Arc<dyn ReadinessProbe>>,
 }
 
 impl ProxyServer {
@@ -62,6 +65,7 @@ impl ProxyServer {
             watch_mode: WatchMode::Off,
             key_resolver_override: None,
             usage_sink: None,
+            readiness_probes: Vec::new(),
         }
     }
 
@@ -94,15 +98,30 @@ impl ProxyServer {
         self
     }
 
+    /// Register an embedder-supplied readiness probe.
+    ///
+    /// `/readyz` runs registered probes after the built-in ones; the first
+    /// probe that reports `NotReady` makes the endpoint return 503 with the
+    /// probe's name in the response body. Use this for upstream reachability,
+    /// cache backend health, or any check the built-in probes cannot see.
+    #[must_use]
+    pub fn with_readiness_probe(mut self, probe: Box<dyn ReadinessProbe>) -> Self {
+        self.readiness_probes.push(Arc::from(probe));
+        self
+    }
+
     /// Build the application state, assemble the router, and start serving.
     ///
     /// Accepts an optional [`shutdown::ShutdownHandle`] to integrate with the
-    /// [`shutdown::ShutdownCoordinator`].  When provided, the server stops
-    /// accepting new connections as soon as the handle's cancellation token is
-    /// cancelled (i.e. when the coordinator enters `Draining`).  When
-    /// `None` the server falls back to listening for Ctrl-C only.
+    /// [`shutdown::ShutdownCoordinator`].  When provided, readiness reports
+    /// 503 as soon as the handle enters `Draining`, but the listener keeps
+    /// accepting new connections for `[server].drain_delay_secs` before
+    /// graceful shutdown begins, so load balancers can observe the change.
+    /// When `None` the server falls back to listening for Ctrl-C only.
     pub async fn serve_with_shutdown(self, shutdown_handle: Option<shutdown::ShutdownHandle>) -> Result<(), String> {
         liter_llm::ensure_crypto_provider();
+
+        let drain_delay = Duration::from_secs(self.config.server.drain_delay_secs);
 
         // ~keep Activate the SSRF outbound policy before config or backend setup so URL validation is live.
         // ~keep The default is `DenyPrivate`; operators must explicitly opt out in trusted environments.
@@ -208,6 +227,7 @@ impl ProxyServer {
             config: arc_config,
             secret_registry,
             shutdown: shutdown_handle.clone(),
+            readiness_probes: Arc::new(self.readiness_probes),
             usage_sink: self.usage_sink.clone(),
         };
 
@@ -220,10 +240,9 @@ impl ProxyServer {
             .map_err(|e| format!("failed to bind {addr}: {e}"))?;
 
         match shutdown_handle {
-            Some(handle) => {
-                let token = handle.cancellation_token();
+            Some(mut handle) => {
                 axum::serve(listener, router)
-                    .with_graceful_shutdown(async move { token.cancelled().await })
+                    .with_graceful_shutdown(async move { handle.wait_for_listener_shutdown(drain_delay).await })
                     .await
                     .map_err(|e| format!("server error: {e}"))?;
             }
@@ -290,7 +309,139 @@ pub(crate) fn parse_allowlist_urls(entries: &[String]) -> Vec<url::Url> {
 
 #[cfg(test)]
 mod tests {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use arc_swap::ArcSwap;
+
     use super::*;
+    use crate::auth::KeyStore;
+    use crate::config::{FileStorageConfig, ProxyConfig};
+    use crate::file_store::FileStore;
+    use crate::routes::health::{ProbeResult, ReadinessProbe};
+    use crate::secrets::{EnvVarSecretManager, SecretManager, SecretManagerRegistry};
+    use crate::service_pool::ServicePool;
+    use crate::shutdown::ShutdownCoordinator;
+
+    struct NotReadyProbe;
+
+    impl ReadinessProbe for NotReadyProbe {
+        fn name(&self) -> &'static str {
+            "embedder_probe"
+        }
+
+        fn check(&self) -> Pin<Box<dyn Future<Output = ProbeResult> + Send + '_>> {
+            Box::pin(async {
+                ProbeResult::NotReady {
+                    reason: "embedder dependency is down".into(),
+                }
+            })
+        }
+    }
+
+    /// Build a state with one configured model so the built-in readiness
+    /// probes pass. Mirrors `routes::health::tests::test_state`.
+    fn state_with_shutdown(handle: shutdown::ShutdownHandle) -> AppState {
+        let config = ProxyConfig::from_toml_str(
+            r#"
+[[models]]
+name = "test-model"
+provider_model = "openai/gpt-4o"
+api_key = "sk-test"
+"#,
+        )
+        .expect("valid TOML");
+
+        let service_pool = Arc::new(ServicePool::from_config(&config, None).expect("service pool"));
+        let file_store = Arc::new(FileStore::from_config(&FileStorageConfig::default()).expect("file store"));
+        let key_store = Arc::new(KeyStore::from_config(None, &[]));
+        let secret_registry = Arc::new(
+            SecretManagerRegistry::builder()
+                .default_backend(Arc::new(EnvVarSecretManager::new()) as Arc<dyn SecretManager>)
+                .build(),
+        );
+
+        AppState {
+            key_store: key_store.clone(),
+            key_resolver: key_store,
+            guardrails: service_pool.guardrails(),
+            service_pool,
+            file_store,
+            config: Arc::new(ArcSwap::from(Arc::new(config))),
+            secret_registry,
+            shutdown: Some(handle),
+            readiness_probes: Default::default(),
+            usage_sink: None,
+        }
+    }
+
+    #[test]
+    fn with_readiness_probe_registers_the_probe_on_the_server() {
+        let server = ProxyServer::new(ProxyConfig::default()).with_readiness_probe(Box::new(NotReadyProbe));
+
+        assert_eq!(
+            server.readiness_probes.len(),
+            1,
+            "with_readiness_probe must retain the probe for AppState"
+        );
+        assert_eq!(server.readiness_probes[0].name(), "embedder_probe");
+    }
+
+    async fn status_of(addr: SocketAddr, path: &str) -> u16 {
+        let url = format!("http://{addr}{path}");
+        tokio::time::timeout(Duration::from_secs(2), reqwest::get(url))
+            .await
+            .expect("request must not time out")
+            .expect("request must reach the listener")
+            .status()
+            .as_u16()
+    }
+
+    /// Regression: the listener used to close at the same instant readiness
+    /// flipped, so a new connection got a refusal instead of a 503. During the
+    /// configured drain delay the listener must still accept connections, with
+    /// readiness 503 and liveness 200.
+    #[tokio::test]
+    async fn health_listener_keeps_serving_new_connections_during_the_drain_delay() {
+        let coordinator = ShutdownCoordinator::new();
+        let handle = coordinator.handle();
+        let router = routes::build_router(state_with_shutdown(handle.clone()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let delay = Duration::from_millis(750);
+        let mut shutdown = handle.clone();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router)
+                .with_graceful_shutdown(async move { shutdown.wait_for_listener_shutdown(delay).await })
+                .await
+        });
+
+        assert_eq!(
+            status_of(addr, "/health/liveness").await,
+            200,
+            "server must be accepting before the first signal"
+        );
+
+        let started = Instant::now();
+        coordinator.begin_draining();
+
+        assert_eq!(status_of(addr, "/health/readiness").await, 503);
+        assert_eq!(status_of(addr, "/readyz").await, 503);
+        assert_eq!(status_of(addr, "/health/liveness").await, 200);
+
+        let served = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("server must finish shutting down")
+            .expect("server task must not panic");
+        served.expect("server must shut down without an error");
+        assert!(
+            started.elapsed() >= delay,
+            "the listener must stay open for the configured drain delay"
+        );
+    }
 
     #[test]
     fn parse_allowlist_urls_accepts_valid_entries() {

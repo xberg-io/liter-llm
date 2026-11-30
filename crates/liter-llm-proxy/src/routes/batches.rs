@@ -183,6 +183,7 @@ api_key = "sk-test"
             config: Arc::new(ArcSwap::from(Arc::new(config))),
             secret_registry,
             shutdown: None,
+            readiness_probes: Default::default(),
             usage_sink: None,
         }
     }

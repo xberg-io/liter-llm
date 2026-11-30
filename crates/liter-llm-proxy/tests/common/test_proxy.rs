@@ -51,6 +51,7 @@ impl TestProxy {
                     .build(),
             ),
             shutdown: None,
+            readiness_probes: Default::default(),
             usage_sink: None,
         };
 
@@ -90,6 +91,7 @@ impl TestProxy {
                     .build(),
             ),
             shutdown: None,
+            readiness_probes: Default::default(),
             usage_sink,
         };
 

@@ -124,10 +124,14 @@ The proxy exposes 23 API routes with 26 endpoints (verb+path combinations). All 
 | ------ | ------------------- | ------ | ---------------------------------------------------------------------------------- |
 | GET    | `/health`           | public | Full status including configured model list.                                       |
 | GET    | `/health/liveness`  | public | Always returns 200 while the process is alive. Use as a Kubernetes liveness probe. |
-| GET    | `/health/readiness` | public | Returns 200 once the service pool is initialised. Use as a readiness probe.        |
+| GET    | `/health/readiness` | public | Returns 200 once the service pool is initialised; 503 from the first shutdown signal onwards. |
 | GET    | `/healthz`          | public | Short liveness alias.                                                            |
-| GET    | `/readyz`           | public | Short readiness alias.                                                           |
+| GET    | `/readyz`           | public | Short readiness alias; 503 while draining, naming the failed probe.              |
 | GET    | `/openapi.json`     | public | Machine-readable OpenAPI 3.1 schema for every `/v1/*` route.                       |
+
+On the first shutdown signal both readiness routes return 503 while liveness stays 200. Set `[server].drain_delay_secs` to keep the listener accepting new connections for that long before graceful shutdown begins, so a load balancer can observe the 503 and stop routing; the default `0` closes the listener immediately.
+
+Custom readiness checks: embedders can register a `ReadinessProbe` with `ProxyServer::with_readiness_probe`; `/readyz` runs it after the built-in probes and returns 503 with the probe name when it reports `NotReady`.
 
 ## Request lifecycle
 
@@ -212,6 +216,7 @@ readinessProbe:
 | Concern                           | Default                    | Controlled by                             |
 | --------------------------------- | -------------------------- | ----------------------------------------- |
 | Request timeout                   | 600 s                      | `[server].request_timeout_secs`           |
+| Shutdown drain delay              | 0 s                        | `[server].drain_delay_secs`               |
 | Body size limit                   | 10 MiB                     | `[server].body_limit_bytes`               |
 | CORS origins                      | disabled (`[]`)            | `[server].cors_origins`                   |
 | Response compression              | always on                  | built in (`tower_http::CompressionLayer`) |

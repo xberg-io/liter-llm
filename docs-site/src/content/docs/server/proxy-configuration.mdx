@@ -46,6 +46,7 @@ HTTP listener settings.
 | `host`                 | string       | `"0.0.0.0"`         | Bind address.                                                                            |
 | `port`                 | u16          | `4000`              | Bind port.                                                                               |
 | `request_timeout_secs` | u64          | `600`               | Upper bound on request duration before the proxy returns 504.                            |
+| `drain_delay_secs`     | u64          | `0`                 | How long the listener keeps accepting after a shutdown signal while readiness reports 503. Only applies with a shutdown handle; `0` closes it immediately. |
 | `body_limit_bytes`     | usize        | `10485760` (10 MiB) | Maximum request body size. Requests larger than this return 413.                         |
 | `cors_origins`         | `list<string>` | `[]`                | Allowed CORS origins. Empty disables CORS. Set explicit origins for browser clients. |
 

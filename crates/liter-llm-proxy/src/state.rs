@@ -8,6 +8,7 @@ use liter_llm::tenant::KeyResolver;
 use crate::auth::KeyStore;
 use crate::config::ProxyConfig;
 use crate::file_store::FileStore;
+use crate::routes::health::ReadinessProbe;
 use crate::secrets::SecretManagerRegistry;
 use crate::service_pool::ServicePool;
 use crate::shutdown::ShutdownHandle;
@@ -49,10 +50,14 @@ pub struct AppState {
     /// `env://` API-key references in model and alias configurations.
     pub secret_registry: Arc<SecretManagerRegistry>,
     /// Optional shutdown handle; present when the server was started via
-    /// [`crate::ProxyServer::serve_with_shutdown`].  Health routes read this
-    /// to differentiate between `/health/liveness` (200 during drain) and
-    /// `/health/readiness` (503 during drain).
+    /// [`crate::ProxyServer::serve_with_shutdown`].  Both readiness routes
+    /// return 503 once it reports draining, while `/health/liveness` and
+    /// `/healthz` stay 200.
     pub shutdown: Option<ShutdownHandle>,
+    /// Embedder-supplied readiness probes registered with
+    /// [`crate::ProxyServer::with_readiness_probe`]; `/readyz` runs them
+    /// after the built-in probes.
+    pub readiness_probes: Arc<Vec<Arc<dyn ReadinessProbe>>>,
     /// Embedder-supplied usage sink; when `Some`, [`HooksLayer`] is pushed
     /// outermost in the Tower stack so every completed request emits an event.
     pub usage_sink: Option<Arc<dyn UsageSinkErased>>,

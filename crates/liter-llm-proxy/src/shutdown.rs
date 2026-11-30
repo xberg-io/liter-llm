@@ -44,7 +44,9 @@ pub enum ShutdownPhase {
     /// Normal operation — accepting traffic.
     Running = 0,
     /// First shutdown signal received; draining in-flight requests.
-    /// `readyz` returns 503; `healthz`/`liveness` still returns 200.
+    /// `/readyz` and `/health/readiness` return 503; `healthz`/`liveness`
+    /// still return 200. The listener keeps accepting for
+    /// `[server].drain_delay_secs` after entering this phase.
     Draining = 1,
     /// All in-flight requests have completed cleanly.
     Drained = 2,
@@ -112,6 +114,30 @@ impl ShutdownHandle {
     pub async fn wait_for_drain_start(&mut self) {
         let _ = self.phase_rx.wait_for(|&p| p >= ShutdownPhase::Draining).await;
     }
+
+    /// Resolve once the listener should stop accepting connections.
+    ///
+    /// Returns as soon as draining starts, then holds for `delay`. Readiness
+    /// already reports 503 during that window, so a load balancer can stop
+    /// routing new traffic before the listener closes. A zero delay preserves
+    /// the previous immediate close.
+    pub(crate) async fn wait_for_listener_shutdown(&mut self, delay: Duration) {
+        self.wait_for_drain_start().await;
+        if delay.is_zero() {
+            return;
+        }
+        tracing::info!(
+            drain_delay_secs = delay.as_secs_f64(),
+            "draining; listener stays open for the drain delay"
+        );
+        let mut phase_rx = self.phase_rx.clone();
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            _ = phase_rx.wait_for(|&p| p >= ShutdownPhase::Aborted) => {
+                tracing::warn!("shutdown abort requested during the drain delay; closing the listener now");
+            }
+        }
+    }
 }
 
 /// Coordinator that drives the shutdown lifecycle and owns the signal handlers.
@@ -155,7 +181,7 @@ impl ShutdownCoordinator {
     /// the signal handler inlines the same transition logic to avoid lock
     /// contention on the phase channel.
     #[cfg(test)]
-    fn begin_draining(&self) {
+    pub(crate) fn begin_draining(&self) {
         self.phase_tx.send_if_modified(|p| {
             if *p == ShutdownPhase::Running {
                 *p = ShutdownPhase::Draining;
@@ -583,6 +609,28 @@ mod tests {
 
         coordinator.abort();
         assert_eq!(handle.phase(), ShutdownPhase::Aborted);
+    }
+
+    /// A force-abort must close the listener immediately instead of waiting
+    /// out the configured drain delay.
+    #[tokio::test]
+    async fn abort_skips_the_listener_drain_delay() {
+        let coordinator = ShutdownCoordinator::new();
+        let mut handle = coordinator.handle();
+        let delay = Duration::from_secs(5);
+
+        let listener = tokio::spawn(async move {
+            handle.wait_for_listener_shutdown(delay).await;
+        });
+
+        coordinator.begin_draining();
+        tokio::task::yield_now().await;
+        coordinator.abort();
+
+        tokio::time::timeout(Duration::from_secs(1), listener)
+            .await
+            .expect("abort must not wait for the drain delay")
+            .expect("listener task must not panic");
     }
 
     #[test]

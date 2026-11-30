@@ -240,6 +240,7 @@ fn test_state(config_toml: &str) -> AppState {
         config: Arc::new(ArcSwap::new(Arc::new(config))),
         secret_registry,
         shutdown: None,
+        readiness_probes: Default::default(),
         usage_sink: None,
     }
 }
