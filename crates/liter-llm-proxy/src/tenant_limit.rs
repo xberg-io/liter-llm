@@ -57,8 +57,9 @@ use liter_llm::tenant::TenantId;
 use liter_llm::tower::types::{LlmRequest, LlmResponse};
 use liter_llm::tower::{
     BudgetLedger, BudgetSnapshot, BudgetVerdict, CostCheckContext, CostRecordContext, DimensionLimits,
-    InMemoryBudgetLedger,
+    InMemoryBudgetLedger, observe_stream_usage,
 };
+use liter_llm::types::Usage;
 
 use crate::auth::MASTER_TENANT_ID;
 use crate::auth::key_store::resolved_tenant_id;
@@ -301,16 +302,46 @@ where
         Box::pin(async move {
             let resp = fut.await?;
 
-            if let Some(usage) = resp.usage() {
-                let total_tokens = usage.prompt_tokens + usage.completion_tokens;
-                if let Some(mut entry) = state.get_mut(&tenant_id) {
-                    entry.maybe_reset(window);
-                    entry.token_count += total_tokens;
+            match resp {
+                // ~keep `LlmResponse::usage()` is always `None` for `ChatStream`; the
+                // ~keep provider reports tokens on the stream's final usage chunk, so
+                // ~keep record them once the stream ends instead of skipping every
+                // ~keep streamed request's token count.
+                LlmResponse::ChatStream(stream) => {
+                    let state_for_completion = Arc::clone(&state);
+                    let tenant_for_completion = tenant_id.clone();
+                    let wrapped = observe_stream_usage(stream, move |usage| {
+                        record_tokens(&state_for_completion, window, &tenant_for_completion, usage.as_ref());
+                    });
+                    Ok(LlmResponse::ChatStream(wrapped))
+                }
+                other => {
+                    record_tokens(&state, window, &tenant_id, other.usage());
+                    Ok(other)
                 }
             }
-
-            Ok(resp)
         })
+    }
+}
+
+/// Add `usage`'s token count to `tenant_id`'s rpm/tpm window, resetting the
+/// window first if it has elapsed. No-op when `usage` is `None`.
+///
+/// Shared by the non-streaming response path (usage known immediately) and the
+/// `ChatStream` completion callback (usage only known once the stream has
+/// ended). A stream that ends or is dropped without a usage chunk reports
+/// `None`, so it records nothing.
+fn record_tokens(
+    state: &DashMap<TenantId, TenantWindow>,
+    window: Duration,
+    tenant_id: &TenantId,
+    usage: Option<&Usage>,
+) {
+    let Some(usage) = usage else { return };
+    let total_tokens = usage.prompt_tokens + usage.completion_tokens;
+    if let Some(mut entry) = state.get_mut(tenant_id) {
+        entry.maybe_reset(window);
+        entry.token_count += total_tokens;
     }
 }
 
@@ -399,6 +430,8 @@ mod tests {
     use liter_llm::types::ChatCompletionRequest;
 
     use super::*;
+
+    mod streaming;
 
     /// Sentinel inner service. Its `call` always errors distinctly from
     /// [`LiterLlmError::RateLimited`]/[`LiterLlmError::BudgetExceeded`], so

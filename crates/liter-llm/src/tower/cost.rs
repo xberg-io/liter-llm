@@ -64,7 +64,8 @@ use crate::types::{ChatCompletionChunk, Usage};
 /// panic when no reactor is running (an aborted task, a drop during runtime
 /// shutdown), and a panic raised while unwinding aborts the process. Without a
 /// current runtime, `on_complete` runs immediately with the usage seen so far. ~keep
-pub(crate) fn observe_stream_usage<F>(
+#[cfg_attr(alef, alef(skip))]
+pub fn observe_stream_usage<F>(
     stream: BoxStream<'static, Result<ChatCompletionChunk>>,
     on_complete: F,
 ) -> BoxStream<'static, Result<ChatCompletionChunk>>
