@@ -170,6 +170,9 @@ impl Provider for AnthropicProvider {
     /// - `max_tokens` defaults to 4096 if not set (Anthropic requires it).
     /// - `stop` renamed to `stop_sequences` and normalised to an array.
     /// - `tool_choice` mapped from OpenAI semantics to Anthropic semantics.
+    /// - `parallel_tool_calls: false` becomes `tool_choice.disable_parallel_tool_use`.
+    /// - `user` becomes `metadata.user_id` (when at most 512 characters), and `service_tier`
+    ///   passes through when Anthropic accepts the value.
     /// - Tools converted from OpenAI `function` wrappers to Anthropic `input_schema` format.
     /// - Unsupported parameters removed: `n`, `presence_penalty`, `frequency_penalty`,
     ///   `logit_bias`, `stream` (the client handles stream separately), `logprobs`,
@@ -304,6 +307,8 @@ fn map_stop_reason(stop_reason: &str) -> &'static str {
 mod effort_tests;
 #[cfg(test)]
 mod feature_tests;
+#[cfg(test)]
+mod request_field_tests;
 #[cfg(test)]
 mod stop_reason_tests;
 #[cfg(test)]
