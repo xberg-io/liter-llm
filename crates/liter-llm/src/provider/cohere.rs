@@ -556,6 +556,7 @@ fn cohere_tool_call_start_chunk(event: &Value) -> ChatCompletionChunk {
                 name: Some(tool_name),
                 arguments: None,
             }),
+            thought_signature: None,
         }]),
         ..Default::default()
     };
@@ -578,6 +579,7 @@ fn cohere_tool_call_delta_chunk(event: &Value) -> ChatCompletionChunk {
                 name: None,
                 arguments: Some(arguments),
             }),
+            thought_signature: None,
         }]),
         ..Default::default()
     };

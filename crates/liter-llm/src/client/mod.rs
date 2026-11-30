@@ -464,19 +464,29 @@ impl Stream for RequireTerminalChunk {
     }
 }
 
-/// Remove `thinking_blocks` from every message of a chat body bound for a provider whose
-/// transform does not consume them ([`Provider::accepts_thinking_blocks`]).
+/// Remove provider-specific assistant-message fields from a chat body bound for a
+/// provider whose transform does not consume them: `thinking_blocks`
+/// ([`Provider::accepts_thinking_blocks`]) and `thought_signatures`
+/// ([`Provider::accepts_thought_signatures`]).
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-fn strip_unaccepted_thinking_blocks(prov: &dyn Provider, body: &mut serde_json::Value) {
-    if prov.accepts_thinking_blocks() {
+fn strip_unaccepted_message_fields(prov: &dyn Provider, body: &mut serde_json::Value) {
+    let keep_thinking_blocks = prov.accepts_thinking_blocks();
+    let keep_thought_signatures = prov.accepts_thought_signatures();
+    if keep_thinking_blocks && keep_thought_signatures {
         return;
     }
     let Some(messages) = body.get_mut("messages").and_then(serde_json::Value::as_array_mut) else {
         return;
     };
     for message in messages {
-        if let Some(fields) = message.as_object_mut() {
+        let Some(fields) = message.as_object_mut() else {
+            continue;
+        };
+        if !keep_thinking_blocks {
             fields.remove("thinking_blocks");
+        }
+        if !keep_thought_signatures {
+            fields.remove("thought_signatures");
         }
     }
 }
@@ -1554,7 +1564,7 @@ impl DefaultClient {
                 obj.insert("max_completion_tokens".into(), max_tokens);
             }
         }
-        strip_unaccepted_thinking_blocks(prov.as_ref(), &mut body);
+        strip_unaccepted_message_fields(prov.as_ref(), &mut body);
         if endpoint == provider::Endpoint::Embedding {
             prov.transform_embedding_request(&mut body)?;
         } else {
@@ -1570,7 +1580,7 @@ impl DefaultClient {
         let provider_wire_carries_stream = body.get("stream").is_some();
         merge_extra_body(&mut body);
         // ~keep `extra_body` can carry `messages` of its own, merged after the transform.
-        strip_unaccepted_thinking_blocks(prov.as_ref(), &mut body);
+        strip_unaccepted_message_fields(prov.as_ref(), &mut body);
         // ~keep extra_body must never override `stream`: the transport path
         // (post_json_raw vs post_stream) is chosen by the calling method, not the
         // body, so a mismatched wire flag would desync request from response parsing.
@@ -4578,6 +4588,55 @@ mod build_provider_tests {
                 {"type": "text", "text": "Hello"}
             ])
         );
+    }
+
+    fn thought_signature_turn_request(model: &str) -> ChatCompletionRequest {
+        ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![
+                crate::types::Message::User(crate::types::UserMessage {
+                    content: crate::types::UserContent::Text("What is the weather?".into()),
+                    name: None,
+                }),
+                crate::types::Message::Assistant(crate::types::AssistantMessage {
+                    tool_calls: Some(vec![crate::types::ToolCall {
+                        id: "call_get_weather_0".into(),
+                        call_type: crate::types::ToolType::Function,
+                        function: crate::types::FunctionCall {
+                            name: "get_weather".into(),
+                            arguments: "{}".into(),
+                        },
+                    }]),
+                    thought_signatures: Some(vec!["sig".into()]),
+                    ..Default::default()
+                }),
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn thought_signatures_never_reach_a_provider_other_than_gemini() {
+        for model in [
+            "gpt-4o-mini",
+            "mistral/mistral-large-latest",
+            "groq/llama-3.3-70b-versatile",
+        ] {
+            let body = prepare_chat_body(&thought_signature_turn_request(model));
+            assert!(
+                body["messages"][1].get("thought_signatures").is_none(),
+                "{model}: {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn thought_signatures_reach_gemini_on_the_function_call_part() {
+        let body = prepare_chat_body(&thought_signature_turn_request("gemini/gemini-3-pro-preview"));
+        let part = &body["contents"][1]["parts"][0];
+        assert_eq!(part["functionCall"]["name"], "get_weather");
+        assert_eq!(part["thoughtSignature"], "sig");
+        assert!(body.get("messages").is_none(), "Gemini body was: {body}");
     }
 
     #[test]

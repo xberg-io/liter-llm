@@ -424,6 +424,11 @@ pub struct StreamToolCall {
     /// Partial function name and arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<StreamFunctionCall>,
+    /// Provider-specific signature that must go back with the call on the next turn
+    /// (Gemini `thoughtSignature`). Merge it into the matching entry of the assistant
+    /// message's signature field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_signature: Option<String>,
 }
 
 /// Partial function call details in a stream.

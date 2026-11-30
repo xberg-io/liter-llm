@@ -7071,8 +7071,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AssistantMessage dco_decode_assistant_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return AssistantMessage(
       content: dco_decode_opt_box_autoadd_assistant_content(arr[0]),
       name: dco_decode_opt_String(arr[1]),
@@ -7081,6 +7081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       functionCall: dco_decode_opt_box_autoadd_function_call(arr[4]),
       reasoningContent: dco_decode_opt_String(arr[5]),
       thinkingBlocks: dco_decode_opt_list_thinking_block(arr[6]),
+      thoughtSignatures: dco_decode_opt_list_String(arr[7]),
     );
   }
 
@@ -9761,13 +9762,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   StreamToolCall dco_decode_stream_tool_call(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return StreamToolCall(
       index: dco_decode_i_64(arr[0]),
       id: dco_decode_opt_String(arr[1]),
       callType: dco_decode_opt_box_autoadd_tool_type(arr[2]),
       function: dco_decode_opt_box_autoadd_stream_function_call(arr[3]),
+      thoughtSignature: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -10156,6 +10158,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_reasoningContent = sse_decode_opt_String(deserializer);
     var var_thinkingBlocks = sse_decode_opt_list_thinking_block(deserializer);
+    var var_thoughtSignatures = sse_decode_opt_list_String(deserializer);
     return AssistantMessage(
       content: var_content,
       name: var_name,
@@ -10164,6 +10167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       functionCall: var_functionCall,
       reasoningContent: var_reasoningContent,
       thinkingBlocks: var_thinkingBlocks,
+      thoughtSignatures: var_thoughtSignatures,
     );
   }
 
@@ -13709,11 +13713,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_function = sse_decode_opt_box_autoadd_stream_function_call(
       deserializer,
     );
+    var var_thoughtSignature = sse_decode_opt_String(deserializer);
     return StreamToolCall(
       index: var_index,
       id: var_id,
       callType: var_callType,
       function: var_function,
+      thoughtSignature: var_thoughtSignature,
     );
   }
 
@@ -14123,6 +14129,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_function_call(self.functionCall, serializer);
     sse_encode_opt_String(self.reasoningContent, serializer);
     sse_encode_opt_list_thinking_block(self.thinkingBlocks, serializer);
+    sse_encode_opt_list_String(self.thoughtSignatures, serializer);
   }
 
   @protected
@@ -17238,6 +17245,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.id, serializer);
     sse_encode_opt_box_autoadd_tool_type(self.callType, serializer);
     sse_encode_opt_box_autoadd_stream_function_call(self.function, serializer);
+    sse_encode_opt_String(self.thoughtSignature, serializer);
   }
 
   @protected

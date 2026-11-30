@@ -1027,6 +1027,15 @@ char *literllm_assistant_message_reasoning_content(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_thinking_blocks(LITERLLMAlefHandle handle);
 
 /**
+ * Get the `thought_signatures` field from a `AssistantMessage`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_assistant_message_thought_signatures(LITERLLMAlefHandle handle);
+
+/**
  * Return the assistant's textual response, concatenating all `Text` parts
  * if the content is structured.
  *
@@ -8461,6 +8470,15 @@ LITERLLMAlefHandle literllm_stream_tool_call_call_type(LITERLLMAlefHandle handle
 LITERLLMAlefHandle literllm_stream_tool_call_function(LITERLLMAlefHandle handle);
 
 /**
+ * Get the `thought_signature` field from a `StreamToolCall`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_stream_tool_call_thought_signature(LITERLLMAlefHandle handle);
+
+/**
  * Create a `SystemMessage` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -10257,8 +10275,9 @@ uintptr_t literllm_complex_provider_names_len(void);
  * of ~4 tokens (for role, separators, and formatting metadata). Tool
  * definitions and multimodal content parts (images, audio, documents) are
  * not counted â only textual content contributes to the token total.
- * \note Returns `LiterLlmError.BadRequest` if the tokenizer cannot be loaded or
- * if tokenization fails for any message.
+ * \note Returns `LiterLlmError.Network` if the tokenizer cannot be loaded,
+ * `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
+ * `LiterLlmError.BadRequest` if tokenization fails for any message.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
@@ -10273,8 +10292,10 @@ uintptr_t literllm_count_request_tokens(const char *model,
  * The tokenizer is resolved from the model name prefix (e.g. `"gpt-4o"` maps
  * to the `Xenova/gpt-4o` HuggingFace tokenizer). Tokenizers are cached after
  * first load.
- * \note Returns `LiterLlmError.BadRequest` if the tokenizer cannot be loaded
- * (e.g. network failure on first use) or if tokenization itself fails.
+ * \note Returns `LiterLlmError.Network` if the tokenizer cannot be loaded from
+ * HuggingFace Hub (e.g. a network failure on first use),
+ * `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
+ * `LiterLlmError.BadRequest` if the text cannot be tokenized.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
@@ -10582,8 +10603,8 @@ LITERLLMAlefHandle literllm_refresh_catalog_cancellable(LITERLLMAlefHandle confi
  *
  * The provider will be checked **before** all built-in providers during model
  * detection. If a provider with the same `name` already exists it is replaced.
- * \note Returns an error if the config is invalid (empty name, empty base_url, or
- * no model prefixes).
+ * \note Returns an error if the config is invalid (empty name, empty base_url, no
+ * model prefixes, or an invalid API-key header name).
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */

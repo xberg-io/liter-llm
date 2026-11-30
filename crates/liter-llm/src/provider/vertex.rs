@@ -186,6 +186,11 @@ impl Provider for VertexAiProvider {
         true
     }
 
+    /// Gemini replays the `thoughtSignature` of each function-call part.
+    fn accepts_thought_signatures(&self) -> bool {
+        true
+    }
+
     /// Vertex AI base URL constructed from project and location.
     ///
     /// Returns an empty string when the provider was constructed without a
@@ -625,3 +630,5 @@ mod claude_tests;
 mod response_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod thought_signature_tests;

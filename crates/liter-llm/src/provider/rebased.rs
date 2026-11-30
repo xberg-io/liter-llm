@@ -236,6 +236,10 @@ impl Provider for BaseUrlOverride {
         self.inner.accepts_thinking_blocks()
     }
 
+    fn accepts_thought_signatures(&self) -> bool {
+        self.inner.accepts_thought_signatures()
+    }
+
     fn signing_headers(&self, method: &str, url: &str, body: &[u8]) -> Result<Vec<(String, String)>> {
         self.inner.signing_headers(method, url, body)
     }

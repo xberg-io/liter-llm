@@ -67,6 +67,11 @@ impl Provider for GoogleAiProvider {
         true
     }
 
+    /// Gemini replays the `thoughtSignature` of each function-call part.
+    fn accepts_thought_signatures(&self) -> bool {
+        true
+    }
+
     fn base_url(&self) -> &str {
         &self.base_url
     }
