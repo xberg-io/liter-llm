@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Cache keys cover every output-affecting chat request field, and cache keys and idempotency body hashes are derived with SHA-256 instead of ahash; persisted cache and idempotency entries miss once after this upgrade (#521, #529).
+
 ## [2.7.8] - 2026-11-28
 
 ### Fixed

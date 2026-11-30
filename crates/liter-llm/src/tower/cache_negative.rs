@@ -568,4 +568,33 @@ mod tests {
              not re-dispatched to upstream — this fails if the write-path and read-path keys disagree"
         );
     }
+
+    /// The negative-cache layer must write under exactly the key the
+    /// success-path cache reads, including for fields folded into the key
+    /// only by the default-deny derivation.
+    #[tokio::test]
+    async fn negative_cache_writes_under_the_success_path_key() {
+        let client = MockClient::failing_rate_limited();
+        let policy = FixedWindowNegativeCache::new(Duration::from_secs(30), true);
+        let (store, mut svc) = build_stack(client, policy);
+
+        let mut chat = chat_req("gpt-4");
+        chat.max_completion_tokens = Some(512);
+        let request = LlmRequest::Chat(chat);
+
+        let first = svc.ready().await.unwrap().call(request.clone()).await;
+        assert!(first.is_err(), "first call propagates the upstream error");
+
+        let (key, body, _tenant_id) = strategy_key(&ExactHashStrategy, &request).expect("chat request is cacheable");
+        let stored_keys = store.iter_keys().await;
+        assert_eq!(
+            stored_keys,
+            vec![key],
+            "the negative-cache entry must be stored under the same key the success path reads"
+        );
+        assert!(
+            matches!(store.get(key, &body).await, Some(CachedResponse::Error { .. })),
+            "the success-path key must find the stored error entry"
+        );
+    }
 }

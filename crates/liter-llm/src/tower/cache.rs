@@ -805,17 +805,22 @@ impl<S> CacheService<S> {
 /// produce isolation keys correctly; previously both fields were hard-coded to
 /// `None`, which meant tenant A's response could be served to tenant B.
 ///
-/// # Field coverage (must stay in sync with [`crate::types::ChatCompletionRequest`])
+/// # Field coverage (default-deny)
 ///
-/// `params_json` must include every request field that changes the semantics
-/// of the response, or two requests that the caller considers different will
-/// collide on the same cache entry and one tenant's request could return
-/// another's response.  `tools`, `response_format`, and `seed` were
-/// previously omitted here; a request with `tools` attached could receive a
-/// cached response generated without any tools available. `stream` and
-/// `stream_options` are intentionally omitted for `Chat` — this function is
-/// only reached for the non-streaming `LlmRequestKind::Chat` variant, so those
-/// fields do not affect the cached payload.
+/// `params_json` is the serialised [`ChatCompletionRequest`] with `messages`
+/// removed and an explicit exclude list cleared: `stream`, `stream_options`,
+/// `user`, `metadata` and `store`.  Every other field therefore affects the
+/// cache key by default, so a field added to the request is covered without
+/// editing this function — the previous allowlist silently omitted
+/// `max_completion_tokens`, `logprobs`, `top_logprobs`, `audio`, `prediction`,
+/// `web_search_options` and `service_tier`, letting two semantically different
+/// requests share one cache entry.
+///
+/// The excluded fields are safe to ignore: `stream`/`stream_options` do not
+/// apply to the non-streaming `LlmRequestKind::Chat` variant that reaches this
+/// function, `metadata`/`store` only tag or persist the completion, and `user`
+/// is replaced by the `tenant_id` derivation below (a `"tenant:<id>"` user
+/// value still scopes the key).
 ///
 /// This is `pub(crate)` (not private) so that
 /// [`crate::tower::cache_negative::NegativeCacheService`] can derive the exact
@@ -837,24 +842,20 @@ pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) ->
     let (model, messages_json, params_json, tenant_id, system_prompt) = match &req.kind {
         LlmRequestKind::Chat(r) => {
             let msgs = serde_json::to_string(&r.messages).ok()?;
-            let params = serde_json::json!({
-                "temperature": r.temperature,
-                "top_p": r.top_p,
-                "max_tokens": r.max_tokens,
-                "n": r.n,
-                "stop": r.stop,
-                "presence_penalty": r.presence_penalty,
-                "frequency_penalty": r.frequency_penalty,
-                "logit_bias": r.logit_bias,
-                "tools": r.tools,
-                "tool_choice": r.tool_choice,
-                "parallel_tool_calls": r.parallel_tool_calls,
-                "response_format": r.response_format,
-                "seed": r.seed,
-                "reasoning_effort": r.reasoning_effort,
-                "modalities": r.modalities,
-                "extra_body": r.extra_body,
-            });
+            // ~keep Default-deny: start from the full request and remove only the fields
+            // ~keep that cannot affect the generated output, so a newly added field is part
+            // ~keep of the key without this list having to be updated.
+            let mut keyed = r.clone();
+            keyed.messages.clear();
+            keyed.stream = None;
+            keyed.stream_options = None;
+            keyed.user = None;
+            keyed.metadata = None;
+            keyed.store = None;
+            let mut params = serde_json::to_value(&keyed).ok()?;
+            // ~keep Messages are hashed separately in `messages_json`, so drop the key
+            // ~keep rather than leaving a constant empty array in the parameter hash.
+            params.as_object_mut()?.remove("messages");
             let tenant_id: Option<String> = req_tenant.or_else(|| {
                 r.user
                     .as_deref()
@@ -2154,6 +2155,172 @@ mod tests {
         assert_ne!(
             query.0, document.0,
             "a different `input_type` must change the cache key"
+        );
+    }
+
+    /// Default-deny key coverage: every field that can change the generated
+    /// completion must change the cache key. The previous allowlist omitted
+    /// these seven, so two requests differing only in one of them shared a
+    /// cache entry and one caller could receive a response generated for the
+    /// other.
+    #[test]
+    fn chat_cache_key_includes_every_output_affecting_field() {
+        use crate::types::ChatCompletionRequest;
+
+        let key = |req: ChatCompletionRequest| {
+            strategy_key(&ExactHashStrategy, &LlmRequest::Chat(req))
+                .expect("chat request is cacheable")
+                .0
+        };
+
+        let base = chat_req("gpt-4");
+        let base_key = key(base.clone());
+
+        let variants = [
+            (
+                "max_completion_tokens",
+                ChatCompletionRequest {
+                    max_completion_tokens: Some(256),
+                    ..base.clone()
+                },
+            ),
+            (
+                "logprobs",
+                ChatCompletionRequest {
+                    logprobs: Some(true),
+                    ..base.clone()
+                },
+            ),
+            (
+                "top_logprobs",
+                ChatCompletionRequest {
+                    top_logprobs: Some(3),
+                    ..base.clone()
+                },
+            ),
+            (
+                "audio",
+                ChatCompletionRequest {
+                    audio: Some(serde_json::json!({"voice": "alloy", "format": "wav"})),
+                    ..base.clone()
+                },
+            ),
+            (
+                "prediction",
+                ChatCompletionRequest {
+                    prediction: Some(serde_json::json!({"type": "content", "content": "known prefix"})),
+                    ..base.clone()
+                },
+            ),
+            (
+                "web_search_options",
+                ChatCompletionRequest {
+                    web_search_options: Some(serde_json::json!({"search_context_size": "high"})),
+                    ..base.clone()
+                },
+            ),
+            (
+                "service_tier",
+                ChatCompletionRequest {
+                    service_tier: Some("flex".into()),
+                    ..base.clone()
+                },
+            ),
+        ];
+
+        for (field, variant) in variants {
+            let variant_key = key(variant);
+            assert_ne!(
+                base_key, variant_key,
+                "changing `{field}` must change the cache key; it previously shared one with the base request"
+            );
+        }
+    }
+
+    /// Infrastructure fields are outside the key: they do not change the
+    /// generated completion, so including them would only fragment the cache.
+    #[test]
+    fn chat_cache_key_ignores_infrastructure_fields() {
+        use std::collections::BTreeMap;
+
+        use crate::types::{ChatCompletionRequest, StreamOptions};
+
+        let key = |req: ChatCompletionRequest| {
+            strategy_key(&ExactHashStrategy, &LlmRequest::Chat(req))
+                .expect("chat request is cacheable")
+                .0
+        };
+
+        let base = chat_req("gpt-4");
+        let base_key = key(base.clone());
+
+        let variants = [
+            (
+                "stream",
+                ChatCompletionRequest {
+                    stream: Some(true),
+                    ..base.clone()
+                },
+            ),
+            (
+                "stream_options",
+                ChatCompletionRequest {
+                    stream_options: Some(StreamOptions {
+                        include_usage: Some(true),
+                    }),
+                    ..base.clone()
+                },
+            ),
+            (
+                "user",
+                ChatCompletionRequest {
+                    user: Some("end-user-123".into()),
+                    ..base.clone()
+                },
+            ),
+            (
+                "metadata",
+                ChatCompletionRequest {
+                    metadata: Some(BTreeMap::from([("trace".into(), "abc".into())])),
+                    ..base.clone()
+                },
+            ),
+            (
+                "store",
+                ChatCompletionRequest {
+                    store: Some(true),
+                    ..base.clone()
+                },
+            ),
+        ];
+
+        for (field, variant) in variants {
+            let variant_key = key(variant);
+            assert_eq!(
+                base_key, variant_key,
+                "changing `{field}` must not change the cache key"
+            );
+        }
+    }
+
+    /// `user` stays out of the parameter hash but still feeds the
+    /// `tenant:<id>` derivation, so tenant isolation survives the exclusion.
+    #[test]
+    fn chat_cache_key_keeps_user_derived_tenant_scope() {
+        let with_user = |user: &str| {
+            let mut req = chat_req("gpt-4");
+            req.user = Some(user.into());
+            strategy_key(&ExactHashStrategy, &LlmRequest::Chat(req)).expect("chat request is cacheable")
+        };
+
+        let acme = with_user("tenant:acme");
+        let globex = with_user("tenant:globex");
+
+        assert_eq!(acme.2.as_deref(), Some("acme"), "user must derive the tenant id");
+        assert_eq!(globex.2.as_deref(), Some("globex"), "user must derive the tenant id");
+        assert_ne!(
+            acme.0, globex.0,
+            "different `tenant:<id>` users must not share a cache key"
         );
     }
 }
