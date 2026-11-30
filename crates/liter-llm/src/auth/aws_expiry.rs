@@ -44,8 +44,8 @@ pub(crate) fn parse_rfc3339(value: &str) -> Option<SystemTime> {
         _ => {
             // ~keep Fractional seconds are allowed before the timezone marker.
             offset.strip_prefix('.').is_some_and(|fraction| {
-                let rest = fraction.trim_end_matches(|c: char| c.is_ascii_digit());
-                matches!(rest, "Z" | "+00:00" | "-00:00" | "UTC")
+                let rest = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
+                fraction.len() > rest.len() && matches!(rest, "Z" | "+00:00" | "-00:00" | "UTC")
             })
         }
     };

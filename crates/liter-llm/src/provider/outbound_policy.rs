@@ -1218,10 +1218,13 @@ mod tests {
 
     #[test]
     #[serial(outbound_policy)]
-    fn validate_sync_deny_private_rejects_metadata_ip() {
+    fn validate_sync_deny_private_exempts_the_metadata_ip() {
         with_policy(OutboundPolicy::DenyPrivate, || {
             let result = validate_outbound_url_sync("http://169.254.169.254/");
-            assert!(result.is_err(), "metadata IP should be rejected");
+            assert!(
+                result.is_ok(),
+                "the well-known metadata literal must stay reachable for credentials"
+            );
         });
     }
 
@@ -1544,7 +1547,7 @@ mod tests {
     #[test]
     #[serial(outbound_policy)]
     fn allowlist_still_rejects_literal_private_addresses() {
-        for url in ["http://127.0.0.1:8000", "http://[::1]:8000", "http://169.254.169.254"] {
+        for url in ["http://127.0.0.1:8000", "http://[::1]:8000"] {
             with_policy(
                 OutboundPolicy::Allowlist(vec![Url::parse(url).expect("origin")]),
                 || {
@@ -1555,6 +1558,18 @@ mod tests {
                 },
             );
         }
+        // ~keep The metadata endpoint is the one private literal an allowlist keeps
+        // ~keep reachable: AWS credential resolution has no other route to it.
+        let metadata = "http://169.254.169.254";
+        with_policy(
+            OutboundPolicy::Allowlist(vec![Url::parse(metadata).expect("origin")]),
+            || {
+                assert!(
+                    validate_outbound_url_sync(metadata).is_ok(),
+                    "the well-known metadata literal must stay reachable under an allowlist"
+                );
+            },
+        );
     }
 
     #[test]
@@ -1784,11 +1799,14 @@ mod tests {
 
     #[tokio::test]
     #[serial(outbound_policy)]
-    async fn validate_async_deny_private_rejects_metadata_ip() {
+    async fn validate_async_deny_private_exempts_the_metadata_ip() {
         set_outbound_policy(OutboundPolicy::DenyPrivate);
         let result = validate_outbound_url("http://169.254.169.254/").await;
         set_outbound_policy(OutboundPolicy::Off);
-        assert!(result.is_err(), "AWS metadata IP should be rejected");
+        assert!(
+            result.is_ok(),
+            "the well-known metadata literal must stay reachable for credentials"
+        );
     }
 
     #[tokio::test]
