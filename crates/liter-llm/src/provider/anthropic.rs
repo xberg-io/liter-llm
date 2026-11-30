@@ -326,13 +326,29 @@ fn body_contains_document_block(body: &Value) -> bool {
 }
 
 /// Map an Anthropic `stop_reason` string to an OpenAI `finish_reason` string.
+///
+/// `model_context_window_exceeded` means the reply was cut short by the context
+/// window, so it maps to `length` rather than looking like a complete `stop`.
+/// `pause_turn` means a server tool turn paused and the caller must send the
+/// turn back, so it maps to `other` rather than ending the caller's loop on a
+/// partial result.
 fn map_stop_reason(stop_reason: &str) -> &'static str {
     match stop_reason {
         "end_turn" | "stop_sequence" => "stop",
         "tool_use" => "tool_calls",
-        "max_tokens" => "length",
+        "max_tokens" | "model_context_window_exceeded" => "length",
         "content_filtered" | "refusal" => "content_filter",
-        _ => "stop",
+        "pause_turn" => {
+            tracing::warn!(
+                "Anthropic stop_reason `pause_turn`: a server tool turn paused and the caller must send the \
+                 turn back to continue; reporting finish_reason `other`"
+            );
+            "other"
+        }
+        unknown => {
+            tracing::warn!("unknown Anthropic stop_reason `{unknown}`; reporting finish_reason `stop`");
+            "stop"
+        }
     }
 }
 
@@ -340,6 +356,8 @@ fn map_stop_reason(stop_reason: &str) -> &'static str {
 mod effort_tests;
 #[cfg(test)]
 mod feature_tests;
+#[cfg(test)]
+mod stop_reason_tests;
 #[cfg(test)]
 mod stream_tests;
 #[cfg(test)]
