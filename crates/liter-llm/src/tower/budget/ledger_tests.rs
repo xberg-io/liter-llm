@@ -1,5 +1,6 @@
 //! Tests for [`InMemoryBudgetLedger`], [`BudgetLedger`] snapshots, and [`should_hedge`].
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -114,6 +115,242 @@ async fn budget_ledger_per_api_key_map_is_bounded_by_max_principal_entries() {
     assert!(
         len <= CAP,
         "per_api_key must stay within its cap; held {len} entries with a cap of {CAP}"
+    );
+}
+
+/// `gen_ai.budget.spend_usd` labels must default to tenant-only: the request's
+/// `user` field is free text, so labelling every value would create one series
+/// per value even though the ledger itself stops tracking principals past its
+/// cap.
+#[tokio::test]
+async fn budget_metric_labels_are_tenant_only_by_default() {
+    let ledger = InMemoryBudgetLedger::new(DimensionLimits::default(), Duration::from_secs(3600));
+    let user = "caller-chosen-user";
+    let key = "caller-chosen-key";
+    ledger
+        .record(&CostRecordContext {
+            model: "gpt-4",
+            provider: "openai",
+            tenant_id: Some("acme"),
+            user_id: Some(user),
+            api_key_id: Some(key),
+            cost_usd: 0.01,
+            tokens_in: 10,
+            tokens_out: 5,
+            timestamp: SystemTime::now(),
+        })
+        .await;
+
+    let labels = tracked_principal_labels(
+        ledger.budget_metrics_labels,
+        Some(user),
+        Some(key),
+        &ledger.labelled_principals,
+        ledger.max_principal_entries,
+    );
+    assert_eq!(
+        labels,
+        (None, None),
+        "the default must not label gen_ai.budget.spend_usd with caller-supplied ids"
+    );
+}
+
+/// The opt-in principal labels must stay bounded by `max_principal_entries`:
+/// a caller varying `user` / API-key ids across more values than the cap can
+/// add entries to must not multiply the emitted metric attribute sets.
+///
+/// Fails on the pre-fix behaviour, which labelled every request with its
+/// caller-supplied ids: that produces one distinct attribute set per distinct
+/// value (`CAP * 10`) instead of at most `CAP` labelled sets plus the shared
+/// unlabelled one.
+#[tokio::test]
+async fn budget_metric_labels_stay_bounded_by_max_principal_entries() {
+    const CAP: usize = 8;
+    let ledger = InMemoryBudgetLedger::new(DimensionLimits::default(), Duration::from_secs(3600))
+        .with_max_principal_entries(CAP)
+        .with_budget_metrics_labels(BudgetMetricsLabels::TrackedPrincipals);
+
+    let mut attribute_sets = HashSet::new();
+    for i in 0..CAP * 10 {
+        let user = format!("user-{i}");
+        let key = format!("key-{i}");
+        ledger
+            .record(&CostRecordContext {
+                model: "gpt-4",
+                provider: "openai",
+                tenant_id: None,
+                user_id: Some(&user),
+                api_key_id: Some(&key),
+                cost_usd: 0.01,
+                tokens_in: 10,
+                tokens_out: 5,
+                timestamp: SystemTime::now(),
+            })
+            .await;
+
+        let (label_user, label_key) = tracked_principal_labels(
+            ledger.budget_metrics_labels,
+            Some(&user),
+            Some(&key),
+            &ledger.labelled_principals,
+            ledger.max_principal_entries,
+        );
+        attribute_sets.insert((label_user.map(str::to_owned), label_key.map(str::to_owned)));
+    }
+
+    assert!(
+        attribute_sets.len() <= CAP + 1,
+        "distinct gen_ai.budget.spend_usd attribute sets must stay bounded by the principal cap; \
+         got {} with a cap of {CAP}",
+        attribute_sets.len()
+    );
+    assert!(
+        attribute_sets.contains(&(None, None)),
+        "principals the cap declined must share the unlabelled series"
+    );
+}
+
+/// The cap counts complete `(user, key)` attribute sets, not each identifier: independent
+/// per-identifier caps would still allow `cap * cap` series from their combinations.
+#[tokio::test]
+async fn budget_metric_labels_bound_complete_principal_pairs() {
+    const CAP: usize = 8;
+    let ledger = InMemoryBudgetLedger::new(DimensionLimits::default(), Duration::from_secs(3600))
+        .with_max_principal_entries(CAP)
+        .with_budget_metrics_labels(BudgetMetricsLabels::TrackedPrincipals);
+
+    let mut attribute_sets = HashSet::new();
+    for user_index in 0..CAP * 2 {
+        for key_index in 0..CAP * 2 {
+            let user = format!("user-{user_index}");
+            let key = format!("key-{key_index}");
+            ledger
+                .record(&CostRecordContext {
+                    model: "gpt-4",
+                    provider: "openai",
+                    tenant_id: None,
+                    user_id: Some(&user),
+                    api_key_id: Some(&key),
+                    cost_usd: 0.01,
+                    tokens_in: 10,
+                    tokens_out: 5,
+                    timestamp: SystemTime::now(),
+                })
+                .await;
+            let labels = tracked_principal_labels(
+                ledger.budget_metrics_labels,
+                Some(&user),
+                Some(&key),
+                &ledger.labelled_principals,
+                ledger.max_principal_entries,
+            );
+            attribute_sets.insert((labels.0.map(str::to_owned), labels.1.map(str::to_owned)));
+        }
+    }
+
+    assert!(
+        attribute_sets.len() <= CAP + 1,
+        "complete label pairs must be bounded by the cap plus the unlabelled series; \
+         got {} with a cap of {CAP}",
+        attribute_sets.len()
+    );
+    assert!(
+        attribute_sets.contains(&(None, None)),
+        "pairs the cap declined must share the unlabelled series"
+    );
+}
+
+/// Concurrent admission must not overshoot the cap: the capacity check and the insert run
+/// under one lock, so two callers cannot both take the last slot.
+#[test]
+fn budget_metric_label_admission_is_atomic_at_the_cap() {
+    const CAP: usize = 16;
+    let ledger = Arc::new(
+        InMemoryBudgetLedger::new(DimensionLimits::default(), Duration::from_secs(3600))
+            .with_max_principal_entries(CAP)
+            .with_budget_metrics_labels(BudgetMetricsLabels::TrackedPrincipals),
+    );
+    let barrier = Arc::new(std::sync::Barrier::new(CAP * 2));
+
+    let handles: Vec<_> = (0..CAP * 2)
+        .map(|index| {
+            let ledger = Arc::clone(&ledger);
+            let barrier = Arc::clone(&barrier);
+            std::thread::spawn(move || {
+                let user = format!("user-{index}");
+                barrier.wait();
+                let _ = tracked_principal_labels(
+                    ledger.budget_metrics_labels,
+                    Some(&user),
+                    None,
+                    &ledger.labelled_principals,
+                    ledger.max_principal_entries,
+                );
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().expect("admission thread must not panic");
+    }
+
+    let admitted = ledger
+        .labelled_principals
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .len();
+    assert!(
+        admitted <= CAP,
+        "concurrent admission must stay within the cap; admitted {admitted} with a cap of {CAP}"
+    );
+}
+
+/// Label admission must not follow the reclaimable spend maps: with a cap of one and
+/// zero-cost calls, every call reclaims the previous entry, so admitting from `per_user`
+/// would mint one series per caller-chosen id. Admission is permanent, so only the cap's
+/// worth of principals are ever labelled.
+#[tokio::test]
+async fn budget_metric_labels_do_not_follow_reclaimed_spend_entries() {
+    const CAP: usize = 1;
+    let ledger = InMemoryBudgetLedger::new(DimensionLimits::default(), Duration::from_secs(3600))
+        .with_max_principal_entries(CAP)
+        .with_budget_metrics_labels(BudgetMetricsLabels::TrackedPrincipals);
+
+    let mut labelled = 0;
+    for i in 0..10 {
+        let user = format!("user-{i}");
+        ledger
+            .record(&CostRecordContext {
+                model: "gpt-4",
+                provider: "openai",
+                tenant_id: None,
+                user_id: Some(&user),
+                api_key_id: None,
+                cost_usd: 0.0,
+                tokens_in: 0,
+                tokens_out: 0,
+                timestamp: SystemTime::now(),
+            })
+            .await;
+        let (label_user, _) = tracked_principal_labels(
+            ledger.budget_metrics_labels,
+            Some(&user),
+            None,
+            &ledger.labelled_principals,
+            ledger.max_principal_entries,
+        );
+        if label_user.is_some() {
+            labelled += 1;
+        }
+    }
+
+    assert_eq!(
+        labelled, CAP,
+        "a reclaimed zero-spend entry must not free a label slot for another principal"
+    );
+    assert!(
+        ledger.per_user.len() <= CAP,
+        "spend tracking stays reclaimable; held {} entries",
+        ledger.per_user.len()
     );
 }
 

@@ -45,10 +45,11 @@
 //! ```
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
@@ -90,6 +91,26 @@ pub enum BudgetVerdict {
         /// Which limit was triggered.
         dimension: BudgetDimension,
     },
+}
+
+/// Which principal identifiers `gen_ai.budget.spend_usd` may carry as metric
+/// attributes.
+///
+/// The `user` field and caller-supplied API-key ids have unbounded
+/// cardinality: every distinct value would become a new metric series. Only
+/// include them when the deployment accepts that cardinality, and only for as
+/// many complete `(user, key)` pairs as [`InMemoryBudgetLedger`] admits within
+/// its `max_principal_entries` cap.
+#[cfg_attr(alef, alef(skip))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BudgetMetricsLabels {
+    /// Emit only `gen_ai.budget.tenant_id`, bounded by the operator's tenant
+    /// set. This is the default.
+    #[default]
+    TenantOnly,
+    /// Also emit `gen_ai.budget.user_id` / `gen_ai.budget.api_key_id`, but
+    /// only for complete `(user, key)` pairs the ledger admitted within its cap.
+    TrackedPrincipals,
 }
 
 /// Contextual metadata passed to [`BudgetLedger::record`] after a successful
@@ -322,6 +343,70 @@ pub struct InMemoryBudgetLedger {
     per_user: Arc<DashMap<String, WindowEntry>>,
     per_api_key: Arc<DashMap<String, WindowEntry>>,
     max_principal_entries: usize,
+    // ~keep Only read by the `otel` block in `record`; a tower-only build would
+    // ~keep otherwise warn that the setter's value is never used.
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))]
+    budget_metrics_labels: BudgetMetricsLabels,
+    // ~keep Metric-label admission is separate from the reclaimable spend maps: a
+    // ~keep series outlives the entry that admitted it, so reclamation must not
+    // ~keep free a label slot for a different principal.
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))]
+    labelled_principals: LabelledPrincipals,
+}
+
+/// Complete `(user_id, api_key_id)` pairs admitted to metric labels.
+///
+/// The cap applies to the pair, not to each identifier: a cap on each id separately would
+/// still allow `cap * cap` distinct attribute sets from their combinations.
+type LabelledPrincipals = Mutex<HashSet<(Option<String>, Option<String>)>>;
+
+/// Admit the complete `(user_id, api_key_id)` label pair, permanently and atomically.
+///
+/// The cap counts complete attribute sets, not each identifier: a cap per identifier would
+/// still allow `cap * cap` series from their combinations. Admission outlives the sliding
+/// window, because the series outlives the spend entry that admitted it, so reclamation
+/// never frees a label slot. Once the cap is reached, the pair stays unlabelled and shares
+/// the aggregate series.
+#[cfg(any(feature = "otel", test))]
+fn admit_principal_pair<'a>(
+    admitted: &LabelledPrincipals,
+    user_id: Option<&'a str>,
+    api_key_id: Option<&'a str>,
+    cap: usize,
+) -> (Option<&'a str>, Option<&'a str>) {
+    if user_id.is_none() && api_key_id.is_none() {
+        return (None, None);
+    }
+    let pair = (user_id.map(str::to_owned), api_key_id.map(str::to_owned));
+    let mut admitted = admitted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if admitted.contains(&pair) || admitted.len() < cap {
+        admitted.insert(pair);
+        (user_id, api_key_id)
+    } else {
+        (None, None)
+    }
+}
+
+/// Return the `user_id` / `api_key_id` values eligible to label a
+/// `gen_ai.budget.spend_usd` observation.
+///
+/// `BudgetMetricsLabels::TenantOnly` (the default) never returns a principal label.
+/// `TrackedPrincipals` admits each complete `(user, key)` pair once, bounded by
+/// `max_principal_entries`; a pair the cap declined shares the unlabelled series instead of
+/// minting a new one. Admission is permanent, so reclaiming a zero-spend entry never lets a
+/// new pair mint a label in its place.
+#[cfg(any(feature = "otel", test))]
+fn tracked_principal_labels<'a>(
+    labels: BudgetMetricsLabels,
+    user_id: Option<&'a str>,
+    api_key_id: Option<&'a str>,
+    admitted: &LabelledPrincipals,
+    max_principal_entries: usize,
+) -> (Option<&'a str>, Option<&'a str>) {
+    if labels == BudgetMetricsLabels::TenantOnly {
+        return (None, None);
+    }
+    admit_principal_pair(admitted, user_id, api_key_id, max_principal_entries)
 }
 
 /// Advise the hedge layer wiring whether to issue a speculative duplicate

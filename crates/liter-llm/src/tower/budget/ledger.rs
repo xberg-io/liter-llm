@@ -12,8 +12,8 @@ use arc_swap::ArcSwap;
 use dashmap::DashMap;
 
 use super::{
-    BudgetConfig, BudgetDimension, BudgetLedger, BudgetSnapshot, BudgetVerdict, CostCheckContext, CostRecordContext,
-    DimensionLimits, InMemoryBudgetLedger, WindowEntry,
+    BudgetConfig, BudgetDimension, BudgetLedger, BudgetMetricsLabels, BudgetSnapshot, BudgetVerdict, CostCheckContext,
+    CostRecordContext, DimensionLimits, InMemoryBudgetLedger, WindowEntry,
 };
 
 impl InMemoryBudgetLedger {
@@ -44,6 +44,8 @@ impl InMemoryBudgetLedger {
             limits: ArcSwap::from_pointee(limits),
             window,
             max_principal_entries: Self::DEFAULT_MAX_PRINCIPAL_ENTRIES,
+            budget_metrics_labels: BudgetMetricsLabels::default(),
+            labelled_principals: super::LabelledPrincipals::default(),
         }
     }
 
@@ -55,6 +57,20 @@ impl InMemoryBudgetLedger {
     #[must_use]
     pub fn with_max_principal_entries(mut self, max_principal_entries: usize) -> Self {
         self.max_principal_entries = max_principal_entries.max(1);
+        self
+    }
+
+    /// Choose which principal identifiers `gen_ai.budget.spend_usd` carries.
+    ///
+    /// Defaults to [`BudgetMetricsLabels::TenantOnly`]. Opting into
+    /// [`BudgetMetricsLabels::TrackedPrincipals`] adds `gen_ai.budget.user_id` and
+    /// `gen_ai.budget.api_key_id` only for principals admitted once within
+    /// [`Self::with_max_principal_entries`], so the metric series stay bounded by that cap.
+    /// Admission is permanent: a reclaimed zero-spend entry does not free a label slot for a
+    /// different principal, which is what keeps the series bounded while the maps recycle.
+    #[must_use]
+    pub fn with_budget_metrics_labels(mut self, labels: BudgetMetricsLabels) -> Self {
+        self.budget_metrics_labels = labels;
         self
     }
 
@@ -257,12 +273,19 @@ impl BudgetLedger for InMemoryBudgetLedger {
             #[cfg(feature = "otel")]
             {
                 use crate::tower::metrics;
+                let (label_user, label_key) = super::tracked_principal_labels(
+                    self.budget_metrics_labels,
+                    ctx.user_id,
+                    ctx.api_key_id,
+                    &self.labelled_principals,
+                    self.max_principal_entries,
+                );
                 metrics::record_budget_spend(
                     ctx.model,
                     ctx.provider,
                     ctx.tenant_id,
-                    ctx.user_id,
-                    ctx.api_key_id,
+                    label_user,
+                    label_key,
                     ctx.cost_usd,
                 );
             }
