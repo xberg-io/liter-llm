@@ -197,8 +197,13 @@ jobs:
         run: |
           set -euo pipefail
           cargo check -p liter-llm --no-default-features --locked
-          mapfile -t features < <(cargo metadata --no-deps --format-version 1 --locked |
-            python3 -c 'import json, sys; p = next(p for p in json.load(sys.stdin)["packages"] if p["name"] == "liter-llm"); print("\n".join(sorted(p["features"])))')
+          metadata="$(cargo metadata --no-deps --format-version 1 --locked)"
+          features="$(python3 -c 'import json, sys; p = next(p for p in json.load(sys.stdin)["packages"] if p["name"] == "liter-llm"); print("\n".join(sorted(p["features"])))' <<<"$metadata")"
+          if [ -z "$features" ]; then
+            echo 'feature discovery produced no features' >&2
+            exit 1
+          fi
+          mapfile -t features <<<"$features"
           for feature in "${features[@]}"; do
             if [ "$feature" = "wasm-http" ]; then
               continue
