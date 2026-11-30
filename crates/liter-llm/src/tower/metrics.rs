@@ -649,9 +649,43 @@ mod inner {
         }
     }
 
+    /// Build the attributes for `gen_ai.budget.spend_usd`.
+    ///
+    /// Principal labels are only attached when the caller supplies them: the
+    /// `user` field is free text, so labelling every value would create an
+    /// unbounded number of series. [`super::budget::InMemoryBudgetLedger`]
+    /// leaves them unset by default and, when opted in, passes only principals
+    /// it tracked within its cap.
+    fn budget_spend_attributes(
+        model: &str,
+        provider: &str,
+        tenant_id: Option<&str>,
+        user_id: Option<&str>,
+        api_key_id: Option<&str>,
+    ) -> Vec<KeyValue> {
+        let mut attrs = vec![
+            KeyValue::new("gen_ai.request.model", model.to_owned()),
+            KeyValue::new("gen_ai.system", provider.to_owned()),
+            KeyValue::new("gen_ai.provider.name", provider.to_owned()),
+        ];
+        if let Some(tenant) = tenant_id {
+            attrs.push(KeyValue::new("gen_ai.budget.tenant_id", tenant.to_owned()));
+        }
+        if let Some(user) = user_id {
+            attrs.push(KeyValue::new("gen_ai.budget.user_id", user.to_owned()));
+        }
+        if let Some(key) = api_key_id {
+            attrs.push(KeyValue::new("gen_ai.budget.api_key_id", key.to_owned()));
+        }
+        attrs
+    }
+
     /// Record cumulative spend for a specific budget dimension.
     ///
-    /// Emits `gen_ai.budget.spend_usd` with dimension attributes.
+    /// Emits `gen_ai.budget.spend_usd` with dimension attributes. `tenant_id`
+    /// is always safe to label (the operator's tenant set is bounded);
+    /// `user_id` / `api_key_id` should be passed only when the caller can bound
+    /// their cardinality — see [`super::budget::BudgetMetricsLabels`].
     /// Call from [`super::budget::InMemoryBudgetLedger::record`] after each
     /// successful completion.  If the meter has not been initialized, this
     /// call is a no-op.
@@ -665,21 +699,10 @@ mod inner {
         cost_usd: f64,
     ) {
         if let Some(instr) = instruments() {
-            let mut attrs = vec![
-                KeyValue::new("gen_ai.request.model", model.to_owned()),
-                KeyValue::new("gen_ai.system", provider.to_owned()),
-                KeyValue::new("gen_ai.provider.name", provider.to_owned()),
-            ];
-            if let Some(tenant) = tenant_id {
-                attrs.push(KeyValue::new("gen_ai.budget.tenant_id", tenant.to_owned()));
-            }
-            if let Some(user) = user_id {
-                attrs.push(KeyValue::new("gen_ai.budget.user_id", user.to_owned()));
-            }
-            if let Some(key) = api_key_id {
-                attrs.push(KeyValue::new("gen_ai.budget.api_key_id", key.to_owned()));
-            }
-            instr.budget_spend.record(cost_usd, &attrs);
+            instr.budget_spend.record(
+                cost_usd,
+                &budget_spend_attributes(model, provider, tenant_id, user_id, api_key_id),
+            );
         }
     }
 
@@ -898,6 +921,35 @@ mod inner {
 
             assert_eq!(value("gen_ai.provider.name"), Some("openai".to_owned()));
             assert_eq!(value("gen_ai.provider.name"), value("gen_ai.system"));
+        }
+
+        /// `gen_ai.budget.spend_usd` must not carry the caller-controlled `user`
+        /// or API-key ids unless they are explicitly supplied; the ledger passes
+        /// them only when opted in and tracked. Tenant ids stay, since the
+        /// operator's tenant set is bounded.
+        ///
+        /// Revert line: pushing `gen_ai.budget.user_id` / `gen_ai.budget.api_key_id`
+        /// unconditionally from the `Option` values makes the default assertions fail.
+        #[test]
+        fn budget_spend_attributes_omit_principal_labels_by_default() {
+            let value = |attrs: &[KeyValue], key: &str| {
+                attrs
+                    .iter()
+                    .find(|kv| kv.key.as_str() == key)
+                    .map(|kv| kv.value.as_str().into_owned())
+            };
+
+            let default_attrs = budget_spend_attributes("gpt-4", "openai", Some("acme"), None, None);
+            assert_eq!(
+                value(&default_attrs, "gen_ai.budget.tenant_id"),
+                Some("acme".to_owned())
+            );
+            assert_eq!(value(&default_attrs, "gen_ai.budget.user_id"), None);
+            assert_eq!(value(&default_attrs, "gen_ai.budget.api_key_id"), None);
+
+            let opted_in = budget_spend_attributes("gpt-4", "openai", None, Some("alice"), Some("key-1"));
+            assert_eq!(value(&opted_in, "gen_ai.budget.user_id"), Some("alice".to_owned()));
+            assert_eq!(value(&opted_in, "gen_ai.budget.api_key_id"), Some("key-1".to_owned()));
         }
 
         /// Regression for the attribute-cache poisoning bug: the cache used to be

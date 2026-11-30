@@ -119,9 +119,9 @@ pub use crate::vectorstore::OpenDalVectorStore;
 pub use crate::vectorstore::{InMemoryVectorStore, VectorMatch, VectorMetadata, VectorStore};
 
 pub use budget::{
-    BudgetConfig, BudgetDimension, BudgetLayer, BudgetLedger, BudgetLedgerLayer, BudgetLedgerService, BudgetService,
-    BudgetSnapshot, BudgetState, BudgetVerdict, CostCheckContext, CostRecordContext, DimensionLimits, Enforcement,
-    InMemoryBudgetLedger, should_hedge,
+    BudgetConfig, BudgetDimension, BudgetLayer, BudgetLedger, BudgetLedgerLayer, BudgetLedgerService,
+    BudgetMetricsLabels, BudgetService, BudgetSnapshot, BudgetState, BudgetVerdict, CostCheckContext,
+    CostRecordContext, DimensionLimits, Enforcement, InMemoryBudgetLedger, should_hedge,
 };
 pub use cache::{
     CacheBackend, CacheConfig, CacheLayer, CacheMetadata, CacheService, CacheStore, CachedResponse, InMemoryStore,
