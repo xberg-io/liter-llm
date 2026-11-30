@@ -8,8 +8,11 @@
 //!   `Mutate` rewrites the request that is forwarded.
 //! - **`Output`** — after the inner service returns a non-streaming response.
 //!   A `Block` decision returns an error; `Mutate` replaces the response JSON.
-//! - **`OutputChunk`** — for each streaming chunk. A `Block` decision
-//!   terminates the stream; `Mutate` replaces the chunk text.
+//! - **`OutputChunk`** — for each streamed choice that carries new text. The
+//!   stage inspects a bounded window of recent content, tool-call argument and
+//!   reasoning text ending at the current chunk, so a phrase split across
+//!   chunks is visible. A `Block` decision terminates the stream; `Mutate`
+//!   rewrites only the content delta of the current chunk.
 //!
 //! # Example
 //!
@@ -25,7 +28,7 @@
 //!     .service(inner_service);
 //! ```
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -39,7 +42,7 @@ use crate::client::{BoxFuture, BoxStream};
 use crate::error::{LiterLlmError, Result};
 use crate::guardrail::registry::GuardrailRegistry;
 use crate::guardrail::{GuardrailContext, GuardrailDecision, GuardrailStage};
-use crate::types::ChatCompletionChunk;
+use crate::types::{ChatCompletionChunk, StreamChoice};
 
 use super::types::{LlmRequest, LlmRequestKind, LlmResponse};
 
@@ -210,61 +213,213 @@ fn response_to_guardrail_json(response: &LlmResponse) -> Result<Option<serde_jso
     }
 }
 
-/// Extract the inspectable text of a single streamed chunk by joining the
-/// `content` delta of every choice in the chunk.
-///
-/// Returns an empty string for chunks that carry no textual delta (e.g. a
-/// role-only first chunk, a tool-call delta, or a trailing usage-only
-/// chunk) — callers should treat an empty result as "nothing to inspect".
-fn chunk_text(chunk: &ChatCompletionChunk) -> String {
-    chunk
-        .choices
-        .iter()
-        .filter_map(|choice| choice.delta.content.as_deref())
-        .collect::<Vec<_>>()
-        .join("")
+/// Default number of recent streamed characters retained per choice and field.
+pub const DEFAULT_STREAM_BUFFER_CHARS: usize = 256;
+
+/// Upper bound for [`GuardrailLayer::with_stream_buffer_chars`].
+pub const MAX_STREAM_BUFFER_CHARS: usize = 8192;
+
+/// A character-bounded window of recently streamed text for one field.
+#[derive(Default)]
+struct SlidingBuffer {
+    text: String,
+}
+
+impl SlidingBuffer {
+    /// Append `delta`, store at most `capacity` trailing characters, and return
+    /// the full inspection window (retained history plus all of `delta`).
+    ///
+    /// Trimming uses character boundaries, not byte offsets, so it never splits
+    /// a UTF-8 scalar value. ~keep
+    fn push(&mut self, delta: &str, capacity: usize) -> String {
+        self.text.push_str(delta);
+        // ~keep The current chunk is inspected in full: only the *history*
+        // ~keep is bounded, so a delta larger than `capacity` still has all of
+        // ~keep its text checked. The retained buffer keeps the trailing window.
+        let window = self.text.clone();
+        self.trim(capacity);
+        window
+    }
+
+    /// Replace the current delta (everything after `prefix`) with the text the
+    /// caller will actually receive.
+    ///
+    /// ~keep Keeps the window in step with what was forwarded: without this a
+    /// ~keep redacted chunk would stay unredacted in the buffer, re-match on
+    /// ~keep the next chunk, and fail closed even though the leak was removed.
+    fn replace_suffix(&mut self, prefix: &str, replacement: &str, capacity: usize) {
+        self.text.clear();
+        self.text.push_str(prefix);
+        self.text.push_str(replacement);
+        self.trim(capacity);
+    }
+
+    fn trim(&mut self, capacity: usize) {
+        let excess = self.text.chars().count().saturating_sub(capacity);
+        if excess > 0
+            && let Some((cut, _)) = self.text.char_indices().nth(excess)
+        {
+            self.text.drain(..cut);
+        }
+    }
+}
+
+/// Per-choice sliding buffers for every streamed text field.
+#[derive(Default)]
+struct ChoiceBuffers {
+    choices: HashMap<u32, ChoiceBuffer>,
+}
+
+#[derive(Default)]
+struct ChoiceBuffer {
+    content: SlidingBuffer,
+    reasoning: SlidingBuffer,
+    tool_args: BTreeMap<u32, SlidingBuffer>,
+}
+
+/// The inspection windows produced for one streamed choice.
+struct ChoiceInspection {
+    /// Content window and the byte length of the already-forwarded prefix.
+    content: Option<(String, usize)>,
+    reasoning: Option<String>,
+    tool_calls: Option<String>,
+}
+
+impl ChoiceInspection {
+    fn is_empty(&self) -> bool {
+        self.content.is_none() && self.reasoning.is_none() && self.tool_calls.is_none()
+    }
+}
+
+impl ChoiceBuffers {
+    fn inspect(&mut self, choice: &StreamChoice, capacity: usize) -> ChoiceInspection {
+        let buffer = self.choices.entry(choice.index).or_default();
+
+        let content = choice
+            .delta
+            .content
+            .as_deref()
+            .filter(|delta| !delta.is_empty())
+            .map(|delta| {
+                let window = buffer.content.push(delta, capacity);
+                let prefix_len = window.len() - delta.len();
+                (window, prefix_len)
+            });
+
+        let reasoning = choice
+            .delta
+            .reasoning_content
+            .as_deref()
+            .filter(|delta| !delta.is_empty())
+            .map(|delta| buffer.reasoning.push(delta, capacity));
+
+        let mut saw_tool_arguments = false;
+        for call in choice.delta.tool_calls.iter().flatten() {
+            let Some(arguments) = call
+                .function
+                .as_ref()
+                .and_then(|function| function.arguments.as_deref())
+            else {
+                continue;
+            };
+            if !arguments.is_empty() {
+                saw_tool_arguments = true;
+                buffer
+                    .tool_args
+                    .entry(call.index)
+                    .or_default()
+                    .push(arguments, capacity);
+            }
+        }
+        let tool_calls = saw_tool_arguments.then(|| {
+            buffer
+                .tool_args
+                .values()
+                .map(|args| args.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+
+        ChoiceInspection {
+            content,
+            reasoning,
+            tool_calls,
+        }
+    }
 }
 
 /// Run the `OutputChunk` guardrail stage against a single streamed chunk.
 ///
-/// ~keep `GuardrailContext::chunk` is a single `&str`, not per-choice, so a
-/// ~keep `Mutate` decision replaces the `content` delta of every choice in the
-/// ~keep chunk with the same redacted text. This matches the common `n == 1`
-/// ~keep streaming case; multi-choice (`n > 1`) streams are guarded jointly.
+/// ~keep The stage runs once per choice with new text, over the bounded buffer
+/// ~keep window ending at this chunk. That per-choice split is what lets a
+/// ~keep `Mutate` rewrite only the choice it was evaluated against instead of
+/// ~keep stamping one replacement onto every choice in the chunk.
+///
+/// ~keep A `Mutate` can rewrite only the content delta of the current chunk.
+/// ~keep Text already yielded to the caller cannot be recalled, so a payload
+/// ~keep that changes the buffered prefix — or arrives for a tool-call or
+/// ~keep reasoning field, which have no rewrite contract — fails closed rather
+/// ~keep than forwarding the unredacted text.
 async fn apply_output_chunk_guardrail(
     mut chunk: ChatCompletionChunk,
     registry: &GuardrailRegistry,
     request_json: &serde_json::Value,
     metadata: &HashMap<String, String>,
+    buffers: &mut ChoiceBuffers,
+    buffer_capacity: usize,
 ) -> Result<ChatCompletionChunk> {
-    let text = chunk_text(&chunk);
-    if text.is_empty() {
-        return Ok(chunk);
-    }
+    for choice in &mut chunk.choices {
+        let inspection = buffers.inspect(choice, buffer_capacity);
+        if inspection.is_empty() {
+            continue;
+        }
 
-    let ctx = GuardrailContext {
-        request: request_json,
-        response: None,
-        chunk: Some(&text),
-        metadata,
-    };
+        let ctx = GuardrailContext {
+            request: request_json,
+            response: None,
+            chunk: inspection.content.as_ref().map(|(window, _)| window.as_str()),
+            chunk_tool_calls: inspection.tool_calls.as_deref(),
+            chunk_reasoning: inspection.reasoning.as_deref(),
+            metadata,
+        };
 
-    match registry.run_stage(GuardrailStage::OutputChunk, &ctx).await {
-        GuardrailDecision::Block { reason, code } => Err(LiterLlmError::HookRejected {
-            message: format!("guardrail blocked output chunk [code={code}]: {reason}"),
-        }),
-        GuardrailDecision::Mutate { new_payload } => {
-            let replacement = new_payload.as_str().unwrap_or_default().to_owned();
-            for choice in &mut chunk.choices {
-                if choice.delta.content.is_some() {
-                    choice.delta.content = Some(replacement.clone());
+        match registry.run_stage(GuardrailStage::OutputChunk, &ctx).await {
+            GuardrailDecision::Block { reason, code } => {
+                return Err(LiterLlmError::HookRejected {
+                    message: format!("guardrail blocked output chunk [code={code}]: {reason}"),
+                });
+            }
+            GuardrailDecision::Mutate { new_payload } => {
+                let Some((window, prefix_len)) = inspection.content.as_ref() else {
+                    return Err(LiterLlmError::InternalError {
+                        message: "guardrail: OutputChunk Mutate is only supported for a content delta".to_owned(),
+                    });
+                };
+                let new_content = new_payload.as_str().ok_or_else(|| LiterLlmError::InternalError {
+                    message: "guardrail: OutputChunk Mutate payload must be a string".to_owned(),
+                })?;
+                let prefix = &window[..*prefix_len];
+                let Some(replacement) = new_content.strip_prefix(prefix) else {
+                    return Err(LiterLlmError::InternalError {
+                        message: "guardrail: OutputChunk Mutate rewrote text that was already forwarded; only the \
+                                  current chunk's content can be rewritten"
+                            .to_owned(),
+                    });
+                };
+                choice.delta.content = Some(replacement.to_owned());
+                if let Some(buffer) = buffers.choices.get_mut(&choice.index) {
+                    buffer.content.replace_suffix(prefix, replacement, buffer_capacity);
                 }
             }
-            Ok(chunk)
+            GuardrailDecision::Allow => {}
         }
-        GuardrailDecision::Allow => Ok(chunk),
     }
+
+    Ok(chunk)
 }
+
+/// A pending chunk inspection that hands the buffers back with its result.
+type PendingChunkInspection = Pin<Box<dyn Future<Output = (Result<ChatCompletionChunk>, ChoiceBuffers)> + Send>>;
 
 /// `Stream` adapter that runs the `OutputChunk` guardrail stage over each
 /// chunk of a `ChatStream` response as it is polled.
@@ -287,7 +442,9 @@ struct GuardedChunkStream {
     registry: Arc<GuardrailRegistry>,
     request_json: Arc<serde_json::Value>,
     metadata: Arc<HashMap<String, String>>,
-    pending: Option<Pin<Box<dyn Future<Output = Result<ChatCompletionChunk>> + Send>>>,
+    buffer_capacity: usize,
+    buffers: ChoiceBuffers,
+    pending: Option<PendingChunkInspection>,
     blocked: bool,
 }
 
@@ -304,8 +461,9 @@ impl Stream for GuardedChunkStream {
         loop {
             if let Some(fut) = this.pending.as_mut() {
                 return match fut.as_mut().poll(cx) {
-                    Poll::Ready(result) => {
+                    Poll::Ready((result, buffers)) => {
                         this.pending = None;
+                        this.buffers = buffers;
                         if result.is_err() {
                             this.blocked = true;
                         }
@@ -320,8 +478,22 @@ impl Stream for GuardedChunkStream {
                     let registry = Arc::clone(&this.registry);
                     let request_json = Arc::clone(&this.request_json);
                     let metadata = Arc::clone(&this.metadata);
+                    let buffer_capacity = this.buffer_capacity;
+                    // ~keep The buffers move into the pending future so the
+                    // ~keep state stays owned by one task at a time; the future
+                    // ~keep hands them back with the inspected chunk.
+                    let mut buffers = std::mem::take(&mut this.buffers);
                     this.pending = Some(Box::pin(async move {
-                        apply_output_chunk_guardrail(chunk, &registry, &request_json, &metadata).await
+                        let result = apply_output_chunk_guardrail(
+                            chunk,
+                            &registry,
+                            &request_json,
+                            &metadata,
+                            &mut buffers,
+                            buffer_capacity,
+                        )
+                        .await;
+                        (result, buffers)
                     }));
                 }
                 Poll::Ready(Some(Err(e))) => return Poll::Ready(Some(Err(e))),
@@ -340,12 +512,15 @@ fn guard_output_chunk_stream(
     registry: Arc<GuardrailRegistry>,
     request_json: Arc<serde_json::Value>,
     metadata: Arc<HashMap<String, String>>,
+    buffer_capacity: usize,
 ) -> BoxStream<'static, Result<ChatCompletionChunk>> {
     Box::pin(GuardedChunkStream {
         inner: stream,
         registry,
         request_json,
         metadata,
+        buffer_capacity,
+        buffers: ChoiceBuffers::default(),
         pending: None,
         blocked: false,
     })
@@ -363,6 +538,7 @@ fn guard_output_chunk_stream(
 pub struct GuardrailLayer {
     registry: Arc<GuardrailRegistry>,
     metadata: Arc<HashMap<String, String>>,
+    stream_buffer_chars: usize,
 }
 
 impl GuardrailLayer {
@@ -378,6 +554,7 @@ impl GuardrailLayer {
         Self {
             registry,
             metadata: Arc::new(metadata),
+            stream_buffer_chars: DEFAULT_STREAM_BUFFER_CHARS,
         }
     }
 
@@ -385,6 +562,21 @@ impl GuardrailLayer {
     #[must_use]
     pub fn with_registry(registry: Arc<GuardrailRegistry>) -> Self {
         Self::new(registry, HashMap::new())
+    }
+
+    /// Set how many recent streamed characters are retained per choice and
+    /// field for `OutputChunk` inspection.
+    ///
+    /// The retained window plus the new text of a chunk is what the stage sees,
+    /// so a phrase split across chunks is only visible while its earlier part
+    /// is still in the window. Bigger windows catch longer splits at the cost of
+    /// more per-stream memory. The value is clamped to
+    /// `1..=MAX_STREAM_BUFFER_CHARS`, and defaults to
+    /// `DEFAULT_STREAM_BUFFER_CHARS`.
+    #[must_use]
+    pub fn with_stream_buffer_chars(mut self, chars: usize) -> Self {
+        self.stream_buffer_chars = chars.clamp(1, MAX_STREAM_BUFFER_CHARS);
+        self
     }
 }
 
@@ -396,6 +588,7 @@ impl<S> Layer<S> for GuardrailLayer {
             inner,
             registry: Arc::clone(&self.registry),
             metadata: Arc::clone(&self.metadata),
+            stream_buffer_chars: self.stream_buffer_chars,
         }
     }
 }
@@ -406,6 +599,7 @@ pub struct GuardrailService<S> {
     inner: S,
     registry: Arc<GuardrailRegistry>,
     metadata: Arc<HashMap<String, String>>,
+    stream_buffer_chars: usize,
 }
 
 impl<S: Clone> Clone for GuardrailService<S> {
@@ -414,6 +608,7 @@ impl<S: Clone> Clone for GuardrailService<S> {
             inner: self.inner.clone(),
             registry: Arc::clone(&self.registry),
             metadata: Arc::clone(&self.metadata),
+            stream_buffer_chars: self.stream_buffer_chars,
         }
     }
 }
@@ -443,6 +638,7 @@ where
         } else {
             build_call_metadata(&self.metadata, &req)
         };
+        let stream_buffer_chars = self.stream_buffer_chars;
 
         // ~keep The Input stage can rewrite the request, so the inner call must be made
         // ~keep inside the future, after that decision is known. Consume the polled-ready
@@ -457,6 +653,8 @@ where
                 request: &request_json,
                 response: None,
                 chunk: None,
+                chunk_tool_calls: None,
+                chunk_reasoning: None,
                 metadata: &metadata,
             };
 
@@ -489,6 +687,7 @@ where
                     Arc::clone(&registry),
                     Arc::clone(&request_json),
                     Arc::clone(&metadata),
+                    stream_buffer_chars,
                 );
                 return Ok(LlmResponse::ChatStream(guarded));
             }
@@ -501,6 +700,8 @@ where
                 request: &request_json,
                 response: Some(&response_json),
                 chunk: None,
+                chunk_tool_calls: None,
+                chunk_reasoning: None,
                 metadata: &metadata,
             };
 
@@ -778,7 +979,7 @@ mod tests {
     // --- OutputChunk streaming guardrail tests ---------------------------
 
     use crate::guardrail::builtin::{OnMatch, RegexGuardrail};
-    use crate::types::{ChatCompletionChunk, StreamChoice, StreamDelta};
+    use crate::types::{ChatCompletionChunk, StreamChoice, StreamDelta, StreamFunctionCall, StreamToolCall};
     use futures_util::StreamExt as _;
 
     /// Build a chunk carrying the given `content` in choice 0's delta.
@@ -965,6 +1166,414 @@ mod tests {
         );
 
         assert!(stream.next().await.is_none(), "stream must end after the single chunk");
+    }
+
+    // --- OutputChunk buffer and split-field tests ------------------------
+
+    fn content(content: &str) -> ChatCompletionChunk {
+        content_chunk(content).expect("test chunk is valid")
+    }
+
+    fn tool_call_chunk(arguments: &str) -> ChatCompletionChunk {
+        ChatCompletionChunk {
+            id: "chunk".into(),
+            object: "chat.completion.chunk".into(),
+            created: 0,
+            model: "test-model".into(),
+            choices: vec![StreamChoice {
+                index: 0,
+                delta: StreamDelta {
+                    tool_calls: Some(vec![StreamToolCall {
+                        index: 0,
+                        function: Some(StreamFunctionCall {
+                            arguments: Some(arguments.to_owned()),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                },
+                finish_reason: None,
+            }],
+            usage: None,
+            system_fingerprint: None,
+            service_tier: None,
+        }
+    }
+
+    fn reasoning_chunk(reasoning: &str) -> ChatCompletionChunk {
+        ChatCompletionChunk {
+            id: "chunk".into(),
+            object: "chat.completion.chunk".into(),
+            created: 0,
+            model: "test-model".into(),
+            choices: vec![StreamChoice {
+                index: 0,
+                delta: StreamDelta {
+                    reasoning_content: Some(reasoning.to_owned()),
+                    ..Default::default()
+                },
+                finish_reason: None,
+            }],
+            usage: None,
+            system_fingerprint: None,
+            service_tier: None,
+        }
+    }
+
+    fn canned_chunk_stream(chunks: Vec<ChatCompletionChunk>) -> CannedService {
+        CannedService {
+            build: Arc::new(move || {
+                let stream: crate::client::BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(VecChunkStream {
+                    items: chunks.clone().into_iter().map(Ok).collect(),
+                });
+                LlmResponse::ChatStream(stream)
+            }),
+        }
+    }
+
+    async fn collect_chunk_results(
+        layer: GuardrailLayer,
+        chunks: Vec<ChatCompletionChunk>,
+    ) -> Vec<Result<ChatCompletionChunk>> {
+        let mut svc = layer.layer(canned_chunk_stream(chunks));
+        let response = svc
+            .call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect("ChatStream response itself must not be rejected up front");
+        let LlmResponse::ChatStream(mut stream) = response else {
+            panic!("expected ChatStream response");
+        };
+
+        let mut results = Vec::new();
+        while let Some(item) = stream.next().await {
+            results.push(item);
+        }
+        results
+    }
+
+    /// A phrase split across two chunks must be visible to the `OutputChunk`
+    /// stage. Without the sliding buffer the stage only sees `RET data`, which
+    /// the `SECRET` pattern does not match.
+    #[tokio::test]
+    async fn guardrail_output_chunk_buffer_sees_phrase_split_across_two_chunks() {
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())),
+            vec![content("hello SEC"), content("RET data")],
+        )
+        .await;
+
+        assert_eq!(results.len(), 2, "both chunks must be yielded");
+        assert!(results[0].is_ok(), "the first chunk contains no complete phrase");
+        assert!(
+            matches!(results[1], Err(LiterLlmError::HookRejected { .. })),
+            "the completed phrase must block the second chunk, got {:?}",
+            results[1]
+        );
+    }
+
+    /// The same split may span three chunks; the window must retain enough
+    /// context to see the phrase once its final fragment arrives.
+    #[tokio::test]
+    async fn guardrail_output_chunk_buffer_sees_phrase_split_across_three_chunks() {
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())),
+            vec![content("hel"), content("lo SEC"), content("RET")],
+        )
+        .await;
+
+        assert_eq!(results.len(), 3, "all chunks up to the block must be yielded");
+        assert!(results[0].is_ok());
+        assert!(results[1].is_ok());
+        assert!(
+            matches!(results[2], Err(LiterLlmError::HookRejected { .. })),
+            "the phrase completed by the third chunk must block, got {:?}",
+            results[2]
+        );
+    }
+
+    /// Tool-call argument fragments are a separate inspected field: a blocked
+    /// phrase split across argument deltas must terminate the stream even
+    /// though no content delta carries it.
+    #[tokio::test]
+    async fn guardrail_output_chunk_inspects_tool_call_arguments() {
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())),
+            vec![tool_call_chunk("{\"query\":\"SEC"), tool_call_chunk("RET\"}")],
+        )
+        .await;
+
+        assert_eq!(results.len(), 2);
+        assert!(results[0].is_ok());
+        assert!(
+            matches!(results[1], Err(LiterLlmError::HookRejected { .. })),
+            "tool-call argument text must be inspected and blocked, got {:?}",
+            results[1]
+        );
+    }
+
+    /// Reasoning/thinking deltas are a separate inspected field: a blocked
+    /// phrase split across reasoning deltas must terminate the stream even
+    /// though no content delta carries it.
+    #[tokio::test]
+    async fn guardrail_output_chunk_inspects_reasoning_deltas() {
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())),
+            vec![reasoning_chunk("hidden SEC"), reasoning_chunk("RET thought")],
+        )
+        .await;
+
+        assert_eq!(results.len(), 2);
+        assert!(results[0].is_ok());
+        assert!(
+            matches!(results[1], Err(LiterLlmError::HookRejected { .. })),
+            "reasoning text must be inspected and blocked, got {:?}",
+            results[1]
+        );
+    }
+
+    /// The window is configurable and bounded: a two-character window retains
+    /// only `EC` of `SEC`, so the following `RET` no longer completes the
+    /// phrase, while a wider window catches it.
+    #[tokio::test]
+    async fn guardrail_output_chunk_buffer_size_is_configurable_and_bounded() {
+        let chunks = || vec![content("SEC"), content("RET")];
+
+        let narrow = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())).with_stream_buffer_chars(2),
+            chunks(),
+        )
+        .await;
+        assert!(
+            narrow.iter().all(Result::is_ok),
+            "a two-character window cannot retain the whole split phrase; got {narrow:?}"
+        );
+
+        let wide = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())).with_stream_buffer_chars(8),
+            chunks(),
+        )
+        .await;
+        assert!(
+            matches!(wide[1], Err(LiterLlmError::HookRejected { .. })),
+            "a wider configured window must catch the phrase, got {:?}",
+            wide[1]
+        );
+
+        let empty = GuardrailLayer::with_registry(Arc::new(GuardrailRegistry::new())).with_stream_buffer_chars(0);
+        assert_eq!(
+            empty.stream_buffer_chars, 1,
+            "a zero window must clamp to one character"
+        );
+        let huge =
+            GuardrailLayer::with_registry(Arc::new(GuardrailRegistry::new())).with_stream_buffer_chars(usize::MAX);
+        assert_eq!(
+            huge.stream_buffer_chars, MAX_STREAM_BUFFER_CHARS,
+            "an oversized window must clamp to the documented maximum"
+        );
+    }
+
+    /// A `Mutate` payload is evaluated against the full buffered window, so it
+    /// may include the already-forwarded prefix. Only the suffix belonging to
+    /// the current chunk is applied; the prefix is not re-emitted.
+    #[tokio::test]
+    async fn guardrail_output_chunk_mutate_rewrites_only_the_current_chunk() {
+        struct MutateSecondChunk {
+            calls: std::sync::atomic::AtomicUsize,
+        }
+
+        impl Guardrail for MutateSecondChunk {
+            fn name(&self) -> &'static str {
+                "mutate-second-chunk"
+            }
+
+            fn supported_stages(&self) -> &'static [GuardrailStage] {
+                static STAGES: &[GuardrailStage] = &[GuardrailStage::OutputChunk];
+                STAGES
+            }
+
+            fn check<'a>(
+                &'a self,
+                _stage: GuardrailStage,
+                _ctx: &'a GuardrailContext<'a>,
+            ) -> Pin<Box<dyn Future<Output = GuardrailDecision> + Send + 'a>> {
+                let call = self.calls.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move {
+                    if call == 0 {
+                        GuardrailDecision::Allow
+                    } else {
+                        GuardrailDecision::Mutate {
+                            new_payload: serde_json::json!("hello WORLD"),
+                        }
+                    }
+                })
+            }
+        }
+
+        let mut registry = GuardrailRegistry::new();
+        registry.register(Arc::new(MutateSecondChunk {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        }));
+
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(registry)),
+            vec![content("hello "), content("world")],
+        )
+        .await;
+
+        let forwarded: String = results
+            .iter()
+            .map(|result| {
+                result.as_ref().expect("no chunk may error").choices[0]
+                    .delta
+                    .content
+                    .clone()
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(
+            forwarded, "hello WORLD",
+            "the buffered prefix must stay in the first chunk and must not be re-emitted"
+        );
+    }
+
+    /// The buffer bounds retained history, not the current chunk: a single
+    /// delta longer than the window must still be inspected in full.
+    #[tokio::test]
+    async fn guardrail_output_chunk_inspects_the_whole_new_delta_beyond_the_buffer() {
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(blocking_output_chunk_registry())).with_stream_buffer_chars(4),
+            vec![content("xxSECRETxx")],
+        )
+        .await;
+
+        assert!(
+            matches!(results[0], Err(LiterLlmError::HookRejected { .. })),
+            "the whole current delta must be inspected even when it exceeds the buffer, got {:?}",
+            results[0]
+        );
+    }
+
+    /// After a chunk is mutated, the buffer must hold the text the caller
+    /// actually received. Otherwise the unredacted original keeps re-matching
+    /// and later chunks fail closed for a leak that was already removed.
+    #[tokio::test]
+    async fn guardrail_output_chunk_buffer_tracks_mutated_text() {
+        let mut registry = GuardrailRegistry::new();
+        static STAGES: &[GuardrailStage] = &[GuardrailStage::OutputChunk];
+        registry.register(Arc::new(RegexGuardrail::new(
+            "redact-secret",
+            regex::Regex::new("SECRET").expect("valid regex"),
+            OnMatch::Redact {
+                replacement: "[REDACTED]".into(),
+            },
+            STAGES,
+        )));
+
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(registry)),
+            vec![content("SECRET"), content(" data")],
+        )
+        .await;
+
+        let forwarded: String = results
+            .iter()
+            .map(|result| {
+                result.as_ref().expect("no chunk may error").choices[0]
+                    .delta
+                    .content
+                    .clone()
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(forwarded, "[REDACTED] data");
+    }
+
+    /// A redaction whose match spans the buffer boundary necessarily rewrites
+    /// the already-forwarded prefix (`SEC` here). That cannot be applied, so the
+    /// stream fails closed rather than forwarding `SEC[REDACTED] data`, which
+    /// would still leak the start of the secret.
+    #[tokio::test]
+    async fn guardrail_output_chunk_boundary_redaction_fails_closed() {
+        let mut registry = GuardrailRegistry::new();
+        static STAGES: &[GuardrailStage] = &[GuardrailStage::OutputChunk];
+        registry.register(Arc::new(RegexGuardrail::new(
+            "redact-secret",
+            regex::Regex::new("SECRET").expect("valid regex"),
+            OnMatch::Redact {
+                replacement: "[REDACTED]".into(),
+            },
+            STAGES,
+        )));
+
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(registry)),
+            vec![content("hello SEC"), content("RET data")],
+        )
+        .await;
+
+        assert!(results[0].is_ok(), "the first chunk contains no complete phrase");
+        assert!(
+            matches!(results[1], Err(LiterLlmError::InternalError { .. })),
+            "a redaction of already-forwarded text must fail closed, got {:?}",
+            results[1]
+        );
+    }
+
+    /// A `Mutate` that would rewrite text already handed to the caller cannot
+    /// be applied; the stream must fail closed instead of forwarding the
+    /// unredacted remainder or silently ignoring the mutation.
+    #[tokio::test]
+    async fn guardrail_output_chunk_mutate_rewriting_forwarded_text_fails_closed() {
+        struct MutateSecondChunk {
+            calls: std::sync::atomic::AtomicUsize,
+        }
+
+        impl Guardrail for MutateSecondChunk {
+            fn name(&self) -> &'static str {
+                "mutate-second-chunk"
+            }
+
+            fn supported_stages(&self) -> &'static [GuardrailStage] {
+                static STAGES: &[GuardrailStage] = &[GuardrailStage::OutputChunk];
+                STAGES
+            }
+
+            fn check<'a>(
+                &'a self,
+                _stage: GuardrailStage,
+                _ctx: &'a GuardrailContext<'a>,
+            ) -> Pin<Box<dyn Future<Output = GuardrailDecision> + Send + 'a>> {
+                let call = self.calls.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move {
+                    if call == 0 {
+                        GuardrailDecision::Allow
+                    } else {
+                        GuardrailDecision::Mutate {
+                            new_payload: serde_json::json!("[X]"),
+                        }
+                    }
+                })
+            }
+        }
+
+        let mut registry = GuardrailRegistry::new();
+        registry.register(Arc::new(MutateSecondChunk {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        }));
+
+        let results = collect_chunk_results(
+            GuardrailLayer::with_registry(Arc::new(registry)),
+            vec![content("hello SEC"), content("RET")],
+        )
+        .await;
+
+        assert!(results[0].is_ok(), "the first chunk is forwarded unchanged");
+        assert!(
+            matches!(results[1], Err(LiterLlmError::InternalError { .. })),
+            "a mutation of already-forwarded text must fail closed, got {:?}",
+            results[1]
+        );
     }
 
     /// Records the request it was called with so a test can assert on what

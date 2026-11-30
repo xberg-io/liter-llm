@@ -40,6 +40,8 @@ fn make_ctx<'a>(
         request,
         response,
         chunk,
+        chunk_tool_calls: None,
+        chunk_reasoning: None,
         metadata: meta,
     }
 }
