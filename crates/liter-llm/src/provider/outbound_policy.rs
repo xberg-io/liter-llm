@@ -99,6 +99,11 @@ pub fn current_policy() -> OutboundPolicy {
 ///
 /// Under [`OutboundPolicy::Off`] the function is a no-op and always returns
 /// `Ok(())`.
+///
+/// Native builds without the `native-http` feature have no resolver, so this
+/// checks literal addresses and the allow/deny rules but cannot reject a
+/// hostname that resolves to a private address. Enable `native-http` (the
+/// default) when that DNS guarantee is required.
 #[cfg_attr(alef, alef(skip))]
 pub async fn validate_outbound_url(raw_url: &str) -> Result<(), LiterLlmError> {
     let policy = current_policy();
