@@ -63,12 +63,12 @@ wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet", "dep:a
 # ~keep pull the dependencies in but compile none of the instrumentation.
 otel = ["tower", "dep:tracing-opentelemetry", "dep:opentelemetry"]
 
-# ~keep `tower` supplies Service/Layer, `futures-util` the combinators, `rand` the
-# ~keep weighted-routing PRNG and `ahash` the layer maps. `tokio` is needed directly
-# ~keep by every middleware layer: `sync` (locks, broadcast, semaphores), `task_local!`,
+# ~keep `tower` supplies Service/Layer, `futures-util` the combinators and `rand`
+# ~keep the weighted-routing PRNG. `tokio` is needed directly by every middleware
+# ~keep layer: `sync` (locks, broadcast, semaphores), `task_local!`,
 # ~keep `runtime::Handle::try_current` and, on native targets, `net::lookup_host`.
 # ~keep Relying on `native-http` to enable it made `--features tower` alone fail to compile.
-tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:ahash", "dep:tokio"]
+tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:tokio"]
 
 opendal-cache = ["dep:opendal", "dep:opendal-http-transport-reqwest", "dep:rustls", "tower"]
 
@@ -131,7 +131,8 @@ rustls = { workspace = true, optional = true }
 # ~keep must be on for the crate to build for wasm32 without `liter-llm-wasm`.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
-# ~keep ahash still depends on getrandom 0.3, which needs its own `wasm_js` feature under that cfg.
+# ~keep `ahash` (reachable through the jsonschema dev-dependency) still depends on
+# ~keep getrandom 0.3, which needs its own `wasm_js` feature under that cfg.
 getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 gloo-timers = { version = "0.4", features = ["futures"], optional = true }
 
@@ -142,7 +143,6 @@ opendal-http-transport-reqwest = { workspace = true, optional = true, features =
 reqwest = { workspace = true, optional = true, features = ["native-tls"] }
 
 [dependencies]
-ahash = { workspace = true, optional = true }
 arc-swap = { workspace = true }
 # ~keep Only `BatchRetriever` uses it, and that trait is behind the HTTP features.
 async-trait = { workspace = true, optional = true }

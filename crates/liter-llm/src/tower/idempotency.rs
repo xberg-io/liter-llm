@@ -59,6 +59,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
+use sha2::{Digest, Sha256};
 use tower::{Layer, Service};
 
 use crate::client::BoxFuture;
@@ -67,71 +68,74 @@ use crate::error::Result as LiterResult;
 use crate::tower::cache::CachedResponse;
 use crate::tower::types::{LlmRequest, LlmRequestKind, LlmResponse};
 
-/// Fixed seeds for the `ahash` [`RandomState`] used by body hashing.
+/// Version prefix on body hashes.
 ///
-/// These constants MUST NOT be changed once idempotency entries have been
-/// persisted, as a seed change would invalidate stored hashes.
-const IDEM_HASH_SEED_0: u64 = 0x6964_656d_706f_7465;
-const IDEM_HASH_SEED_1: u64 = 0x6e63_795f_6861_7368;
-const IDEM_HASH_SEED_2: u64 = 0x5f73_6565_6430_5f76;
-const IDEM_HASH_SEED_3: u64 = 0x315f_6c6c_6d00_0000;
-
-/// Process-global deterministic [`ahash::RandomState`] for body hashing.
-///
-/// Constructed once from compile-time-fixed seeds so the same body always
-/// produces the same hash across process restarts and Rust version upgrades.
-/// This makes it safe to use in distributed stores (Redis, DynamoDB) where
-/// multiple processes must agree on the hash value.
-fn idem_random_state() -> &'static ahash::RandomState {
-    use std::sync::OnceLock;
-    static STATE: OnceLock<ahash::RandomState> = OnceLock::new();
-    // ~keep `with_seeds`, not `generate_with`: the latter folds a per-process random
-    // ~keep component into the seeds, so the digest was stable only WITHIN one process
-    // ~keep (the OnceLock hid it). Every restart and every replica produced a different
-    // ~keep hash for the same body — which silently breaks the distributed-store use
-    // ~keep case documented above, turning a repeat request into a spurious conflict.
-    STATE.get_or_init(|| {
-        ahash::RandomState::with_seeds(IDEM_HASH_SEED_0, IDEM_HASH_SEED_1, IDEM_HASH_SEED_2, IDEM_HASH_SEED_3)
-    })
-}
-
-/// Upper bound on the serialised-body prefix embedded in a body hash.
-const BODY_HASH_PREFIX_BYTES: usize = 64;
-
-/// Largest index `<= max_bytes` that is a UTF-8 character boundary in `s`.
-///
-/// `str` slicing panics when an index lands inside a multi-byte character, and
-/// `serde_json` emits non-ASCII text raw rather than `\u`-escaped, so a plain
-/// non-English prompt puts one across a fixed byte offset. ~keep
-fn char_boundary_at_or_before(s: &str, max_bytes: usize) -> usize {
-    let mut cut = s.len().min(max_bytes);
-    while cut > 0 && !s.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    cut
-}
+/// Entries persisted by releases that hashed with ahash carry a bare
+/// `<digest>:<prefix>` value, so they never compare equal to a `v2:` hash and
+/// [`resolve_existing_entry`] treats them as absent: the request re-runs and
+/// rewrites the entry instead of surfacing a spurious conflict or a stale
+/// response.
+const BODY_HASH_VERSION: &str = "v2:";
 
 /// Compute a stable body hash for the request.
 ///
 /// Only `kind` is hashed — `tenant_id` and `idempotency_key` are infra
 /// metadata and must not affect the body identity check.
 ///
-/// Uses [`ahash::RandomState`] with four fixed compile-time seeds so the
-/// hash is identical across process restarts, distributed nodes, and Rust
-/// versions.  The body string prefix is embedded in the output for extra
-/// collision resistance, so a hash collision yields a spurious
-/// `IdempotencyConflict` rather than silent data corruption.
+/// The hash is the full SHA-256 digest of the serialised body rendered as
+/// `v2:<hex>`.  SHA-256 is identical across process restarts, distributed
+/// nodes, platforms and Rust versions, and the full digest (rather than a
+/// 64-bit truncation or a body prefix) means two bodies that differ only after
+/// the first 64 bytes still produce different hashes.
 ///
 /// Returns `None` for request variants that cannot be serialised (should
 /// never happen in practice — all variants derive `serde::Serialize`).
 fn compute_body_hash(request: &LlmRequest) -> Option<String> {
     // ~keep Hash only the provider payload so infra metadata does not affect idempotency.
     let json = serde_json::to_string(&request.kind).ok()?;
+    let digest = Sha256::digest(json.as_bytes());
+    Some(format!("{BODY_HASH_VERSION}{}", hex::encode(digest)))
+}
 
-    let h = idem_random_state().hash_one(&json);
-    // ~keep Embed a JSON prefix so hash collisions cause conflicts, not silent corruption.
-    let cut = char_boundary_at_or_before(&json, BODY_HASH_PREFIX_BYTES);
-    Some(format!("{h:016x}:{}", &json[..cut]))
+/// Decide what an already-stored entry means for a repeat request.
+///
+/// Returns `Ok(Some(response))` for a matching-body entry that has a stored
+/// response, `Ok(None)` when a hash written by an older release must be
+/// treated as absent (`ignore_legacy`, used before this caller attempts the
+/// insert), and an error for a conflict or an in-flight placeholder.
+async fn resolve_existing_entry<S: IdempotencyStore>(
+    store: &S,
+    key: &str,
+    body_hash: &str,
+    raw_key: &str,
+    entry: IdempotencyEntry,
+    ignore_legacy: bool,
+) -> Result<Option<CachedResponse>, LiterLlmError> {
+    if entry.body_hash == body_hash {
+        return match entry.response {
+            Some(cached) => Ok(Some(cached)),
+            None => Err(LiterLlmError::IdempotencyInFlight {
+                key: raw_key.to_owned(),
+            }),
+        };
+    }
+
+    if !ignore_legacy || entry.body_hash.starts_with(BODY_HASH_VERSION) {
+        // ~keep Report the raw user-facing key, not the tenant-scoped internal store key.
+        return Err(LiterLlmError::IdempotencyConflict {
+            key: raw_key.to_owned(),
+        });
+    }
+
+    // ~keep An entry written by an older release has a digest the current scheme cannot
+    // ~keep compare. Treat it as a miss and drop it: keeping it would surface a spurious
+    // ~keep conflict for every repeat until the TTL elapsed. A failed remove is logged;
+    // ~keep the caller then loses the insert race and reports a conflict rather than
+    // ~keep storing a response under the unreadable legacy hash.
+    if let Err(error) = store.remove(key).await {
+        tracing::warn!(%error, "idempotency: failed to remove a legacy body-hash entry");
+    }
+    Ok(None)
 }
 
 /// An entry in the idempotency store.
@@ -583,28 +587,20 @@ where
                 }
             };
 
-            if let Some(entry) = store.get(&key).await.map_err(store_err)? {
-                if entry.body_hash != body_hash {
-                    // ~keep Report the raw user-facing key, not the tenant-scoped internal store key.
-                    return Err(LiterLlmError::IdempotencyConflict { key: raw_key.clone() });
-                }
-                if let Some(cached) = entry.response {
-                    return cached.into_llm_response();
-                }
-                return Err(LiterLlmError::IdempotencyInFlight { key: raw_key.clone() });
+            if let Some(entry) = store.get(&key).await.map_err(store_err)?
+                && let Some(cached) = resolve_existing_entry(&*store, &key, &body_hash, raw_key, entry, true).await?
+            {
+                return cached.into_llm_response();
             }
 
             let inserted = store.try_insert(&key, &body_hash, ttl).await.map_err(store_err)?;
 
             // ~keep If expiry wins this race, an extra upstream call is safer than blocking the caller.
-            if !inserted && let Some(entry) = store.get(&key).await.map_err(store_err)? {
-                if entry.body_hash != body_hash {
-                    return Err(LiterLlmError::IdempotencyConflict { key: raw_key.clone() });
-                }
-                if let Some(cached) = entry.response {
-                    return cached.into_llm_response();
-                }
-                return Err(LiterLlmError::IdempotencyInFlight { key: raw_key.clone() });
+            if !inserted
+                && let Some(entry) = store.get(&key).await.map_err(store_err)?
+                && let Some(cached) = resolve_existing_entry(&*store, &key, &body_hash, raw_key, entry, false).await?
+            {
+                return cached.into_llm_response();
             }
 
             // ~keep This caller is the writer from this point on; guard against the future being
@@ -677,23 +673,59 @@ mod tests {
     use crate::error::LiterLlmError;
     use crate::tower::service::LlmService;
 
-    /// The body hash is documented as safe for distributed stores, which requires
-    /// every process and replica to agree on it. A `OnceLock` makes any seeding
-    /// strategy look stable within one process, so the only way to detect a
-    /// per-process random component is to build two states independently and
-    /// compare — `generate_with` fails this, `with_seeds` passes.
+    /// The full SHA-256 digest is the identity persisted for idempotency
+    /// entries, so it is pinned as a fixed vector: a silent change to the
+    /// serialised body or the digest algorithm would conflict with every
+    /// entry written by an earlier release.
     #[test]
-    fn body_hash_seeding_is_identical_across_independent_constructions() {
-        let build =
-            || ahash::RandomState::with_seeds(IDEM_HASH_SEED_0, IDEM_HASH_SEED_1, IDEM_HASH_SEED_2, IDEM_HASH_SEED_3);
+    fn body_hash_is_a_fixed_sha256_vector() {
+        let request = LlmRequest::Chat(chat_req("gpt-4"));
 
         assert_eq!(
-            build().hash_one("the-same-body"),
-            build().hash_one("the-same-body"),
-            "two independently constructed states must agree, or the hash is only stable \
-             within a single process and cannot back a shared idempotency store"
+            compute_body_hash(&request).as_deref(),
+            Some("v2:e538324ebf7b0a643301a6e88657b806fed95310e63e5e27496eec6834869297"),
+            "the pinned body-hash vector changed; updating it invalidates every persisted idempotency entry"
         );
     }
+
+    /// Two bodies that agree for their first 64 bytes but differ afterwards
+    /// must hash differently. The old hash embedded only a 64-byte body prefix
+    /// beside a 64-bit ahash, so that prefix could not tell these bodies apart
+    /// and a repeat request worth an LLM call rested entirely on the
+    /// truncated hash.
+    #[test]
+    fn body_hash_differs_when_bodies_diverge_after_byte_64() {
+        use crate::types::common::{Message, UserMessage};
+
+        let long_prefix = "a".repeat(200);
+        let request = |tail: &str| {
+            let mut chat = chat_req("gpt-4");
+            chat.messages = vec![Message::User(UserMessage {
+                content: format!("{long_prefix} {tail}").into(),
+                name: None,
+            })];
+            LlmRequest::Chat(chat)
+        };
+
+        let first = request("first");
+        let second = request("second");
+
+        let first_json = serde_json::to_string(&first.kind).expect("request must serialise");
+        let second_json = serde_json::to_string(&second.kind).expect("request must serialise");
+        assert_eq!(
+            &first_json.as_bytes()[..64],
+            &second_json.as_bytes()[..64],
+            "the bodies must agree on their first 64 bytes for this test to mean anything"
+        );
+
+        let first_hash = compute_body_hash(&first).expect("hash must be Some");
+        let second_hash = compute_body_hash(&second).expect("hash must be Some");
+        assert_ne!(
+            first_hash, second_hash,
+            "bodies differing after byte 64 must produce different hashes"
+        );
+    }
+
     use crate::tower::tests_common::{MockClient, chat_req};
     use crate::tower::types::{LlmRequest, LlmResponse};
 
@@ -954,6 +986,56 @@ mod tests {
         );
     }
 
+    /// An entry written by a release that used the old ahash body hash has a
+    /// digest the current scheme cannot compare. It must be treated as a miss
+    /// and rewritten, not surfaced as an `IdempotencyConflict` (which would
+    /// reject every repeat until the TTL elapsed) or served as a stale match.
+    #[tokio::test]
+    async fn legacy_body_hash_entry_is_ignored_and_rewritten() {
+        let store = Arc::new(InMemoryIdempotencyStore::new());
+        store
+            .try_insert("_:legacy-key", "0ldhash16:legacy-prefix", Duration::from_secs(60))
+            .await
+            .unwrap();
+        store
+            .store_response(
+                "_:legacy-key",
+                CachedResponse::Chat(crate::tower::tests_common::make_chat_response("legacy")),
+            )
+            .await
+            .unwrap();
+
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let layer = IdempotencyLayer {
+            store: Arc::clone(&store),
+            ttl: Duration::from_secs(60),
+        };
+        let mut svc = layer.layer(LlmService::new(client));
+
+        let response = svc
+            .call(req_with_key("gpt-4", "legacy-key"))
+            .await
+            .expect("a legacy body-hash entry must be ignored, not reported as a conflict");
+        assert!(matches!(response, LlmResponse::Chat(_)));
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            1,
+            "a legacy entry must be treated as a cache miss and re-run upstream"
+        );
+
+        let entry = store
+            .get("_:legacy-key")
+            .await
+            .unwrap()
+            .expect("the entry must be rewritten");
+        assert!(
+            entry.body_hash.starts_with(BODY_HASH_VERSION),
+            "the rewritten entry must carry the current hash version, got {}",
+            entry.body_hash
+        );
+    }
+
     #[tokio::test]
     async fn no_key_passes_through() {
         let layer = make_layer();
@@ -1055,10 +1137,6 @@ mod tests {
 
     /// `compute_body_hash` must return the same value on every call for the
     /// same request, even when constructed from independent instances.
-    /// The old `DefaultHasher` used a randomized seed (Rust 1.36+), so two
-    /// different process runs (or, in distributed setups, two different nodes)
-    /// could produce different hashes for the same request body, breaking
-    /// distributed idempotency coordination.
     #[test]
     fn idempotency_body_hash_deterministic_across_instances() {
         let req = LlmRequest::Chat(chat_req("gpt-4"));
@@ -1070,51 +1148,9 @@ mod tests {
             assert_eq!(
                 h.as_ref().expect("hash must be Some"),
                 first,
-                "hash #{i} differs from hash #0 — ahash seed is not fixed"
+                "hash #{i} differs from hash #0 — the body hash is not deterministic"
             );
         }
-    }
-
-    /// `compute_body_hash` embeds a byte-bounded prefix of the serialised body.
-    /// `serde_json` emits non-ASCII text raw rather than `\u`-escaped, so a
-    /// request whose payload puts a multi-byte character across the cut point
-    /// used to panic on the string slice — a reachable panic in the request
-    /// path, reached by an ordinary non-English prompt.  Sweeping the leading
-    /// padding walks the character across the boundary whatever the exact
-    /// serialised layout is; the `straddled` guard fails the test if a future
-    /// layout change means no case exercises the boundary any more.
-    #[test]
-    fn body_hash_survives_multibyte_char_on_prefix_boundary() {
-        use crate::types::common::{Message, UserMessage};
-
-        let mut straddled = false;
-
-        for pad in 0..BODY_HASH_PREFIX_BYTES {
-            let mut chat = chat_req("gpt-4");
-            chat.messages = vec![Message::User(UserMessage {
-                content: format!("{}🌍 доброе утро", "a".repeat(pad)).into(),
-                name: None,
-            })];
-
-            let request = LlmRequest::Chat(chat);
-            let json = serde_json::to_string(&request.kind).expect("request must serialise");
-            if json.len() > BODY_HASH_PREFIX_BYTES && !json.is_char_boundary(BODY_HASH_PREFIX_BYTES) {
-                straddled = true;
-            }
-
-            let hash = compute_body_hash(&request).unwrap_or_else(|| panic!("hash must be Some (pad={pad})"));
-
-            assert!(
-                hash.contains(':'),
-                "hash must keep the `<digest>:<prefix>` shape (pad={pad}), got {hash}"
-            );
-        }
-
-        assert!(
-            straddled,
-            "no padding put a multi-byte character across byte {BODY_HASH_PREFIX_BYTES} — \
-             the serialised layout changed and this test no longer covers the panic"
-        );
     }
 
     /// Two requests with the same idempotency key but different tenant IDs must
