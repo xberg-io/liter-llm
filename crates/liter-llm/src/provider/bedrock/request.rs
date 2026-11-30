@@ -88,7 +88,43 @@ fn convert_messages(messages: &[Value]) -> Result<(Vec<Value>, Vec<Value>)> {
         }
     }
 
-    Ok((system_parts, converse_messages))
+    Ok((system_parts, merge_consecutive_same_role(converse_messages)))
+}
+
+/// Merge adjacent same-role messages, concatenating their content blocks with
+/// `toolResult` blocks first: Converse rejects consecutive same-role messages
+/// for Anthropic models and expects a turn's tool results before any other
+/// user blocks.
+fn merge_consecutive_same_role(messages: Vec<Value>) -> Vec<Value> {
+    let mut merged: Vec<Value> = Vec::new();
+
+    for msg in messages {
+        let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
+        if let Some(last) = merged.last_mut()
+            && last.get("role").and_then(Value::as_str).unwrap_or("") == role
+        {
+            let mut blocks = last
+                .get("content")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            blocks.extend(
+                msg.get("content")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default(),
+            );
+            // ~keep The sort is stable, so tool results move ahead of other blocks
+            // ~keep without reordering the blocks within either group.
+            blocks.sort_by_key(|block| block.get("toolResult").is_none());
+            last["content"] = json!(blocks);
+            continue;
+        }
+
+        merged.push(msg);
+    }
+
+    merged
 }
 
 /// Text blocks from a system/developer message: a plain string, or the `text`
@@ -110,7 +146,7 @@ fn system_text_parts(content: Option<&Value>) -> Vec<Value> {
 /// An assistant turn: non-empty text plus one `toolUse` block per tool call,
 /// or a single empty text block when there is neither.
 fn assistant_message(msg: &Value, content: Option<&Value>) -> Result<Value> {
-    let text = content.and_then(Value::as_str).unwrap_or_default();
+    let text = assistant_text(content);
     let tools: Vec<_> = msg
         .get("tool_calls")
         .and_then(Value::as_array)
@@ -125,7 +161,7 @@ fn assistant_message(msg: &Value, content: Option<&Value>) -> Result<Value> {
         })
         .collect();
     let thinking = replayed_thinking_blocks(msg.get("thinking_blocks"))?;
-    let mut parts = positioned_blocks(text, None, &tools, &thinking).unwrap_or_else(|| {
+    let mut parts = positioned_blocks(&text, None, &tools, &thinking).unwrap_or_else(|| {
         let mut parts = Vec::new();
         if !text.is_empty() {
             parts.push(json!({"text": text}));
@@ -150,6 +186,21 @@ fn assistant_message(msg: &Value, content: Option<&Value>) -> Result<Value> {
         parts.push(json!({"text": ""}));
     }
     Ok(json!({"role": "assistant", "content": parts}))
+}
+
+/// The text of an assistant message: a plain string, or the `text` parts of an
+/// array joined in order, read the way [`convert_content_to_bedrock_blocks`]
+/// reads user parts.
+fn assistant_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|part| part.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => String::new(),
+    }
 }
 
 /// Parse a tool call's JSON `arguments` string into the `toolUse.input` object,
