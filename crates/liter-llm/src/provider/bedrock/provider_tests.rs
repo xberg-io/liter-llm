@@ -359,6 +359,146 @@ fn transform_request_no_guardrails_omits_config() {
 
 #[test]
 #[serial]
+fn transform_request_tool_choice_modes_map_to_converse() {
+    let p = provider();
+    for (choice, expected) in [("auto", json!({"auto": {}})), ("required", json!({"any": {}}))] {
+        let mut body = json!({
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [{
+                "type": "function",
+                "function": {"name": "search", "parameters": {"type": "object"}}
+            }],
+            "tool_choice": choice
+        });
+        p.transform_request(&mut body)
+            .expect("transform_request should not fail");
+
+        assert_eq!(body["toolConfig"]["toolChoice"], expected, "{choice}");
+    }
+}
+
+#[test]
+#[serial]
+fn transform_request_tool_choice_named_function_maps_to_converse_tool() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "search", "parameters": {"type": "object"}}
+        }],
+        "tool_choice": {"type": "function", "function": {"name": "search"}}
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["toolConfig"]["toolChoice"], json!({"tool": {"name": "search"}}));
+}
+
+/// Converse has no `none`, so the field is omitted and the tools stay: history may
+/// hold `toolUse` blocks that need their definitions.
+#[test]
+#[serial]
+fn transform_request_tool_choice_none_omits_tool_choice_and_keeps_tools() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "search", "parameters": {"type": "object"}}
+        }],
+        "tool_choice": "none"
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert!(body["toolConfig"].get("toolChoice").is_none());
+    assert_eq!(
+        body["toolConfig"]["tools"]
+            .as_array()
+            .expect("tools should be an array")
+            .len(),
+        1,
+        "tools stay present for a history that holds toolUse blocks"
+    );
+}
+
+#[test]
+#[serial]
+fn transform_request_extra_body_keys_are_carried_and_nested_objects_merged() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "hi"}],
+        "max_tokens": 100,
+        "reasoning_effort": "low",
+        "extra_body": {
+            "top_k": 5,
+            "inferenceConfig": {"topK": 7},
+            "additionalModelRequestFields": {"top_k": 9},
+            "guardrailConfig": {
+                "guardrailIdentifier": "my-guardrail-id",
+                "guardrailVersion": "DRAFT"
+            }
+        }
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["extra_body"]["top_k"], 5, "arbitrary keys stay carried");
+    assert!(
+        body["extra_body"].get("additionalModelRequestFields").is_none(),
+        "a merged object must not be left for the root-level merge to replace it"
+    );
+    assert!(body["extra_body"].get("inferenceConfig").is_none());
+    assert_eq!(body["inferenceConfig"]["maxTokens"], 100, "generated keys survive");
+    assert_eq!(body["inferenceConfig"]["topK"], 7, "caller keys are merged in");
+    assert_eq!(body["additionalModelRequestFields"]["thinking"]["budget_tokens"], 1024);
+    assert_eq!(body["additionalModelRequestFields"]["top_k"], 9);
+    assert_eq!(body["guardrailConfig"]["guardrailVersion"], "DRAFT");
+}
+
+/// Control: a request with neither `tool_choice` nor `extra_body` keeps today's
+/// exact Converse shape, so the new mapping cannot leak fields into every request.
+#[test]
+#[serial]
+fn transform_request_without_tool_choice_or_extra_body_keeps_the_current_shape() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "hi"}],
+        "max_tokens": 64,
+        "temperature": 0.5,
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "search",
+                "description": "Search the web",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}}}
+            }
+        }]
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body,
+        json!({
+            "messages": [{"role": "user", "content": [{"text": "hi"}]}],
+            "inferenceConfig": {"maxTokens": 64, "temperature": 0.5},
+            "toolConfig": {"tools": [{
+                "toolSpec": {
+                    "name": "search",
+                    "description": "Search the web",
+                    "inputSchema": {
+                        "json": {"type": "object", "properties": {"query": {"type": "string"}}}
+                    }
+                }
+            }]}
+        })
+    );
+}
+
+#[test]
+#[serial]
 fn transform_request_json_object_response_format() {
     let p = provider();
     let mut body = json!({

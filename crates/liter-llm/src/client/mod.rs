@@ -4512,6 +4512,64 @@ mod build_provider_tests {
         );
     }
 
+    #[cfg(feature = "bedrock")]
+    #[test]
+    #[serial_test::serial]
+    fn bedrock_chat_request_carries_extra_body_to_the_wire() {
+        let model = "bedrock/anthropic.claude-sonnet-4-20250514-v1:0";
+        let config = ClientConfigBuilder::new("test-key")
+            .bedrock_credentials("test-access-key", "test-secret-key", None)
+            .build();
+        let client = DefaultClient::new(config, Some(model)).expect("client construction should succeed");
+        let req = ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![crate::types::Message::User(crate::types::UserMessage {
+                content: crate::types::UserContent::Text("Hi".into()),
+                name: None,
+            })],
+            max_tokens: Some(100),
+            reasoning_effort: Some(crate::types::ReasoningEffort::Low),
+            extra_body: Some(serde_json::json!({
+                "top_k": 5,
+                "inferenceConfig": {"topK": 7},
+                "additionalModelRequestFields": {"top_k": 9}
+            })),
+            ..Default::default()
+        };
+
+        let prepared = client
+            .prepare_request(
+                &req,
+                |p| p.chat_completions_path(),
+                &req.model,
+                provider::Endpoint::Chat,
+                Some(false),
+            )
+            .expect("prepare_request should not fail");
+
+        assert_eq!(
+            prepared.body_json["top_k"], 5,
+            "an arbitrary extra_body key reaches the root"
+        );
+        assert!(
+            prepared.body_json.get("extra_body").is_none(),
+            "the client merges extra_body into the root and removes the wrapper"
+        );
+        assert_eq!(
+            prepared.body_json["inferenceConfig"]["maxTokens"], 100,
+            "the generated inferenceConfig survives the caller's object"
+        );
+        assert_eq!(prepared.body_json["inferenceConfig"]["topK"], 7);
+        assert_eq!(
+            prepared.body_json["additionalModelRequestFields"]["thinking"]["budget_tokens"], 1024,
+            "the generated additionalModelRequestFields survives the caller's object"
+        );
+        assert_eq!(prepared.body_json["additionalModelRequestFields"]["top_k"], 9);
+
+        let sent: serde_json::Value = serde_json::from_slice(&prepared.body_bytes).expect("body bytes are JSON");
+        assert_eq!(sent, prepared.body_json, "the signed bytes carry the merged body");
+    }
+
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     #[test]
     #[serial_test::serial]
