@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crate::error::{LiterLlmError, Result};
-use crate::provider::{Provider, StreamFormat};
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, StreamFormat};
 
 mod embed;
 mod request;
@@ -387,6 +387,11 @@ impl Provider for BedrockProvider {
 
     fn name(&self) -> &str {
         "bedrock"
+    }
+
+    /// Bedrock's native API has no OpenAI batch, files or responses route.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     /// Base URL for the Bedrock runtime service.

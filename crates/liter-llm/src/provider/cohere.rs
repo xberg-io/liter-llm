@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use crate::error::{LiterLlmError, Result};
-use crate::provider::{Provider, unix_timestamp_secs};
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, unix_timestamp_secs};
 use crate::types::{
     ChatCompletionChunk, FinishReason, StreamChoice, StreamDelta, StreamFunctionCall, StreamToolCall, Usage,
 };
@@ -29,6 +29,11 @@ pub struct CohereProvider;
 impl Provider for CohereProvider {
     fn name(&self) -> &str {
         "cohere"
+    }
+
+    /// Cohere's native API has no OpenAI batch, files or responses route.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     fn base_url(&self) -> &str {

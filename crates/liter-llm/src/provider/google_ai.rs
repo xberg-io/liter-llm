@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crate::error::Result;
-use crate::provider::Provider;
+use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider};
 use crate::types::ChatCompletionChunk;
 
 use super::vertex::{parse_gemini_stream_event, transform_gemini_request, transform_gemini_response};
@@ -56,6 +56,11 @@ impl Provider for GoogleAiProvider {
 
     fn name(&self) -> &str {
         "google_ai"
+    }
+
+    /// Google AI Studio's native API has no OpenAI batch, files or responses route.
+    fn unrouted_endpoints(&self) -> &[Endpoint] {
+        NO_OPENAI_COMPAT_ROUTE
     }
 
     fn reports_invalid_key_as_400(&self) -> bool {

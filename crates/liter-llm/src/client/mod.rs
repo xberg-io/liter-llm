@@ -890,6 +890,14 @@ pub trait LlmClientRaw: LlmClient {
 }
 
 /// File management operations (upload, list, retrieve, delete).
+///
+/// # Provider support: OpenAI-compatible Files API
+///
+/// Requests carry OpenAI's multipart `purpose` field and expect OpenAI's file shape. A
+/// provider whose native API has no such route (Anthropic, Bedrock, Vertex AI, Google AI
+/// Studio, Cohere, Ollama) lists it in [`Provider::unrouted_endpoints`], and without a
+/// `base_url` every call here returns [`LiterLlmError::EndpointNotSupported`] before a request
+/// is built.
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
 pub trait FileClient: Send + Sync {
@@ -930,6 +938,13 @@ pub trait FileClient {
 }
 
 /// Batch processing operations (create, list, retrieve, cancel).
+///
+/// # Provider support: OpenAI-compatible batch API
+///
+/// Requests carry OpenAI's batch body and expect OpenAI's batch shape. A provider whose
+/// native API has no such route (Anthropic, Bedrock, Vertex AI, Google AI Studio, Cohere,
+/// Ollama) lists it in [`Provider::unrouted_endpoints`], and without a `base_url` every call
+/// here returns [`LiterLlmError::EndpointNotSupported`] before a request is built.
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
 pub trait BatchClient: Send + Sync {
@@ -978,9 +993,13 @@ pub trait BatchClient {
 ///
 /// Consequently:
 ///
+/// - Providers whose native API has no Responses route (Anthropic, Bedrock, Vertex AI, Google
+///   AI Studio, Cohere, Ollama) list it in [`Provider::unrouted_endpoints`], so without a
+///   `base_url` every call here returns [`LiterLlmError::EndpointNotSupported`] before a
+///   request is built.
 /// - No provider overrides [`Provider::responses_path`], and no entry in
-///   `schemas/providers.json` declares a `responses` endpoint — provider Responses
-///   support is not modeled anywhere in the registry.
+///   `schemas/providers.json` declares a `responses` route: the registry models only the
+///   refusal above, never Responses support.
 /// - Requests stay pinned to the provider the client was constructed with. A
 ///   `provider/model` prefix in [`CreateResponseRequest::model`] is neither stripped
 ///   nor used for routing; it travels to the wire intact.
@@ -1384,6 +1403,19 @@ impl DefaultClient {
             provider::route_model(model)?;
         }
         Ok(())
+    }
+
+    /// Refuse an endpoint the construction-time provider has no route for.
+    ///
+    /// The files, batch and responses calls send OpenAI's path and body to that provider, so
+    /// a provider whose native API has no such route is refused before the URL is built. A
+    /// `base_url` lifts the refusal, as it does for the registry providers: it names the host
+    /// of those routes, which an OpenAI-compatible gateway there may serve.
+    fn refuse_unrouted_endpoint(&self, endpoint: provider::Endpoint) -> Result<()> {
+        if self.config.effective_base_url().is_some() {
+            return Ok(());
+        }
+        provider::refuse_unrouted_endpoint(self.provider.as_ref(), endpoint)
     }
 
     /// Compute the auth header for a given provider (potentially different from
@@ -2728,6 +2760,7 @@ impl LlmClientRaw for DefaultClient {
 impl FileClient for DefaultClient {
     fn create_file(&self, req: CreateFileRequest) -> BoxFuture<'_, Result<FileObject>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Files)?;
             let url = self.provider.build_url(self.provider.files_path(), "");
             let (auth_header, credential) = self.resolve_auth_header().await?;
             let auth = auth_header.as_ref().map(str_pair);
@@ -2768,6 +2801,7 @@ impl FileClient for DefaultClient {
     fn retrieve_file(&self, file_id: &str) -> BoxFuture<'_, Result<FileObject>> {
         let file_id = file_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Files)?;
             let url = format!(
                 "{}/{}",
                 self.provider.build_url(self.provider.files_path(), ""),
@@ -2793,6 +2827,7 @@ impl FileClient for DefaultClient {
     fn delete_file(&self, file_id: &str) -> BoxFuture<'_, Result<DeleteResponse>> {
         let file_id = file_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Files)?;
             let url = format!(
                 "{}/{}",
                 self.provider.build_url(self.provider.files_path(), ""),
@@ -2817,6 +2852,7 @@ impl FileClient for DefaultClient {
 
     fn list_files(&self, query: Option<FileListQuery>) -> BoxFuture<'_, Result<FileListResponse>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Files)?;
             let base_url = self.provider.build_url(self.provider.files_path(), "");
             let url = if let Some(ref q) = query {
                 let mut params = Vec::new();
@@ -2857,6 +2893,7 @@ impl FileClient for DefaultClient {
     fn file_content(&self, file_id: &str) -> BoxFuture<'_, Result<bytes::Bytes>> {
         let file_id = file_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Files)?;
             let url = format!(
                 "{}/{}/content",
                 self.provider.build_url(self.provider.files_path(), ""),
@@ -2883,6 +2920,7 @@ impl FileClient for DefaultClient {
 impl BatchClient for DefaultClient {
     fn create_batch(&self, req: CreateBatchRequest) -> BoxFuture<'_, Result<BatchObject>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Batch)?;
             let url = self.provider.build_url(self.provider.batches_path(), "");
             let body_bytes = bytes::Bytes::from(serde_json::to_vec(&req)?);
             let body_json = serde_json::to_value(&req)?;
@@ -2908,6 +2946,7 @@ impl BatchClient for DefaultClient {
     fn retrieve_batch(&self, batch_id: &str) -> BoxFuture<'_, Result<BatchObject>> {
         let batch_id = batch_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Batch)?;
             let url = format!(
                 "{}/{}",
                 self.provider.build_url(self.provider.batches_path(), ""),
@@ -2932,6 +2971,7 @@ impl BatchClient for DefaultClient {
 
     fn list_batches(&self, query: Option<BatchListQuery>) -> BoxFuture<'_, Result<BatchListResponse>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Batch)?;
             let base_url = self.provider.build_url(self.provider.batches_path(), "");
             let url = if let Some(ref q) = query {
                 let mut params = Vec::new();
@@ -2969,6 +3009,7 @@ impl BatchClient for DefaultClient {
     fn cancel_batch(&self, batch_id: &str) -> BoxFuture<'_, Result<BatchObject>> {
         let batch_id = batch_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Batch)?;
             let url = format!(
                 "{}/{}/cancel",
                 self.provider.build_url(self.provider.batches_path(), ""),
@@ -3156,6 +3197,7 @@ fn reject_malformed_responses_url(url: &str, provider_name: &str) -> Result<()> 
 impl ResponseClient for DefaultClient {
     fn create_response(&self, req: CreateResponseRequest) -> BoxFuture<'_, Result<ResponseObject>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Responses)?;
             self.refuse_unrouted_model(&req.model)?;
             let url = self.provider.build_url(self.provider.responses_path(), "");
             reject_malformed_responses_url(&url, self.provider.name())?;
@@ -3185,6 +3227,7 @@ impl ResponseClient for DefaultClient {
         req: CreateResponseRequest,
     ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ResponseStreamEvent>>>> {
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Responses)?;
             self.refuse_unrouted_model(&req.model)?;
             // ~keep Force streaming on the wire regardless of what the caller (or extra_body) set.
             let url = self.provider.build_stream_url(self.provider.responses_path(), "");
@@ -3216,6 +3259,7 @@ impl ResponseClient for DefaultClient {
     fn retrieve_response(&self, response_id: &str) -> BoxFuture<'_, Result<ResponseObject>> {
         let response_id = response_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Responses)?;
             let base_url = self.provider.build_url(self.provider.responses_path(), "");
             reject_malformed_responses_url(&base_url, self.provider.name())?;
             let url = format!("{base_url}/{response_id}");
@@ -3239,6 +3283,7 @@ impl ResponseClient for DefaultClient {
     fn cancel_response(&self, response_id: &str) -> BoxFuture<'_, Result<ResponseObject>> {
         let response_id = response_id.to_owned();
         Box::pin(async move {
+            self.refuse_unrouted_endpoint(provider::Endpoint::Responses)?;
             let base_url = self.provider.build_url(self.provider.responses_path(), "");
             reject_malformed_responses_url(&base_url, self.provider.name())?;
             let url = format!("{base_url}/{response_id}/cancel");

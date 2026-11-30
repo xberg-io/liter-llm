@@ -186,6 +186,8 @@ struct RegionalEndpointConfig {
 ///
 /// Names the endpoints a provider can list in `no_route_endpoints` in providers.json.
 /// `Audio` covers both speech and transcription; `Image` covers image generation.
+/// `Batch`, `Files` and `Responses` are the routes whose clients send OpenAI's own path and
+/// body, which an OpenAI-compatible provider carries and a native API does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Endpoint {
@@ -197,6 +199,9 @@ pub(crate) enum Endpoint {
     Rerank,
     Search,
     Ocr,
+    Batch,
+    Files,
+    Responses,
 }
 
 impl Endpoint {
@@ -210,9 +215,20 @@ impl Endpoint {
             Self::Rerank => "rerank",
             Self::Search => "search",
             Self::Ocr => "ocr",
+            Self::Batch => "batch",
+            Self::Files => "files",
+            Self::Responses => "responses",
         }
     }
 }
+
+/// Routes that only an OpenAI-compatible API serves, at OpenAI's own path and body.
+///
+/// A provider whose own API is not OpenAI-compatible (Anthropic, Bedrock, Vertex AI, Google
+/// AI Studio, Cohere, Ollama) lists these in [`Provider::unrouted_endpoints`]: the batch,
+/// files and responses clients have no request mapping for it, so a call is refused instead
+/// of reaching a route that does not exist.
+pub(crate) const NO_OPENAI_COMPAT_ROUTE: &[Endpoint] = &[Endpoint::Batch, Endpoint::Files, Endpoint::Responses];
 
 /// Internal JSON shape: each provider entry with capability flags and streaming
 /// format, stored separately from the public [`ProviderConfig`] schema.
@@ -508,8 +524,10 @@ pub(crate) trait Provider: Send + Sync {
 
     /// Endpoints this provider has no route for, although its other endpoints work.
     ///
-    /// Only a provider built from a registry entry lists any. A custom provider, and a
-    /// provider pinned by a `base_url`, keep the default empty list, whatever their name.
+    /// A provider built from a registry entry lists the endpoints its entry names. A provider
+    /// whose API is not OpenAI-compatible lists [`NO_OPENAI_COMPAT_ROUTE`], the batch, files
+    /// and responses routes it has no mapping for. A custom provider, and a provider pinned by
+    /// a `base_url`, keep the default empty list, whatever their name.
     fn unrouted_endpoints(&self) -> &[Endpoint] {
         &[]
     }
@@ -1408,20 +1426,29 @@ fn unrouted_provider_error(reg: &ProviderRegistry, model: &str) -> Option<LiterL
 ///
 /// # Errors
 ///
-/// Returns [`LiterLlmError::BadRequest`] naming the provider and the endpoint and asking for
-/// a `base_url`.
+/// [`LiterLlmError::EndpointNotSupported`] for the batch, files and responses routes: their
+/// clients send OpenAI's path and body, and a provider whose own API is not OpenAI-compatible
+/// has no equivalent, so no `base_url` makes them work. Otherwise
+/// [`LiterLlmError::BadRequest`] naming the provider and the endpoint and asking for a
+/// `base_url`.
 pub(crate) fn refuse_unrouted_endpoint(provider: &dyn Provider, endpoint: Endpoint) -> Result<()> {
     if !provider.unrouted_endpoints().contains(&endpoint) {
         return Ok(());
     }
-    Err(LiterLlmError::BadRequest {
-        message: format!(
-            "provider `{}` has no built-in route for {}; set base_url to its endpoint",
-            provider.name(),
-            endpoint.as_str()
-        ),
-        status: 400,
-    })
+    match endpoint {
+        Endpoint::Batch | Endpoint::Files | Endpoint::Responses => Err(LiterLlmError::EndpointNotSupported {
+            endpoint: endpoint.as_str().to_owned(),
+            provider: provider.name().to_owned(),
+        }),
+        _ => Err(LiterLlmError::BadRequest {
+            message: format!(
+                "provider `{}` has no built-in route for {}; set base_url to its endpoint",
+                provider.name(),
+                endpoint.as_str()
+            ),
+            status: 400,
+        }),
+    }
 }
 
 /// Detect which provider to use based on model name.
@@ -2393,6 +2420,35 @@ mod route_model_tests {
         assert!(refuse_unrouted_endpoint(&other, Endpoint::Search).is_ok());
     }
 
+    /// The OpenAI-shaped batch, files and responses routes are refused as
+    /// [`LiterLlmError::EndpointNotSupported`], not as a `base_url` hint: no `base_url` gives
+    /// a native API the request mapping those clients send.
+    #[test]
+    fn openai_shaped_routes_listed_as_unrouted_are_endpoint_not_supported() {
+        let native = provider_for(
+            serde_json::json!([{
+                "name": "native",
+                "base_url": "https://native.example/v1",
+                "no_route_endpoints": ["batch", "files", "responses"]
+            }]),
+            "native",
+        );
+        for (endpoint, name) in [
+            (Endpoint::Batch, "batch"),
+            (Endpoint::Files, "files"),
+            (Endpoint::Responses, "responses"),
+        ] {
+            match refuse_unrouted_endpoint(&native, endpoint) {
+                Err(LiterLlmError::EndpointNotSupported { endpoint, provider }) => {
+                    assert_eq!(endpoint, name);
+                    assert_eq!(provider, "native");
+                }
+                other => panic!("{endpoint:?}: expected EndpointNotSupported, got {other:?}"),
+            }
+        }
+        assert!(refuse_unrouted_endpoint(&native, Endpoint::Chat).is_ok());
+    }
+
     fn builtin(name: &str) -> Box<dyn Provider> {
         let model = if name == "openai" {
             "gpt-4o".to_owned()
@@ -2400,6 +2456,30 @@ mod route_model_tests {
             format!("{name}/m")
         };
         detect_builtin_provider(&model).expect("shipped provider should route")
+    }
+
+    /// A provider with a native API lists the OpenAI batch, files and responses routes as
+    /// unrouted, and still answers chat.
+    #[test]
+    fn native_api_providers_refuse_the_openai_batch_files_and_responses_routes() {
+        for provider in ["anthropic", "bedrock", "vertex_ai", "google_ai", "cohere", "ollama"] {
+            for endpoint in [Endpoint::Batch, Endpoint::Files, Endpoint::Responses] {
+                match refuse_unrouted_endpoint(builtin(provider).as_ref(), endpoint) {
+                    Err(LiterLlmError::EndpointNotSupported {
+                        endpoint: refused_endpoint,
+                        provider: refused_provider,
+                    }) => {
+                        assert_eq!(refused_endpoint, endpoint.as_str());
+                        assert_eq!(refused_provider, provider);
+                    }
+                    other => panic!("{provider} {endpoint:?}: expected EndpointNotSupported, got {other:?}"),
+                }
+            }
+            assert!(
+                refuse_unrouted_endpoint(builtin(provider).as_ref(), Endpoint::Chat).is_ok(),
+                "{provider}"
+            );
+        }
     }
 
     #[test]
