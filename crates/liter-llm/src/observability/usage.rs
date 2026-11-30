@@ -68,6 +68,12 @@ pub struct UsageEvent {
     pub completion_tokens: u64,
     /// Provider-reported cached prompt tokens (zero when not reported).
     pub cached_tokens: u64,
+    /// Prompt tokens written to the provider cache (zero when not reported).
+    #[serde(default)]
+    pub cache_creation_tokens: u64,
+    /// Reasoning/thinking tokens included in `completion_tokens` (zero when not reported).
+    #[serde(default)]
+    pub reasoning_tokens: u64,
     /// Total tokens (prompt + completion).
     pub total_tokens: u64,
 
