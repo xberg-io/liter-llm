@@ -33,6 +33,7 @@ use std::time::Duration;
 use secrecy::SecretString;
 
 use crate::auth::CredentialProvider;
+use crate::cost::PricingSource;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::error::Result;
 use crate::http::transport::TransportConfig;
@@ -95,6 +96,7 @@ pub struct ClientBuilder<K = NoApiKey, P = NoProvider> {
     transport: TransportConfig,
     load_env: bool,
     credential_provider: Option<Arc<dyn CredentialProvider>>,
+    pricing: Option<Arc<dyn PricingSource>>,
     #[cfg(feature = "tower")]
     cache_config: Option<CacheConfig>,
     #[cfg(feature = "tower")]
@@ -137,6 +139,7 @@ impl ClientBuilder<NoApiKey, NoProvider> {
             transport: TransportConfig::default(),
             load_env: false,
             credential_provider: None,
+            pricing: None,
             #[cfg(feature = "tower")]
             cache_config: None,
             #[cfg(feature = "tower")]
@@ -190,6 +193,7 @@ impl<K, P> ClientBuilder<K, P> {
             transport: self.transport,
             load_env: self.load_env,
             credential_provider: self.credential_provider,
+            pricing: self.pricing,
             #[cfg(feature = "tower")]
             cache_config: self.cache_config,
             #[cfg(feature = "tower")]
@@ -237,6 +241,7 @@ impl<K, P> ClientBuilder<K, P> {
             transport: self.transport,
             load_env: self.load_env,
             credential_provider: self.credential_provider,
+            pricing: self.pricing,
             #[cfg(feature = "tower")]
             cache_config: self.cache_config,
             #[cfg(feature = "tower")]
@@ -338,6 +343,16 @@ impl<K, P> ClientBuilder<K, P> {
     /// instead of using the static API key for authentication.
     pub fn credential_provider(mut self, provider: Arc<dyn CredentialProvider>) -> Self {
         self.credential_provider = Some(provider);
+        self
+    }
+
+    /// Set a caller-supplied pricing source for cost accounting.
+    ///
+    /// Cost, budget and cost-rate-limit middleware consult the source before
+    /// the embedded catalog, falling back to the catalog when it returns
+    /// `None`. See [`PricingSource`].
+    pub fn pricing_source(mut self, source: Arc<dyn PricingSource>) -> Self {
+        self.pricing = Some(source);
         self
     }
 
@@ -449,6 +464,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             extra_headers: Vec::new(),
             credential_provider: self.credential_provider,
             reasoning: None,
+            pricing: self.pricing,
             load_env: self.load_env,
             transport: self.transport,
             bedrock_region: None,
@@ -504,6 +520,28 @@ mod tests {
             ClientBuilder::new().connect_timeout,
             ClientConfigBuilder::new("sk-test").build().connect_timeout
         );
+    }
+
+    struct NoPricing;
+
+    impl PricingSource for NoPricing {
+        fn price(&self, _model: &str) -> Option<crate::cost::ModelPricing> {
+            None
+        }
+    }
+
+    #[test]
+    fn the_pricing_source_is_unset_by_default_and_reaches_the_config() {
+        assert!(ClientBuilder::new().pricing.is_none());
+        assert!(ClientConfigBuilder::new("sk-test").build().pricing_source().is_none());
+
+        let source: Arc<dyn PricingSource> = Arc::new(NoPricing);
+        let builder = ClientBuilder::new().pricing_source(Arc::clone(&source));
+        let configured = builder.pricing.as_ref().expect("builder must retain the source");
+        assert!(Arc::ptr_eq(configured, &source));
+
+        let config = ClientConfigBuilder::new("sk-test").pricing_source(source).build();
+        assert!(config.pricing_source().is_some());
     }
 
     // `api_key()` and `provider()` each make a new builder of another type. The value set before

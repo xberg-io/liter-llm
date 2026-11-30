@@ -272,7 +272,12 @@ fn build_service_stack(
     };
 
     let svc = if has_cost {
-        tower::util::BoxCloneService::new(CostTrackingLayer.layer(svc))
+        match config.pricing.clone() {
+            Some(pricing) => {
+                tower::util::BoxCloneService::new(CostTrackingLayer::with_pricing_source(pricing).layer(svc))
+            }
+            None => tower::util::BoxCloneService::new(CostTrackingLayer.layer(svc)),
+        }
     } else {
         svc
     };
@@ -280,7 +285,10 @@ fn build_service_stack(
     let svc = if let Some(ref budget_cfg) = config.budget_config {
         let state = Arc::new(BudgetState::new());
         budget_state = Some(Arc::clone(&state));
-        let layer = BudgetLayer::new(budget_cfg.clone(), state);
+        let layer = match config.pricing.clone() {
+            Some(pricing) => BudgetLayer::with_pricing_source(budget_cfg.clone(), state, pricing),
+            None => BudgetLayer::new(budget_cfg.clone(), state),
+        };
         tower::util::BoxCloneService::new(layer.layer(svc))
     } else {
         svc

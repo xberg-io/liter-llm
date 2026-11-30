@@ -12,6 +12,7 @@ use super::{
 };
 use crate::client::BoxFuture;
 use crate::cost;
+use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::tower::cost::observe_stream_usage;
 use crate::tower::types::{LlmRequest, LlmResponse};
@@ -65,8 +66,8 @@ impl LedgerCallMeta {
 
     /// Cost of `usage` for this request's model, or `None` when the model has
     /// no pricing data.
-    fn cost_of(&self, usage: &Usage) -> Option<f64> {
-        cost::usage_cost(&self.model, usage)
+    fn cost_of(&self, usage: &Usage, pricing: Option<&dyn PricingSource>) -> Option<f64> {
+        cost::usage_cost_with_source(pricing, &self.model, usage)
     }
 }
 
@@ -86,6 +87,7 @@ fn budget_exceeded(reason: String, dimension: &BudgetDimension) -> LiterLlmError
 fn record_stream_on_completion<L: BudgetLedger>(
     ledger: Arc<L>,
     meta: LedgerCallMeta,
+    pricing: Option<Arc<dyn PricingSource>>,
     resp: LlmResponse,
 ) -> LlmResponse {
     let LlmResponse::ChatStream(stream) = resp else {
@@ -93,7 +95,7 @@ fn record_stream_on_completion<L: BudgetLedger>(
     };
     let wrapped = observe_stream_usage(stream, move |usage| {
         let Some(usage) = usage else { return };
-        let Some(usd) = meta.cost_of(&usage) else {
+        let Some(usd) = meta.cost_of(&usage, pricing.as_deref()) else {
             return;
         };
         // ~keep BudgetLedger::record is async but this callback runs synchronously inside
@@ -133,6 +135,7 @@ where
         let meta = LedgerCallMeta::from_request(&req);
         let ledger = Arc::clone(&self.ledger);
         let enforcement = self.enforcement;
+        let pricing = self.pricing.clone();
 
         // ~keep The pre-flight check is async (ledger-backed), so it must run inside the returned future,
         // ~keep before `inner.call(req)`. Consume the polled-ready instance and leave a fresh standby clone,
@@ -150,10 +153,10 @@ where
             let resp = inner.call(req).await?;
 
             if matches!(resp, LlmResponse::ChatStream(_)) {
-                return Ok(record_stream_on_completion(ledger, meta, resp));
+                return Ok(record_stream_on_completion(ledger, meta, pricing, resp));
             }
             if let Some(usage) = resp.usage()
-                && let Some(usd) = meta.cost_of(usage)
+                && let Some(usd) = meta.cost_of(usage, pricing.as_deref())
             {
                 let ctx = meta.record_ctx(usd, usage);
                 ledger.record(&ctx).await;
@@ -177,7 +180,7 @@ mod tests {
         let meta = LedgerCallMeta::from_request(&req);
 
         let usd = meta
-            .cost_of(&cache_priced_usage())
+            .cost_of(&cache_priced_usage(), None)
             .expect("the fixture model must have pricing");
         assert!(
             (usd - CACHE_PRICED_USAGE_COST).abs() < 1e-12,

@@ -21,6 +21,7 @@
 //! ```
 
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use futures_core::Stream;
@@ -30,6 +31,7 @@ use tower::Service;
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::{BoxFuture, BoxStream};
 use crate::cost;
+use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::types::{ChatCompletionChunk, Usage};
 
@@ -196,11 +198,42 @@ async fn drain_abandoned_stream(
 #[cfg_attr(alef, alef(skip))]
 pub struct CostTrackingLayer;
 
+impl CostTrackingLayer {
+    /// Build a cost-tracking layer whose costs resolve through `pricing`, with
+    /// the embedded catalog as fallback. See [`PricingSource`].
+    #[must_use]
+    pub fn with_pricing_source(pricing: Arc<dyn PricingSource>) -> SourcedCostTrackingLayer {
+        SourcedCostTrackingLayer { pricing }
+    }
+}
+
 impl<S> Layer<S> for CostTrackingLayer {
     type Service = CostTrackingService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        CostTrackingService { inner }
+        CostTrackingService { inner, pricing: None }
+    }
+}
+
+/// Cost-tracking layer that prices responses through a caller-supplied
+/// [`PricingSource`].
+///
+/// Build with [`CostTrackingLayer::with_pricing_source`]; [`CostTrackingLayer`]
+/// itself stays catalog-only.
+#[cfg_attr(alef, alef(skip))]
+pub struct SourcedCostTrackingLayer {
+    pricing: Arc<dyn PricingSource>,
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl<S> Layer<S> for SourcedCostTrackingLayer {
+    type Service = CostTrackingService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        CostTrackingService {
+            inner,
+            pricing: Some(Arc::clone(&self.pricing)),
+        }
     }
 }
 
@@ -208,6 +241,7 @@ impl<S> Layer<S> for CostTrackingLayer {
 #[cfg_attr(alef, alef(skip))]
 pub struct CostTrackingService<S> {
     inner: S,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl<S> Clone for CostTrackingService<S>
@@ -217,6 +251,7 @@ where
     fn clone(&self) -> Self {
         Self {
             inner: self.inner.clone(),
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -237,6 +272,7 @@ where
     fn call(&mut self, req: LlmRequest) -> Self::Future {
         let model = req.model().map(ToOwned::to_owned);
         let operation = req.operation_name();
+        let pricing = self.pricing.clone();
         let fut = self.inner.call(req);
 
         Box::pin(async move {
@@ -249,12 +285,18 @@ where
                 LlmResponse::ChatStream(stream) => {
                     let model_for_completion = model.clone();
                     let wrapped = observe_stream_usage(stream, move |usage| {
-                        record_cost_for_usage(model_for_completion.as_deref(), usage.as_ref(), operation, &span);
+                        record_cost_for_usage(
+                            pricing.as_deref(),
+                            model_for_completion.as_deref(),
+                            usage.as_ref(),
+                            operation,
+                            &span,
+                        );
                     });
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_cost(&model, &other, operation, &span);
+                    record_cost(pricing.as_deref(), &model, &other, operation, &span);
                     Ok(other)
                 }
             }
@@ -264,8 +306,14 @@ where
 
 /// Extract usage from the response and record an estimated cost on `span` as
 /// `gen_ai.usage.cost`.
-fn record_cost(model: &Option<String>, resp: &LlmResponse, operation: &str, span: &tracing::Span) {
-    record_cost_for_usage(model.as_deref(), resp.usage(), operation, span);
+fn record_cost(
+    pricing: Option<&dyn PricingSource>,
+    model: &Option<String>,
+    resp: &LlmResponse,
+    operation: &str,
+    span: &tracing::Span,
+) {
+    record_cost_for_usage(pricing, model.as_deref(), resp.usage(), operation, span);
 }
 
 /// Compute and record an estimated cost from an already-extracted `(model,
@@ -276,11 +324,17 @@ fn record_cost(model: &Option<String>, resp: &LlmResponse, operation: &str, span
 // ~keep when that feature is off; the allow is scoped to that case rather than renaming the
 // ~keep parameter, which would obscure its meaning in the enabled build.
 #[cfg_attr(not(feature = "otel"), allow(unused_variables))]
-fn record_cost_for_usage(model: Option<&str>, usage: Option<&Usage>, operation: &str, span: &tracing::Span) {
+fn record_cost_for_usage(
+    pricing: Option<&dyn PricingSource>,
+    model: Option<&str>,
+    usage: Option<&Usage>,
+    operation: &str,
+    span: &tracing::Span,
+) {
     let Some(model_name) = model else { return };
     let Some(usage) = usage else { return };
 
-    if let Some(usd) = cost::usage_cost(model_name, usage) {
+    if let Some(usd) = cost::usage_cost_with_source(pricing, model_name, usage) {
         span.record("gen_ai.usage.cost", usd);
 
         #[cfg(feature = "otel")]
@@ -848,7 +902,13 @@ mod tests {
         };
         tracing::subscriber::with_default(subscriber, || {
             let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
-            record_cost_for_usage(Some(CACHE_PRICED_MODEL), Some(&cache_priced_usage()), "chat", &span);
+            record_cost_for_usage(
+                None,
+                Some(CACHE_PRICED_MODEL),
+                Some(&cache_priced_usage()),
+                "chat",
+                &span,
+            );
         });
 
         let recorded = capture
@@ -860,6 +920,50 @@ mod tests {
             (recorded - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
             "expected {}, got {recorded}",
             CACHE_PRICED_USAGE_COST
+        );
+    }
+
+    /// A caller-supplied source replaces catalog rates for the same model: the
+    /// mock usage (10 prompt + 5 completion tokens) costs $0.02 at $0.001 and
+    /// $0.002 per token, not the fixture catalog's cost.
+    #[test]
+    fn cost_tracking_prices_through_a_custom_source() {
+        struct FlatSource;
+
+        impl crate::cost::PricingSource for FlatSource {
+            fn price(&self, model: &str) -> Option<crate::cost::ModelPricing> {
+                (model == CACHE_PRICED_MODEL).then(|| crate::cost::ModelPricing {
+                    input_cost_per_token: 1e-3,
+                    output_cost_per_token: 2e-3,
+                    ..Default::default()
+                })
+            }
+        }
+
+        let capture = CostFieldCapture::default();
+        let subscriber = CostFieldSubscriber {
+            capture: capture.clone(),
+        };
+        let usage = Usage {
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            total_tokens: 15,
+            prompt_tokens_details: None,
+            completion_tokens_details: None,
+        };
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
+            record_cost_for_usage(Some(&FlatSource), Some(CACHE_PRICED_MODEL), Some(&usage), "chat", &span);
+        });
+
+        let recorded = capture
+            .0
+            .lock()
+            .expect("test mutex must not be poisoned")
+            .expect("the caller source must price the model");
+        assert!(
+            (recorded - 0.02).abs() < 1e-12,
+            "expected 0.02 from the source, got {recorded}"
         );
     }
 }
