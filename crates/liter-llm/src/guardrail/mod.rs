@@ -72,8 +72,12 @@ pub trait Guardrail: Send + Sync + 'static {
     /// the payload (for redaction use cases).
     ///
     /// For [`GuardrailStage::OutputChunk`] implementations, this is called once
-    /// per streaming chunk. Implementations may return `Mutate` to redact
-    /// individual chunks or `Block` to terminate the stream.
+    /// per streamed choice that carries new text. `ctx.chunk`,
+    /// `ctx.chunk_tool_calls` and `ctx.chunk_reasoning` each hold a bounded
+    /// window ending at this chunk, so a phrase split across chunks is visible.
+    /// A `Mutate` may rewrite only the content delta of the current chunk:
+    /// text already forwarded cannot be recalled, and a mutation that would
+    /// rewrite it fails the stream closed.
     fn check<'a>(
         &'a self,
         stage: GuardrailStage,
@@ -89,28 +93,51 @@ pub enum GuardrailStage {
     Input,
     /// The full response from the upstream provider (non-streaming).
     Output,
-    /// A single chunk in a streaming response. Guardrails here are called once
-    /// per chunk and may block or mutate individual chunks.
+    /// A streamed response, evaluated once per choice that carries new text.
+    /// Guardrails here may block the stream or mutate the current chunk.
     OutputChunk,
 }
 
 /// Per-call context passed to every guardrail check.
 ///
-/// At `Input` stage: `request` is populated, `response` and `chunk` are `None`.
-/// At `Output` stage: both `request` and `response` are populated, `chunk` is `None`.
-/// At `OutputChunk` stage: `request` is populated, `chunk` holds the raw chunk
-/// text, and `response` is `None` (the full response is not yet available).
+/// At `Input` stage: `request` is populated, `response` and the `chunk_*`
+/// fields are `None`.
+/// At `Output` stage: both `request` and `response` are populated, the
+/// `chunk_*` fields are `None`.
+/// At `OutputChunk` stage: `request` is populated, `response` is `None` (the
+/// full response is not yet available) and each non-`None` `chunk_*` field
+/// holds a bounded window of recent streamed text ending at this chunk.
 #[cfg_attr(alef, alef(skip))]
 pub struct GuardrailContext<'a> {
     /// The full JSON request body sent to the provider.
     pub request: &'a serde_json::Value,
     /// The full JSON response body received from the provider (`Output` stage only).
     pub response: Option<&'a serde_json::Value>,
-    /// The raw text of the current streaming chunk (`OutputChunk` stage only).
+    /// The buffered tail plus the new content text of the current streaming
+    /// chunk (`OutputChunk` stage only).
     pub chunk: Option<&'a str>,
+    /// The buffered tail plus the new tool-call argument fragments of the
+    /// current streaming chunk (`OutputChunk` stage only).
+    pub chunk_tool_calls: Option<&'a str>,
+    /// The buffered tail plus the new reasoning/thinking text of the current
+    /// streaming chunk (`OutputChunk` stage only).
+    pub chunk_reasoning: Option<&'a str>,
     /// Per-call metadata tags such as `user_id`, `tenant_id`, and `route`.
     /// Populated by the caller (e.g., the Tower layer or the application).
     pub metadata: &'a HashMap<String, String>,
+}
+
+impl<'a> GuardrailContext<'a> {
+    /// Every streamed text field present at the `OutputChunk` stage.
+    ///
+    /// Content, tool-call arguments and reasoning text are kept as separate
+    /// fields so a guardrail can tell them apart; this iterator is for checks
+    /// that simply scan all streamed text (for example a regex block rule). ~keep
+    pub fn chunk_text_fields(&self) -> impl Iterator<Item = &'a str> + '_ {
+        [self.chunk, self.chunk_tool_calls, self.chunk_reasoning]
+            .into_iter()
+            .flatten()
+    }
 }
 
 /// The outcome of a guardrail check.

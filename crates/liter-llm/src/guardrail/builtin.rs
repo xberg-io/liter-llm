@@ -61,10 +61,12 @@ fn redact_in_place(value: &mut serde_json::Value, regex: &Regex, replacement: &s
 ///
 /// For `Input` stage: serializes the request JSON to a string.
 /// For `Output` stage: serializes the response JSON to a string.
-/// For `OutputChunk` stage: returns the raw chunk text.
+/// For `OutputChunk` stage: joins the buffered content, tool-call argument and
+/// reasoning windows, so a check that scans all streamed text cannot miss a
+/// match that landed in a non-content delta. ~keep
 fn extract_text<'a>(stage: GuardrailStage, ctx: &'a GuardrailContext<'a>) -> std::borrow::Cow<'a, str> {
     match stage {
-        GuardrailStage::OutputChunk => ctx.chunk.map(std::borrow::Cow::Borrowed).unwrap_or_default(),
+        GuardrailStage::OutputChunk => std::borrow::Cow::Owned(ctx.chunk_text_fields().collect::<Vec<_>>().join("\n")),
         GuardrailStage::Output => ctx
             .response
             .map(|v| std::borrow::Cow::Owned(v.to_string()))
@@ -116,6 +118,43 @@ impl RegexGuardrail {
             stages,
         }
     }
+
+    /// Evaluate an `OutputChunk` window, where content, tool-call arguments and
+    /// reasoning text arrive as separate fields.
+    fn check_chunk(&self, ctx: &GuardrailContext<'_>) -> GuardrailDecision {
+        let content = ctx.chunk.filter(|text| self.pattern.is_match(text));
+        let non_content_match = ctx.chunk_tool_calls.is_some_and(|text| self.pattern.is_match(text))
+            || ctx.chunk_reasoning.is_some_and(|text| self.pattern.is_match(text));
+
+        if content.is_none() && !non_content_match {
+            return GuardrailDecision::Allow;
+        }
+
+        match &self.on_match {
+            OnMatch::Block { code, reason_prefix } => GuardrailDecision::Block {
+                reason: format!("{reason_prefix}: pattern matched"),
+                code: *code,
+            },
+            // ~keep OutputChunk mutation can only rewrite the current content
+            // ~keep delta. A match in tool-call or reasoning text cannot be
+            // ~keep redacted here, and blocking is the only outcome that does
+            // ~keep not hand the caller the matched text unredacted.
+            OnMatch::Redact { replacement } => match content {
+                Some(content) if !non_content_match => GuardrailDecision::Mutate {
+                    new_payload: serde_json::Value::String(
+                        self.pattern.replace_all(content, replacement.as_str()).into_owned(),
+                    ),
+                },
+                _ => GuardrailDecision::Block {
+                    reason: format!(
+                        "{}: matched streamed text that OutputChunk redaction cannot rewrite",
+                        self.guardrail_name
+                    ),
+                    code: 1006,
+                },
+            },
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -140,6 +179,10 @@ impl Guardrail for RegexGuardrail {
         ctx: &'a GuardrailContext<'a>,
     ) -> Pin<Box<dyn Future<Output = GuardrailDecision> + Send + 'a>> {
         Box::pin(async move {
+            if stage == GuardrailStage::OutputChunk {
+                return self.check_chunk(ctx);
+            }
+
             let text = extract_text(stage, ctx);
 
             if self.pattern.is_match(&text) {
@@ -148,28 +191,20 @@ impl Guardrail for RegexGuardrail {
                         reason: format!("{reason_prefix}: pattern matched"),
                         code: *code,
                     },
-                    OnMatch::Redact { replacement } => match stage {
-                        GuardrailStage::OutputChunk => {
-                            let redacted = self.pattern.replace_all(&text, replacement.as_str()).into_owned();
-                            GuardrailDecision::Mutate {
-                                new_payload: serde_json::Value::String(redacted),
-                            }
+                    OnMatch::Redact { replacement } => {
+                        let mut payload = ctx.request.clone();
+                        if stage == GuardrailStage::Output
+                            && let Some(resp) = ctx.response
+                        {
+                            payload = resp.clone();
                         }
-                        _ => {
-                            let mut payload = ctx.request.clone();
-                            if stage == GuardrailStage::Output
-                                && let Some(resp) = ctx.response
-                            {
-                                payload = resp.clone();
-                            }
-                            let changed = redact_in_place(&mut payload, &self.pattern, replacement);
-                            if changed {
-                                GuardrailDecision::Mutate { new_payload: payload }
-                            } else {
-                                GuardrailDecision::Allow
-                            }
+                        let changed = redact_in_place(&mut payload, &self.pattern, replacement);
+                        if changed {
+                            GuardrailDecision::Mutate { new_payload: payload }
+                        } else {
+                            GuardrailDecision::Allow
                         }
-                    },
+                    }
                 }
             } else {
                 GuardrailDecision::Allow
@@ -462,6 +497,8 @@ mod tests {
             request,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: meta,
         }
     }
@@ -475,6 +512,8 @@ mod tests {
             request,
             response: Some(response),
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: meta,
         }
     }
@@ -488,6 +527,8 @@ mod tests {
             request,
             response: None,
             chunk: Some(chunk),
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: meta,
         }
     }

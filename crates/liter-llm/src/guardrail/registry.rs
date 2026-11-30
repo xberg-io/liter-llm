@@ -205,6 +205,8 @@ mod tests {
             request,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: meta,
         }
     }

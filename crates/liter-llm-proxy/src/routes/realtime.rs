@@ -659,6 +659,8 @@ pub(crate) async fn apply_guardrails_input(
             request: &current,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata,
         };
         match guardrail.check(GuardrailStage::Input, &ctx).await {
@@ -691,6 +693,8 @@ pub(crate) async fn apply_guardrails_output_chunk(
             request: &current,
             response: None,
             chunk: Some(&payload_str),
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata,
         };
         match guardrail.check(GuardrailStage::OutputChunk, &ctx).await {

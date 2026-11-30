@@ -51,7 +51,7 @@
 //! |---|---|---|
 //! | `request` | map | Full JSON request object |
 //! | `response` | map | Full JSON response object (Output stage only; empty map otherwise) |
-//! | `chunk` | string | Raw streaming chunk text (OutputChunk stage only; empty string otherwise) |
+//! | `chunk` | string | Buffered content, tool-call argument and reasoning windows of the current streamed chunk, newline-joined (OutputChunk stage only; empty string otherwise) |
 //! | `metadata` | map | Per-call tags (user_id, tenant_id, route, …) |
 //!
 //! # Example
@@ -334,7 +334,7 @@ impl Guardrail for CelGuardrail {
             });
             cel_ctx.add_variable_from_value("response", response_val);
 
-            let chunk_str = ctx.chunk.unwrap_or("").to_string();
+            let chunk_str = ctx.chunk_text_fields().collect::<Vec<_>>().join("\n");
             cel_ctx.add_variable_from_value("chunk", Value::String(Arc::new(chunk_str)));
 
             cel_ctx.add_variable_from_value("metadata", metadata_to_cel(ctx.metadata));
@@ -469,6 +469,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -502,6 +504,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -529,6 +533,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -573,6 +579,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
         let decision = guardrail.check(GuardrailStage::Input, &ctx).await;
@@ -599,6 +607,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
         let decision = guardrail.check(GuardrailStage::Input, &ctx).await;
@@ -628,6 +638,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -670,6 +682,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -714,6 +728,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -776,6 +792,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
@@ -825,6 +843,8 @@ mod tests {
             request: &req,
             response: None,
             chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
             metadata: &meta,
         };
 
