@@ -448,6 +448,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             blocked_networks: self.blocked_networks,
             extra_headers: Vec::new(),
             credential_provider: self.credential_provider,
+            reasoning: None,
             load_env: self.load_env,
             transport: self.transport,
             bedrock_region: None,

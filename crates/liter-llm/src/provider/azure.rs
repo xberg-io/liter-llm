@@ -164,30 +164,21 @@ impl Provider for AzureProvider {
     /// Transform the request body for Azure OpenAI.
     ///
     /// - Removes `model` from the body (Azure routes via URL deployment name).
-    /// - Handles O-series models (o1, o3, o4): removes `temperature`, `top_p`,
+    /// - Handles reasoning models (o1, o3, o4, gpt-5): removes `temperature`, `top_p`,
     ///   and `stream` (for o1) since Azure rejects them for reasoning models.
-    /// - Maps `reasoning_effort` for O-series models.
+    /// - Maps `reasoning_effort` for reasoning models.
+    ///
+    /// A deployment name does not name the model family, so the client passes its
+    /// per-deployment setting through [`Provider::transform_request_with_reasoning`].
     ///
     /// [`build_url`]: AzureProvider::build_url
     fn transform_request(&self, body: &mut serde_json::Value) -> Result<()> {
-        if let Some(obj) = body.as_object_mut() {
-            let model_name = obj.get("model").and_then(|m| m.as_str()).unwrap_or("").to_owned();
+        transform_azure_request(body, None)
+    }
 
-            obj.remove("model");
-
-            if is_o_series_model(&model_name) {
-                // ~keep Azure rejects temperature and top_p for O-series reasoning models.
-                obj.remove("temperature");
-                obj.remove("top_p");
-
-                // ~keep o1 models do not support streaming in some Azure API versions.
-                if model_name == "o1" || model_name.starts_with("o1-") || model_name.starts_with("o1.") {
-                    obj.remove("stream");
-                    obj.remove("stream_options");
-                }
-            }
-        }
-        Ok(())
+    /// [`Provider::transform_request`] with the client's per-deployment reasoning setting.
+    fn transform_request_with_reasoning(&self, body: &mut serde_json::Value, reasoning: Option<bool>) -> Result<()> {
+        transform_azure_request(body, reasoning)
     }
 
     /// Transform the Azure response.
@@ -227,6 +218,28 @@ impl Provider for AzureProvider {
     }
 }
 
+/// Transform the request body, deciding the model family from `reasoning` when it is set.
+fn transform_azure_request(body: &mut serde_json::Value, reasoning: Option<bool>) -> Result<()> {
+    if let Some(obj) = body.as_object_mut() {
+        let model_name = obj.get("model").and_then(|m| m.as_str()).unwrap_or("").to_owned();
+
+        obj.remove("model");
+
+        if deployment_serves_reasoning_model(&model_name, reasoning) {
+            // ~keep Azure rejects temperature and top_p for reasoning models.
+            obj.remove("temperature");
+            obj.remove("top_p");
+
+            // ~keep o1 models do not support streaming in some Azure API versions.
+            if model_name == "o1" || model_name.starts_with("o1-") || model_name.starts_with("o1.") {
+                obj.remove("stream");
+                obj.remove("stream_options");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Return `true` when a choice was blocked by Azure content filtering and carries no `message`.
 ///
 /// Only the presence of such a choice matters: the stub is always
@@ -241,6 +254,33 @@ fn has_filtered_choice_without_message(body: &serde_json::Value) -> bool {
             && choice.get("finish_reason").and_then(|fr| fr.as_str()) == Some("content_filter")
             && choice.get("message").is_none()
     })
+}
+
+/// Return `true` when the deployment named `model` serves a reasoning model.
+///
+/// `configured` is the client's per-deployment setting. On Azure the request model is
+/// the operator-chosen deployment name, so the name cannot identify the model family;
+/// when `configured` is set it decides. Otherwise the deployment name decides.
+pub(crate) fn deployment_serves_reasoning_model(model: &str, configured: Option<bool>) -> bool {
+    configured.unwrap_or_else(|| is_reasoning_model_name(model))
+}
+
+/// Return `true` when a model name belongs to a family that rejects sampling parameters.
+///
+/// The loose `o` + digit check keeps the `max_completion_tokens` rewrite the client applied
+/// before this module made the decision, so a deployment named `o3prod` or `o1preview` keeps
+/// it. Treating those names as reasoning for stripping too keeps one decision for both.
+fn is_reasoning_model_name(model: &str) -> bool {
+    is_o_series_model(model) || is_loose_o_series_name(model) || model.starts_with("gpt-5")
+}
+
+/// Return `true` when `model` starts with `o` followed by a digit, the shape the client's
+/// earlier `max_completion_tokens` heuristic matched (`o3prod`, `o1preview`).
+fn is_loose_o_series_name(model: &str) -> bool {
+    model
+        .strip_prefix('o')
+        .and_then(|suffix| suffix.chars().next())
+        .is_some_and(|character| character.is_ascii_digit())
 }
 
 /// Return `true` when the model name looks like an O-series reasoning model.
@@ -427,6 +467,66 @@ mod tests {
         assert!(!super::is_o_series_model("gpt-4o"));
         assert!(!super::is_o_series_model("o2"));
         assert!(!super::is_o_series_model("opt-1"));
+    }
+
+    #[test]
+    fn deployment_serves_reasoning_model_detection() {
+        assert!(super::deployment_serves_reasoning_model("gpt-5", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-5-mini", None));
+        assert!(super::deployment_serves_reasoning_model("o1-preview", None));
+        assert!(super::deployment_serves_reasoning_model("o3-mini", None));
+        assert!(super::deployment_serves_reasoning_model("o4-mini", None));
+        // ~keep Names the earlier max_completion_tokens rewrite matched but a strict family
+        // ~keep check does not: keeping them avoids a rewrite regression for such deployments.
+        assert!(super::deployment_serves_reasoning_model("o3prod", None));
+        assert!(super::deployment_serves_reasoning_model("o1preview", None));
+        assert!(!super::deployment_serves_reasoning_model("gpt-4o", None));
+        assert!(!super::deployment_serves_reasoning_model("opt-1", None));
+        assert!(!super::deployment_serves_reasoning_model("chat-prod", None));
+
+        assert!(super::deployment_serves_reasoning_model("chat-prod", Some(true)));
+        assert!(!super::deployment_serves_reasoning_model("o3-mini", Some(false)));
+    }
+
+    #[test]
+    fn transform_request_with_reasoning_override_strips_sampling_params() {
+        let provider = make_provider("https://myresource.openai.azure.com", "2024-10-21");
+        let mut body = json!({
+            "model": "chat-prod",
+            "messages": [{"role": "user", "content": "hello"}],
+            "temperature": 0.2,
+            "top_p": 0.9
+        });
+        provider
+            .transform_request_with_reasoning(&mut body, Some(true))
+            .expect("transform should succeed");
+
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature should be removed for a deployment marked reasoning"
+        );
+        assert!(
+            body.get("top_p").is_none(),
+            "top_p should be removed for a deployment marked reasoning"
+        );
+    }
+
+    #[test]
+    fn transform_request_gpt5_removes_temperature_and_top_p() {
+        let provider = make_provider("https://myresource.openai.azure.com", "2024-10-21");
+        let mut body = json!({
+            "model": "gpt-5-mini",
+            "messages": [{"role": "user", "content": "hello"}],
+            "temperature": 0.7,
+            "top_p": 0.9
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature should be removed for gpt-5"
+        );
+        assert!(body.get("top_p").is_none(), "top_p should be removed for gpt-5");
     }
 
     #[test]

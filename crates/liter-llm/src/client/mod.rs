@@ -1513,7 +1513,7 @@ impl DefaultClient {
             if matches!(prov.name(), "openai" | "azure")
                 && obj.get("max_completion_tokens").is_none()
                 && obj.get("max_tokens").is_some()
-                && model_uses_max_completion_tokens(&bare_model)
+                && model_uses_max_completion_tokens(prov.as_ref(), &bare_model, self.config.reasoning)
                 && let Some(max_tokens) = obj.remove("max_tokens")
             {
                 obj.insert("max_completion_tokens".into(), max_tokens);
@@ -1523,7 +1523,7 @@ impl DefaultClient {
         if endpoint == provider::Endpoint::Embedding {
             prov.transform_embedding_request(&mut body)?;
         } else {
-            prov.transform_request(&mut body)?;
+            prov.transform_request_with_reasoning(&mut body, self.config.reasoning)?;
         }
         endpoint_step(prov.as_ref(), &mut body)?;
         // ~keep Whether the provider's wire format carries `stream` at all is the provider's
@@ -1694,7 +1694,11 @@ impl DefaultClient {
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-fn model_uses_max_completion_tokens(model: &str) -> bool {
+fn model_uses_max_completion_tokens(provider: &dyn Provider, model: &str, reasoning: Option<bool>) -> bool {
+    if provider.name() == "azure" {
+        // ~keep Azure decides with the per-deployment setting, the same decision its transform uses.
+        return crate::provider::azure::deployment_serves_reasoning_model(model, reasoning);
+    }
     crate::cost::model_info(model).is_some_and(|info| info.supports_reasoning == Some(true))
         || model.starts_with("gpt-5")
         || model
@@ -4764,6 +4768,127 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
         assert_eq!(prepared.body_json["max_completion_tokens"], 512);
         assert!(prepared.body_json.get("max_tokens").is_none());
+    }
+
+    /// Build an Azure client for `model` against a fixed resource URL. The deployment name
+    /// is whatever the caller passes as `model`, without the `azure/` prefix.
+    fn azure_client(model: &str, reasoning: Option<bool>) -> DefaultClient {
+        let mut builder = ClientConfigBuilder::new("test-key").base_url("https://resourceA.openai.azure.com");
+        if let Some(reasoning) = reasoning {
+            builder = builder.reasoning(reasoning);
+        }
+        let hint = format!("azure/{model}");
+        DefaultClient::new(builder.build(), Some(&hint)).expect("client construction should succeed")
+    }
+
+    fn prepared_azure_body(client: &DefaultClient, deployment: &str) -> serde_json::Value {
+        let req = ChatCompletionRequest {
+            model: format!("azure/{deployment}"),
+            messages: vec![],
+            temperature: Some(0.2),
+            top_p: Some(0.9),
+            max_tokens: Some(512),
+            ..Default::default()
+        };
+        client
+            .prepare_request(
+                &req,
+                |provider| provider.chat_completions_path(),
+                &req.model,
+                provider::Endpoint::Chat,
+                Some(false),
+            )
+            .expect("prepare_request should not fail")
+            .body_json
+    }
+
+    #[test]
+    fn azure_reasoning_override_strips_sampling_params_for_any_deployment_name() {
+        let client = azure_client("chat-prod", Some(true));
+        let body = prepared_azure_body(&client, "chat-prod");
+
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature must be stripped when the deployment is marked reasoning, body = {body}"
+        );
+        assert!(body.get("top_p").is_none(), "top_p must be stripped, body = {body}");
+        assert_eq!(
+            body["max_completion_tokens"], 512,
+            "the marked deployment must also use max_completion_tokens"
+        );
+        assert!(
+            body.get("max_tokens").is_none(),
+            "max_tokens must be rewritten, body = {body}"
+        );
+    }
+
+    #[test]
+    fn azure_gpt5_deployment_gets_rewrite_and_stripping() {
+        let client = azure_client("gpt-5-mini", None);
+        let body = prepared_azure_body(&client, "gpt-5-mini");
+
+        assert_eq!(
+            body["max_completion_tokens"], 512,
+            "a gpt-5 deployment must use max_completion_tokens, body = {body}"
+        );
+        assert!(
+            body.get("max_tokens").is_none(),
+            "max_tokens must be rewritten, body = {body}"
+        );
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature must be stripped for gpt-5, body = {body}"
+        );
+        assert!(
+            body.get("top_p").is_none(),
+            "top_p must be stripped for gpt-5, body = {body}"
+        );
+    }
+
+    #[test]
+    fn azure_o_series_deployment_names_keep_default_behaviour() {
+        for deployment in ["o1-preview", "o3-mini", "o4-mini"] {
+            let client = azure_client(deployment, None);
+            let body = prepared_azure_body(&client, deployment);
+
+            assert!(
+                body.get("temperature").is_none(),
+                "temperature must be stripped for {deployment}, body = {body}"
+            );
+            assert!(
+                body.get("top_p").is_none(),
+                "top_p must be stripped for {deployment}, body = {body}"
+            );
+            assert_eq!(
+                body["max_completion_tokens"], 512,
+                "{deployment} must use max_completion_tokens, body = {body}"
+            );
+            assert!(
+                body.get("max_tokens").is_none(),
+                "max_tokens must be rewritten for {deployment}, body = {body}"
+            );
+        }
+    }
+
+    /// A deployment name the earlier heuristic matched loosely (`o` + digit) keeps the
+    /// `max_completion_tokens` rewrite, so the family check cannot narrow it.
+    #[test]
+    fn azure_loose_o_series_deployment_name_keeps_the_rewrite() {
+        let client = azure_client("o3prod", None);
+        let body = prepared_azure_body(&client, "o3prod");
+
+        assert_eq!(
+            body["max_completion_tokens"], 512,
+            "o3prod must keep the max_completion_tokens rewrite, body = {body}"
+        );
+        assert!(
+            body.get("max_tokens").is_none(),
+            "max_tokens must be rewritten for o3prod, body = {body}"
+        );
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature must be stripped for o3prod, body = {body}"
+        );
     }
 
     #[test]

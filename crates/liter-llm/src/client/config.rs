@@ -84,6 +84,13 @@ pub struct ClientConfig {
     /// a fresh credential.  When `None`, the static `api_key` is used.
     pub credential_provider: Option<Arc<dyn CredentialProvider>>,
 
+    /// Whether the Azure deployment serves a reasoning model, when set.
+    ///
+    /// Azure names the request model after the deployment, and the operator chooses that
+    /// name, so `chat-prod` hides an `o3` model. Set this through
+    /// [`ClientConfigBuilder::reasoning`]. `None` keeps the name-prefix heuristic.
+    pub(crate) reasoning: Option<bool>,
+
     /// Configuration for the response cache Tower middleware layer.
     ///
     /// When set, bindings and advanced Rust users can use this to construct
@@ -199,6 +206,7 @@ impl ClientConfig {
             blocked_networks: None,
             extra_headers: Vec::new(),
             credential_provider: None,
+            reasoning: None,
             load_env: true,
             transport: TransportConfig::default(),
             bedrock_region: None,
@@ -258,6 +266,7 @@ impl std::fmt::Debug for ClientConfig {
                 "credential_provider",
                 &self.credential_provider.as_ref().map(|_| "[configured]"),
             )
+            .field("reasoning", &self.reasoning)
             .field("bedrock_region", &self.bedrock_region)
             .field("bedrock_cross_region_prefix", &self.bedrock_cross_region_prefix)
             .field(
@@ -395,6 +404,18 @@ impl ClientConfigBuilder {
     /// instead of using the static `api_key` for authentication.
     pub fn credential_provider(mut self, provider: Arc<dyn CredentialProvider>) -> Self {
         self.config.credential_provider = Some(provider);
+        self
+    }
+
+    /// Declare whether the Azure deployment serves a reasoning model.
+    ///
+    /// Azure sends the deployment name as the request model, and the operator chooses that
+    /// name, so a deployment called `chat-prod` can serve an `o3` model. Set this when the
+    /// deployment serves an o-series or `gpt-5` model: `temperature` and `top_p` are removed
+    /// and `max_tokens` becomes `max_completion_tokens`. When unset, the deployment name
+    /// decides. Has no effect on providers other than Azure.
+    pub fn reasoning(mut self, enabled: bool) -> Self {
+        self.config.reasoning = Some(enabled);
         self
     }
 
