@@ -865,6 +865,80 @@ fn transform_request_with_tool_calls() {
     assert_eq!(tool_result["status"], "success");
 }
 
+#[test]
+#[serial]
+fn transform_request_parallel_tool_results_merge_into_one_user_message() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [
+            {"role": "user", "content": "What is the weather in Berlin and Paris?"},
+            {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                    {
+                        "id": "call_berlin",
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Berlin\"}"}
+                    },
+                    {
+                        "id": "call_paris",
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}
+                    }
+                ]
+            },
+            {"role": "tool", "tool_call_id": "call_berlin", "content": "Sunny, 22°C"},
+            {"role": "tool", "tool_call_id": "call_paris", "content": "Rainy, 15°C"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let messages = body["messages"].as_array().expect("messages should be an array");
+    assert_eq!(messages.len(), 3);
+    let tool_result_msg = &messages[2];
+    assert_eq!(tool_result_msg["role"], "user");
+    let tool_results = tool_result_msg["content"]
+        .as_array()
+        .expect("merged user content should be an array");
+    assert_eq!(tool_results.len(), 2);
+    assert_eq!(tool_results[0]["toolResult"]["toolUseId"], "call_berlin");
+    assert_eq!(tool_results[1]["toolResult"]["toolUseId"], "call_paris");
+}
+
+#[test]
+#[serial]
+fn transform_request_array_assistant_content_keeps_text_before_tool_use() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [
+            {"role": "user", "content": "Check the weather"},
+            {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "Checking"}],
+                "tool_calls": [{
+                    "id": "call_check",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Berlin\"}"}
+                }]
+            },
+            {"role": "tool", "tool_call_id": "call_check", "content": "Sunny"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let content = body["messages"][1]["content"]
+        .as_array()
+        .expect("assistant content should be an array");
+    assert_eq!(content.len(), 2);
+    assert_eq!(content[0], json!({"text": "Checking"}));
+    assert_eq!(content[1]["toolUse"]["toolUseId"], "call_check");
+}
+
 /// Regression test: before the shared `convert_content_to_bedrock_blocks` helper,
 /// a `Parts` tool result silently dropped to an empty string because the "tool"
 /// arm only read `content.as_str()`. This asserts the image part now reaches
