@@ -270,17 +270,7 @@ impl ChatCompletionResponse {
     #[cfg_attr(alef, alef(skip))]
     #[must_use]
     pub fn estimated_cost(&self) -> Option<f64> {
-        let usage = self.usage.as_ref()?;
-        let details = usage.prompt_tokens_details.as_ref();
-        let cached = details.map_or(0, |d| d.cached_tokens);
-        let created = details.map_or(0, |d| d.cache_creation_tokens);
-        cost::completion_cost_with_cache_details(
-            &self.model,
-            usage.prompt_tokens,
-            cached,
-            created,
-            usage.completion_tokens,
-        )
+        cost::usage_cost(&self.model, self.usage.as_ref()?)
     }
 }
 
@@ -633,6 +623,27 @@ mod tests {
             .estimated_cost()
             .expect("cost estimation should succeed for known model");
         assert!((a - b).abs() < 1e-12);
+    }
+
+    #[test]
+    fn estimated_cost_prices_cache_creation_tokens() {
+        let resp = make_response(
+            "claude-haiku-4-5",
+            Usage {
+                prompt_tokens: 1_000,
+                completion_tokens: 200,
+                total_tokens: 1_200,
+                prompt_tokens_details: Some(PromptTokensDetails {
+                    cached_tokens: 300,
+                    cache_creation_tokens: 100,
+                    audio_tokens: 0,
+                }),
+                completion_tokens_details: None,
+            },
+        );
+        let expected = 600.0 * 1e-6 + 300.0 * 1e-7 + 100.0 * 1.25e-6 + 200.0 * 5e-6;
+        let actual = resp.estimated_cost().expect("claude-haiku-4-5 must be priceable");
+        assert!((actual - expected).abs() < 1e-12, "expected {expected}, got {actual}");
     }
 
     #[test]

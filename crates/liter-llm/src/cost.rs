@@ -24,6 +24,8 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::types::Usage;
+
 #[cfg(not(test))]
 const CATALOG_JSON: &str = include_str!("../schemas/catalog.json");
 
@@ -611,6 +613,35 @@ pub fn completion_cost_with_cache_details(
             completion_tokens,
         )
     })
+}
+
+/// Calculate the estimated cost of a [`Usage`] block, including prompt-cache
+/// reads and writes.
+///
+/// Reads `cached_tokens` and `cache_creation_tokens` from
+/// [`PromptTokensDetails`](crate::types::PromptTokensDetails), then delegates
+/// to [`completion_cost_with_cache_details`].
+///
+/// Every tower cost path and [`ChatCompletionResponse::estimated_cost`] price a
+/// response through this function, so a layer cannot omit the cache-write
+/// surcharge. Bindings keep their existing `completion_cost*` surface.
+///
+/// Returns `None` for a model missing from the active pricing registry.
+///
+/// [`ChatCompletionResponse::estimated_cost`]: crate::types::ChatCompletionResponse::estimated_cost
+#[cfg_attr(alef, alef(skip))]
+#[must_use]
+pub fn usage_cost(model: &str, usage: &Usage) -> Option<f64> {
+    let details = usage.prompt_tokens_details.as_ref();
+    let cached_tokens = details.map_or(0, |details| details.cached_tokens);
+    let cache_creation_tokens = details.map_or(0, |details| details.cache_creation_tokens);
+    completion_cost_with_cache_details(
+        model,
+        usage.prompt_tokens,
+        cached_tokens,
+        cache_creation_tokens,
+        usage.completion_tokens,
+    )
 }
 
 /// [`completion_cost_with_cache`], factored to operate over an explicit

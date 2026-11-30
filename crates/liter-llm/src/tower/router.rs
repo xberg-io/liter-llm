@@ -514,7 +514,7 @@ where
 /// data is available for the model.
 fn log_estimated_cost(model: Option<&str>, resp: &LlmResponse) {
     if let (Some(model_name), Some(usage)) = (model, resp.usage())
-        && let Some(cost) = crate::cost::completion_cost(model_name, usage.prompt_tokens, usage.completion_tokens)
+        && let Some(cost) = crate::cost::usage_cost(model_name, usage)
     {
         tracing::debug!(model = %model_name, cost_usd = cost, "cost-based routing: estimated cost");
     }

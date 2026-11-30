@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use super::*;
 use crate::tower::service::LlmService;
-use crate::tower::tests_common::{MockClient, chat_req};
+use crate::tower::tests_common::{
+    CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req,
+};
 use crate::tower::types::LlmRequest;
 
 /// Helper: build a budget layer + service with the given config.
@@ -428,4 +430,20 @@ async fn stream_dropped_without_a_single_poll_records_spend() {
         state.global_spend() > 0.0,
         "spend must be recorded for a stream that was never polled"
     );
+}
+
+/// The budget layer prices cache reads and writes through the same path as
+/// every other layer, so the recorded spend includes the cache-write surcharge.
+#[test]
+fn record_usage_prices_cache_creation_tokens() {
+    let state = BudgetState::new();
+    record_usage(
+        &BudgetConfig::default(),
+        &state,
+        CACHE_PRICED_MODEL,
+        Some(&cache_priced_usage()),
+    );
+
+    assert!((state.global_spend() - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
+    assert!((state.model_spend(CACHE_PRICED_MODEL) - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
 }

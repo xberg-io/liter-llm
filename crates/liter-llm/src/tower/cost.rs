@@ -188,7 +188,7 @@ async fn drain_abandoned_stream(
 
 /// Tower [`Layer`] that records estimated USD cost on the current tracing span.
 ///
-/// After each successful response the layer calls [`cost::completion_cost`] and
+/// After each successful response the layer calls [`cost::usage_cost`] and
 /// records the result as `gen_ai.usage.cost` using
 /// [`tracing::Span::record`].  If the model is not in the pricing registry the
 /// attribute is simply omitted.
@@ -279,10 +279,7 @@ fn record_cost_for_usage(model: Option<&str>, usage: Option<&Usage>, operation: 
     let Some(model_name) = model else { return };
     let Some(usage) = usage else { return };
 
-    let cached = usage.prompt_tokens_details.as_ref().map_or(0, |d| d.cached_tokens);
-    if let Some(usd) =
-        cost::completion_cost_with_cache(model_name, usage.prompt_tokens, cached, usage.completion_tokens)
-    {
+    if let Some(usd) = cost::usage_cost(model_name, usage) {
         span.record("gen_ai.usage.cost", usd);
 
         #[cfg(feature = "otel")]
@@ -319,11 +316,17 @@ mod tests {
     };
 
     use std::pin::Pin;
+    use std::sync::{Arc, Mutex};
     use std::task::{Context, Poll};
 
     use futures_core::Stream;
+    use tracing::field::{Field, Visit};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Metadata, Subscriber};
 
-    use super::CostTrackingLayer;
+    use crate::tower::tests_common::{CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, cache_priced_usage};
+
+    use super::{CostTrackingLayer, record_cost_for_usage};
 
     struct EmptyStream;
 
@@ -793,5 +796,69 @@ mod tests {
 
         let recorded = observed.lock().expect("test mutex must not be poisoned").clone();
         assert_eq!(recorded, vec![None], "on_complete must run once, synchronously");
+    }
+
+    /// Captures the value of the `gen_ai.usage.cost` span field.
+    #[derive(Clone, Default)]
+    struct CostFieldCapture(Arc<Mutex<Option<f64>>>);
+
+    impl Visit for CostFieldCapture {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "gen_ai.usage.cost"
+                && let Ok(parsed) = format!("{value:?}").parse::<f64>()
+            {
+                *self.0.lock().expect("test mutex must not be poisoned") = Some(parsed);
+            }
+        }
+    }
+
+    /// Minimal subscriber that records span field values without pulling in
+    /// `tracing-subscriber`.
+    struct CostFieldSubscriber {
+        capture: CostFieldCapture,
+    }
+
+    impl Subscriber for CostFieldSubscriber {
+        fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, _attrs: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+
+        fn record(&self, _span: &Id, values: &Record<'_>) {
+            values.record(&mut self.capture.clone());
+        }
+
+        fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
+        fn event(&self, _event: &Event<'_>) {}
+        fn enter(&self, _span: &Id) {}
+        fn exit(&self, _span: &Id) {}
+    }
+
+    /// The cost layer prices a usage with cache reads and writes through the
+    /// same path as every other layer, so it records the cache-write surcharge.
+    #[test]
+    fn cost_tracking_prices_cache_creation_tokens() {
+        let capture = CostFieldCapture::default();
+        let subscriber = CostFieldSubscriber {
+            capture: capture.clone(),
+        };
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
+            record_cost_for_usage(Some(CACHE_PRICED_MODEL), Some(&cache_priced_usage()), "chat", &span);
+        });
+
+        let recorded = capture
+            .0
+            .lock()
+            .expect("test mutex must not be poisoned")
+            .expect("a priced model must record a cost");
+        assert!(
+            (recorded - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
+            "expected {}, got {recorded}",
+            CACHE_PRICED_USAGE_COST
+        );
     }
 }

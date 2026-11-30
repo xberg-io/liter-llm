@@ -415,15 +415,16 @@ fn build_usage_event(
     let model = req.model().unwrap_or("").to_owned();
     let provider = provider_from_model(&model);
 
-    let (prompt_tokens, completion_tokens, cached_tokens, total_tokens) = resp
-        .usage()
+    let usage = resp.usage();
+    let (prompt_tokens, completion_tokens, cached_tokens, total_tokens) = usage
         .map(|u| {
             let cached = u.prompt_tokens_details.as_ref().map_or(0, |d| d.cached_tokens);
             (u.prompt_tokens, u.completion_tokens, cached, u.total_tokens)
         })
         .unwrap_or((0, 0, 0, 0));
 
-    let cost_usd = crate::cost::completion_cost_with_cache(&model, prompt_tokens, cached_tokens, completion_tokens)
+    let cost_usd = usage
+        .and_then(|usage| crate::cost::usage_cost(&model, usage))
         .and_then(|f| rust_decimal::Decimal::try_from(f).ok())
         .unwrap_or(rust_decimal::Decimal::ZERO);
 
@@ -497,7 +498,9 @@ mod tests {
     use crate::observability::UsageSink;
     use crate::observability::usage::{UsageEvent, UsageSinkError};
     use crate::tower::service::LlmService;
-    use crate::tower::tests_common::{MockClient, chat_req};
+    use crate::tower::tests_common::{
+        CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req, make_chat_response,
+    };
     use crate::tower::types::{LlmRequest, LlmResponse};
 
     /// In-test sink that records every received event.
@@ -834,6 +837,34 @@ mod tests {
             collected[0].outcome,
             crate::observability::UsageEventOutcome::Cancelled,
             "outcome must be Cancelled"
+        );
+    }
+
+    /// The usage event prices cache reads and writes through the same path as
+    /// every other layer, so its `cost_usd` carries the cache-write surcharge.
+    #[test]
+    fn usage_event_prices_cache_creation_tokens() {
+        let req = LlmRequest::Chat(chat_req(CACHE_PRICED_MODEL));
+        let mut resp = make_chat_response(CACHE_PRICED_MODEL);
+        resp.usage = Some(cache_priced_usage());
+
+        let event = build_usage_event(
+            &req,
+            &LlmResponse::Chat(resp),
+            0,
+            crate::observability::UsageEventOutcome::Success,
+            crate::observability::CacheState::Bypass,
+        );
+
+        let cost_usd: f64 = event
+            .cost_usd
+            .to_string()
+            .parse()
+            .expect("a priced usage must produce a decimal cost");
+        assert!(
+            (cost_usd - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
+            "expected {}, got {cost_usd}",
+            CACHE_PRICED_USAGE_COST
         );
     }
 }
