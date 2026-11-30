@@ -59,7 +59,9 @@ native-http = [
 
 wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet", "dep:async-trait"]
 
-otel = ["dep:tracing-opentelemetry", "dep:opentelemetry"]
+# ~keep The OpenTelemetry layers live in `tower`, so `otel` without it would
+# ~keep pull the dependencies in but compile none of the instrumentation.
+otel = ["tower", "dep:tracing-opentelemetry", "dep:opentelemetry"]
 
 # ~keep `tower` supplies Service/Layer, `futures-util` the combinators, `rand` the
 # ~keep weighted-routing PRNG and `ahash` the layer maps. `tokio` is needed directly
