@@ -228,6 +228,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::Authentication {
             message: "bad key".into(),
             status: 401,
+            upstream: None,
         }
         .into();
         let (status, body) = extract(err).await;
@@ -240,6 +241,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::RateLimited {
             message: "slow down".into(),
             retry_after: None,
+            upstream: None,
         }
         .into();
         let (status, _) = extract(err).await;
@@ -251,6 +253,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::BadRequest {
             message: "invalid".into(),
             status: 400,
+            upstream: None,
         }
         .into();
         let (status, _) = extract(err).await;
@@ -261,6 +264,7 @@ mod tests {
     async fn context_window_exceeded_maps_to_400() {
         let err: ProxyError = LiterLlmError::ContextWindowExceeded {
             message: "too long".into(),
+            upstream: None,
         }
         .into();
         let (status, body) = extract(err).await;
@@ -272,6 +276,7 @@ mod tests {
     async fn content_policy_maps_to_400() {
         let err: ProxyError = LiterLlmError::ContentPolicy {
             message: "violation".into(),
+            upstream: None,
         }
         .into();
         let (status, _) = extract(err).await;
@@ -280,7 +285,11 @@ mod tests {
 
     #[tokio::test]
     async fn not_found_maps_to_404() {
-        let err: ProxyError = LiterLlmError::NotFound { message: "gone".into() }.into();
+        let err: ProxyError = LiterLlmError::NotFound {
+            message: "gone".into(),
+            upstream: None,
+        }
+        .into();
         let (status, _) = extract(err).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
@@ -319,6 +328,7 @@ mod tests {
             message: "down".into(),
             status: 503,
             retry_after: None,
+            upstream: None,
         }
         .into();
         let (status, _) = extract(err).await;
@@ -330,6 +340,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::ServerError {
             message: "boom".into(),
             status: 500,
+            upstream: None,
         }
         .into();
         let (status, _) = extract(err).await;
@@ -388,6 +399,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::Authentication {
             message: "invalid api key".into(),
             status: 401,
+            upstream: None,
         }
         .into();
         let (status, body) = extract(err).await;
@@ -439,6 +451,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::RateLimited {
             message: "slow down".into(),
             retry_after: Some(Duration::from_secs(30)),
+            upstream: None,
         }
         .into();
         let response = err.into_response();
@@ -455,6 +468,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::RateLimited {
             message: "slow down".into(),
             retry_after: None,
+            upstream: None,
         }
         .into();
         let response = err.into_response();
@@ -472,6 +486,7 @@ mod tests {
     fn display_from_core_error() {
         let err: ProxyError = LiterLlmError::NotFound {
             message: "model gone".into(),
+            upstream: None,
         }
         .into();
         assert!(err.to_string().contains("model gone"));
@@ -482,6 +497,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::BadRequest {
             message: "x".repeat(500),
             status: 400,
+            upstream: None,
         }
         .into();
         assert!(
@@ -496,6 +512,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::ServerError {
             message: "before\x00\x07after".to_string(),
             status: 500,
+            upstream: None,
         }
         .into();
         let msg = &err.body.error.message;
@@ -510,6 +527,7 @@ mod tests {
         let err: ProxyError = LiterLlmError::ServerError {
             message: "line1\nline2\ttabbed".to_string(),
             status: 500,
+            upstream: None,
         }
         .into();
         let msg = &err.body.error.message;

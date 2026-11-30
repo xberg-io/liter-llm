@@ -288,6 +288,7 @@ where
                 return Err(LiterLlmError::ServerError {
                     message: "fallback chain is empty".into(),
                     status: 500,
+                    upstream: None,
                 });
             }
 
@@ -335,6 +336,7 @@ where
             Err(last_err.unwrap_or(LiterLlmError::ServerError {
                 message: "fallback chain exhausted all services".into(),
                 status: 503,
+                upstream: None,
             }))
         })
     }

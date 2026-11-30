@@ -52,6 +52,7 @@ pub(crate) fn validate_sampling_param_range(
                  the requested value or omit `{field}` to use the provider default"
             ),
             status: 400,
+            upstream: None,
         });
     }
     Ok(())
@@ -170,6 +171,7 @@ fn registry() -> Result<&'static BuiltinRegistry> {
     REGISTRY.as_ref().map_err(|e| LiterLlmError::ServerError {
         message: format!("embedded schemas/providers.json is invalid: {e}"),
         status: 500,
+        upstream: None,
     })
 }
 
@@ -482,6 +484,7 @@ pub(crate) fn stream_error_event(
         return Some(LiterLlmError::BadRequest {
             message: message.to_string(),
             status,
+            upstream: None,
         });
     }
     // ~keep `details` carries the Google `API_KEY_INVALID` reason that `from_status` reads.
@@ -1512,6 +1515,7 @@ fn unrouted_provider_error(reg: &BuiltinRegistry, model: &str) -> Option<LiterLl
             entry.config.name
         ),
         status: 400,
+        upstream: None,
     })
 }
 
@@ -1544,6 +1548,7 @@ pub(crate) fn refuse_unrouted_endpoint(provider: &dyn Provider, endpoint: Endpoi
                 endpoint.as_str()
             ),
             status: 400,
+            upstream: None,
         }),
     }
 }
@@ -2399,7 +2404,7 @@ mod route_model_tests {
 
     fn refusal(model: &str) -> String {
         match route_model(model) {
-            Err(LiterLlmError::BadRequest { message, status }) => {
+            Err(LiterLlmError::BadRequest { message, status, .. }) => {
                 assert_eq!(status, 400, "{model}: refusal must be a 400");
                 message
             }
@@ -2477,7 +2482,7 @@ mod route_model_tests {
         let reg = synthetic_registry(serde_json::json!([{"name": "plain", "aliases": ["plain_alias"]}]), &[]);
         for model in ["plain/m", "plain_alias/m"] {
             match unrouted_provider_error(&reg, model) {
-                Some(LiterLlmError::BadRequest { message, status }) => {
+                Some(LiterLlmError::BadRequest { message, status, .. }) => {
                     assert_eq!(status, 400, "{model}");
                     assert!(message.contains("`plain`") && message.contains("base_url"), "{message}");
                 }
@@ -2509,7 +2514,7 @@ mod route_model_tests {
         );
         for endpoint in [Endpoint::Search, Endpoint::Audio] {
             match refuse_unrouted_endpoint(&mixed, endpoint) {
-                Err(LiterLlmError::BadRequest { message, status }) => {
+                Err(LiterLlmError::BadRequest { message, status, .. }) => {
                     assert_eq!(status, 400);
                     assert_eq!(
                         message,

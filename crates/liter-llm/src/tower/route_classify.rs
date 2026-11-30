@@ -758,6 +758,7 @@ mod tests {
                     None => Err(LiterLlmError::ServerError {
                         message: "no response configured".into(),
                         status: 500,
+                        upstream: None,
                     }),
                 }
             })
@@ -793,6 +794,7 @@ mod tests {
                     None => Err(LiterLlmError::ServerError {
                         message: "no embed vec configured".into(),
                         status: 500,
+                        upstream: None,
                     }),
                 }
             })

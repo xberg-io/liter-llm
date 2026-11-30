@@ -924,6 +924,7 @@ fn auth_error(message: impl Into<String>) -> LiterLlmError {
     LiterLlmError::Authentication {
         message: message.into(),
         status: 401,
+        upstream: None,
     }
 }
 

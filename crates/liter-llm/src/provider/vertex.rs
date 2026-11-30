@@ -214,6 +214,7 @@ impl Provider for VertexAiProvider {
                           ClientConfig."
                     .into(),
                 status: 400,
+                upstream: None,
             });
         }
         Ok(())
@@ -427,7 +428,7 @@ fn transform_gemini_embed_request(body: &mut serde_json::Value) -> Result<()> {
             return Err(LiterLlmError::BadRequest {
                 message: "Google AI embedding adapters support text input only; use a multimodal-compatible custom provider for image embeddings".into(),
                 status: 400,
-            });
+            upstream: None,});
         }
     };
 
@@ -493,7 +494,7 @@ fn transform_vertex_embed_request(body: &mut serde_json::Value) -> Result<()> {
             return Err(LiterLlmError::BadRequest {
                 message: "Vertex AI embedding adapters support text input only; use a multimodal-compatible custom provider for image embeddings".into(),
                 status: 400,
-            });
+            upstream: None,});
         }
     };
 

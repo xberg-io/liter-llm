@@ -408,6 +408,7 @@ mod tests {
             Err(LiterLlmError::BadRequest {
                 message: "every-hook refuses".to_owned(),
                 status: 400,
+                upstream: None,
             })
         }
 
@@ -503,6 +504,7 @@ mod tests {
             LiterLlmError::ServerError {
                 message: format!("every-hook: {error}"),
                 status: 502,
+                upstream: None,
             }
         }
 
@@ -704,6 +706,7 @@ mod tests {
         let error = LiterLlmError::ServerError {
             message: r#"{"error":"boom"}"#.to_owned(),
             status: 500,
+            upstream: None,
         };
         let eventstream_events = ["contentBlockDelta", "messageStop"]
             .into_iter()

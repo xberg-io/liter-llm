@@ -162,6 +162,7 @@ impl WebIdentityCredentialProvider {
                     self.token_file.display()
                 ),
                 status: 401,
+                upstream: None,
             })?;
         let token = token.trim();
 
@@ -197,6 +198,7 @@ impl WebIdentityCredentialProvider {
                 crate::provider::outbound_forbidden_from_reqwest(&e).unwrap_or_else(|| LiterLlmError::Authentication {
                     message: format!("STS AssumeRoleWithWebIdentity request failed: {e}"),
                     status: 401,
+                    upstream: None,
                 })
             })?;
 
@@ -204,12 +206,14 @@ impl WebIdentityCredentialProvider {
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("STS response unreadable: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         if !status.is_success() {
             return Err(LiterLlmError::Authentication {
                 message: format!("STS AssumeRoleWithWebIdentity returned {status}: {body}"),
                 status: 401,
+                upstream: None,
             });
         }
 
@@ -325,11 +329,13 @@ fn extract_xml_element(xml: &str, tag: &str) -> Result<String, LiterLlmError> {
     let start = xml.find(&open).ok_or_else(|| LiterLlmError::Authentication {
         message: format!("STS response missing <{tag}> element"),
         status: 401,
+        upstream: None,
     })? + open.len();
 
     let end = xml[start..].find(&close).ok_or_else(|| LiterLlmError::Authentication {
         message: format!("STS response missing </{tag}> element"),
         status: 401,
+        upstream: None,
     })? + start;
 
     Ok(xml[start..end].to_owned())
@@ -340,6 +346,7 @@ fn env_var_required(name: &str) -> Result<String, LiterLlmError> {
     std::env::var(name).map_err(|_| LiterLlmError::Authentication {
         message: format!("missing required environment variable: {name}"),
         status: 401,
+        upstream: None,
     })
 }
 

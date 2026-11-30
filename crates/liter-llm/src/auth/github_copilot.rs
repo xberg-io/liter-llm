@@ -237,6 +237,7 @@ impl GithubCopilotCredentialProvider {
                 .map_err(|e| LiterLlmError::Authentication {
                     message: format!("failed to create token directory {}: {e}", parent.display()),
                     status: 401,
+                    upstream: None,
                 })?;
         }
         tokio::fs::write(&self.access_token_path, token.expose_secret())
@@ -247,6 +248,7 @@ impl GithubCopilotCredentialProvider {
                     self.access_token_path.display()
                 ),
                 status: 401,
+                upstream: None,
             })
     }
 
@@ -272,6 +274,7 @@ impl GithubCopilotCredentialProvider {
                 crate::provider::outbound_forbidden_from_reqwest(&e).unwrap_or_else(|| LiterLlmError::Authentication {
                     message: format!("GitHub device code request failed: {e}"),
                     status: 401,
+                    upstream: None,
                 })
             })?;
 
@@ -279,12 +282,14 @@ impl GithubCopilotCredentialProvider {
         let device_body = device_resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("GitHub device code response unreadable: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         if !device_status.is_success() {
             return Err(LiterLlmError::Authentication {
                 message: format!("GitHub device code request returned {device_status}: {device_body}"),
                 status: 401,
+                upstream: None,
             });
         }
 
@@ -292,6 +297,7 @@ impl GithubCopilotCredentialProvider {
             serde_json::from_str(&device_body).map_err(|e| LiterLlmError::Authentication {
                 message: format!("GitHub device code response parse error: {e}"),
                 status: 401,
+                upstream: None,
             })?;
 
         // Device-flow auth instructions the user must read to complete OAuth; a `tracing`
@@ -332,6 +338,7 @@ impl GithubCopilotCredentialProvider {
                         LiterLlmError::Authentication {
                             message: format!("GitHub access token poll request failed: {e}"),
                             status: 401,
+                            upstream: None,
                         }
                     })
                 })?;
@@ -339,12 +346,14 @@ impl GithubCopilotCredentialProvider {
             let poll_body = poll_resp.text().await.map_err(|e| LiterLlmError::Authentication {
                 message: format!("GitHub access token poll response unreadable: {e}"),
                 status: 401,
+                upstream: None,
             })?;
 
             let parsed: AccessTokenResponse =
                 serde_json::from_str(&poll_body).map_err(|e| LiterLlmError::Authentication {
                     message: format!("GitHub access token poll parse error: {e}"),
                     status: 401,
+                    upstream: None,
                 })?;
 
             if let Some(token) = parsed.access_token
@@ -360,6 +369,7 @@ impl GithubCopilotCredentialProvider {
                         return Err(LiterLlmError::Authentication {
                             message: format!("GitHub Device Flow error after attempt {attempt}: {other}"),
                             status: 401,
+                            upstream: None,
                         });
                     }
                 }
@@ -373,6 +383,7 @@ impl GithubCopilotCredentialProvider {
                 DEVICE_FLOW_POLL_ATTEMPTS * DEVICE_FLOW_POLL_INTERVAL.as_secs() as u32
             ),
             status: 401,
+            upstream: None,
         })
     }
 
@@ -405,6 +416,7 @@ impl GithubCopilotCredentialProvider {
                 crate::provider::outbound_forbidden_from_reqwest(&e).unwrap_or_else(|| LiterLlmError::Authentication {
                     message: format!("Copilot API key request failed: {e}"),
                     status: 401,
+                    upstream: None,
                 })
             })?;
 
@@ -412,18 +424,21 @@ impl GithubCopilotCredentialProvider {
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("Copilot API key response unreadable: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         if !status.is_success() {
             return Err(LiterLlmError::Authentication {
                 message: format!("Copilot API key request returned {status}: {body}"),
                 status: 401,
+                upstream: None,
             });
         }
 
         let parsed: ApiKeyResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
             message: format!("Copilot API key response parse error: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         let api_endpoint = parsed.endpoints.as_ref().and_then(|e| e.api.clone());

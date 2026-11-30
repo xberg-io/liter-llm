@@ -192,16 +192,19 @@ impl LiterLlmErrorKind {
             Self::RateLimited { message, retry_after } => LiterLlmError::RateLimited {
                 message: message.clone(),
                 retry_after: *retry_after,
+                upstream: None,
             },
             Self::ServiceUnavailable { message } => LiterLlmError::ServiceUnavailable {
                 message: message.clone(),
                 status: 503,
                 retry_after: None,
+                upstream: None,
             },
             Self::Timeout => LiterLlmError::Timeout,
             Self::Authentication { message } => LiterLlmError::BadRequest {
                 message: message.clone(),
                 status: 400,
+                upstream: None,
             },
         }
     }

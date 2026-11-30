@@ -260,6 +260,7 @@ impl<S> Router<S> {
             return Err(LiterLlmError::BadRequest {
                 message: "Router requires at least one deployment".into(),
                 status: 400,
+                upstream: None,
             });
         }
         if let RoutingStrategy::WeightedRandom { ref weights } = strategy {
@@ -271,6 +272,7 @@ impl<S> Router<S> {
                         deployments.len()
                     ),
                     status: 400,
+                    upstream: None,
                 });
             }
             let total: u64 = weights.iter().map(|w| u64::from(w.as_u32())).sum();
@@ -278,6 +280,7 @@ impl<S> Router<S> {
                 return Err(LiterLlmError::BadRequest {
                     message: "WeightedRandom: total weight must be positive".into(),
                     status: 400,
+                    upstream: None,
                 });
             }
         }
@@ -396,6 +399,7 @@ where
             Err(last_err.unwrap_or(LiterLlmError::ServerError {
                 message: "all deployments failed".into(),
                 status: 500,
+                upstream: None,
             }))
         })
     }
@@ -453,6 +457,7 @@ where
             Err(last_err.unwrap_or(LiterLlmError::ServerError {
                 message: "all deployments failed".into(),
                 status: 500,
+                upstream: None,
             }))
         })
     }
@@ -655,6 +660,7 @@ impl From<RouterError> for LiterLlmError {
         LiterLlmError::ServerError {
             message: e.to_string(),
             status: 503,
+            upstream: None,
         }
     }
 }

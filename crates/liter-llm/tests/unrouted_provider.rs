@@ -484,7 +484,7 @@ async fn client_with_a_bare_hint_for_a_provider_without_route_is_refused() {
     let proxy = ProxyGuard::install();
     for hint in ["snowflake", "watsonx", "hosted_vllm"] {
         match client(None, Some(hint)) {
-            Err(LiterLlmError::BadRequest { message, status }) => {
+            Err(LiterLlmError::BadRequest { message, status, .. }) => {
                 assert_eq!(status, 400, "{hint}");
                 assert!(
                     message.contains(&format!("`{hint}`")) && message.contains("base_url"),
@@ -558,7 +558,7 @@ const NO_SEARCH_ROUTE: [&str; 8] = [
 
 fn assert_endpoint_refused(outcome: &liter_llm::Result<()>, provider: &str, endpoint: &str, call: &str) {
     match outcome {
-        Err(LiterLlmError::BadRequest { message, status }) => {
+        Err(LiterLlmError::BadRequest { message, status, .. }) => {
             assert_eq!(*status, 400, "{call} for {provider}");
             assert_eq!(
                 message,

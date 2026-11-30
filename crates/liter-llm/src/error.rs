@@ -4,10 +4,99 @@
 
 use std::time::Duration;
 
+/// The largest upstream error body kept on [`UpstreamError`].
+///
+/// A provider can answer a failed call with an arbitrarily large body; keeping a
+/// bounded copy means a log line cannot grow without limit.
+pub const UPSTREAM_ERROR_BODY_MAX_BYTES: usize = 8 * 1024;
+
+/// Structured detail from an upstream provider's HTTP error reply.
+///
+/// [`LiterLlmError::upstream`] exposes this on the variants an HTTP reply maps to,
+/// except the message-only [`LiterLlmError::Timeout`] a 408 becomes. The body is
+/// truncated to [`UPSTREAM_ERROR_BODY_MAX_BYTES`] and has the request's credentials
+/// redacted before it is stored.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(alef, alef(skip))]
+pub struct UpstreamError {
+    /// Provider that answered the request, e.g. `openai`.
+    pub provider: Option<String>,
+    /// HTTP status code of the reply.
+    pub status: u16,
+    /// Provider error code (`error.code`) when the reply carried one.
+    pub code: Option<String>,
+    /// Provider error type (`error.type`) when the reply carried one.
+    pub error_type: Option<String>,
+    /// Provider request id (for example `x-request-id`) when the reply carried one.
+    pub request_id: Option<String>,
+    /// Reply body, truncated and with request credentials redacted.
+    pub body: String,
+    /// Reply headers, with request credentials redacted.
+    pub headers: Vec<(String, String)>,
+}
+
+/// Headers a provider uses to return the id its support team asks for.
+const REQUEST_ID_HEADERS: [&str; 5] = [
+    "x-request-id",
+    "request-id",
+    "x-goog-request-id",
+    "x-amzn-requestid",
+    "openai-request-id",
+];
+
+impl UpstreamError {
+    /// Build the detail from a reply whose body has already been redacted.
+    #[must_use]
+    pub(crate) fn from_reply(provider: Option<&str>, status: u16, body: &str, headers: Vec<(String, String)>) -> Self {
+        let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
+        let error = parsed.as_ref().and_then(|response| response.get("error"));
+        let code = error
+            .and_then(|error| error.get("code"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let error_type = error
+            .and_then(|error| error.get("type"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let request_id = headers.iter().find_map(|(name, value)| {
+            REQUEST_ID_HEADERS
+                .iter()
+                .any(|candidate| name.eq_ignore_ascii_case(candidate))
+                .then(|| value.clone())
+        });
+        Self {
+            provider: provider.map(str::to_owned),
+            status,
+            code,
+            error_type,
+            request_id,
+            body: bounded_body(body),
+            headers,
+        }
+    }
+}
+
+/// Truncate `body` at a character boundary, keeping the stored copy bounded.
+fn bounded_body(body: &str) -> String {
+    if body.len() <= UPSTREAM_ERROR_BODY_MAX_BYTES {
+        return body.to_owned();
+    }
+    let mut end = UPSTREAM_ERROR_BODY_MAX_BYTES;
+    while !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut bounded = String::with_capacity(end + 3);
+    bounded.push_str(&body[..end]);
+    bounded.push('…');
+    bounded
+}
+
 /// All errors that can occur when using `liter-llm`.
 ///
 /// Each variant carries a stable numeric `error_code` (>= 100) that bindings expose
 /// across the FFI boundary. Codes are append-only: never renumber or reuse a code.
+/// An HTTP-derived variant also carries an optional [`UpstreamError`], read with
+/// [`Self::upstream`]; neither the [`Display`] output nor the other accessors change.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum LiterLlmError {
@@ -15,37 +104,66 @@ pub enum LiterLlmError {
     /// Google reports an invalid API key as 400).
     #[cfg_attr(alef, alef(error_code = 100))]
     #[error("authentication failed: {message}")]
-    Authentication { message: String, status: u16 },
+    Authentication {
+        message: String,
+        status: u16,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     #[cfg_attr(alef, alef(error_code = 101))]
     #[error("rate limited: {message}")]
     RateLimited {
         message: String,
         retry_after: Option<Duration>,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
     },
 
     /// `status` preserves the exact HTTP status code received (400, 405, 413, 422, …).
     #[cfg_attr(alef, alef(error_code = 102))]
     #[error("bad request: {message}")]
-    BadRequest { message: String, status: u16 },
+    BadRequest {
+        message: String,
+        status: u16,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     #[cfg_attr(alef, alef(error_code = 103))]
     #[error("context window exceeded: {message}")]
-    ContextWindowExceeded { message: String },
+    ContextWindowExceeded {
+        message: String,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     #[cfg_attr(alef, alef(error_code = 104))]
     #[error("content policy violation: {message}")]
-    ContentPolicy { message: String },
+    ContentPolicy {
+        message: String,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     #[cfg_attr(alef, alef(error_code = 105))]
     #[error("not found: {message}")]
-    NotFound { message: String },
+    NotFound {
+        message: String,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     /// `status` preserves the exact HTTP status code received (500, or other 5xx not covered
     /// by `ServiceUnavailable`).
     #[cfg_attr(alef, alef(error_code = 106))]
     #[error("server error: {message}")]
-    ServerError { message: String, status: u16 },
+    ServerError {
+        message: String,
+        status: u16,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 
     /// `status` preserves the exact HTTP status code received (502, 503, or 504).
     #[cfg_attr(alef, alef(error_code = 107))]
@@ -54,6 +172,8 @@ pub enum LiterLlmError {
         message: String,
         status: u16,
         retry_after: Option<Duration>,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
     },
 
     #[cfg_attr(alef, alef(error_code = 108))]
@@ -141,7 +261,12 @@ pub enum LiterLlmError {
     /// The upstream provider rejected the request because the account quota is exhausted.
     #[cfg_attr(alef, alef(error_code = 120))]
     #[error("provider quota exceeded: {message}")]
-    ProviderQuotaExceeded { message: String, status: u16 },
+    ProviderQuotaExceeded {
+        message: String,
+        status: u16,
+        #[cfg_attr(alef, alef(skip))]
+        upstream: Option<Box<UpstreamError>>,
+    },
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
@@ -190,6 +315,30 @@ impl LiterLlmError {
             Self::IdempotencyConflict { .. } => 409,
             Self::IdempotencyInFlight { .. } => 409,
             Self::ProviderQuotaExceeded { status, .. } => *status,
+        }
+    }
+
+    /// Returns the structured detail of an HTTP error reply, when this error came from one.
+    ///
+    /// A 408 reply maps to the message-only [`Self::Timeout`] and carries no detail;
+    /// its status remains available from [`Self::status_code`]. The detail holds the
+    /// provider name, HTTP status, the provider's `code` and
+    /// `type`, its request id, and a bounded, redacted copy of the raw body. The
+    /// normalised variant, its [`Display`] output and the accessors above are
+    /// unchanged; this is the only way to see what the provider itself said.
+    #[must_use]
+    pub fn upstream(&self) -> Option<&UpstreamError> {
+        match self {
+            Self::Authentication { upstream, .. }
+            | Self::RateLimited { upstream, .. }
+            | Self::BadRequest { upstream, .. }
+            | Self::ContextWindowExceeded { upstream, .. }
+            | Self::ContentPolicy { upstream, .. }
+            | Self::NotFound { upstream, .. }
+            | Self::ServerError { upstream, .. }
+            | Self::ServiceUnavailable { upstream, .. }
+            | Self::ProviderQuotaExceeded { upstream, .. } => upstream.as_deref(),
+            _ => None,
         }
     }
 
@@ -267,39 +416,64 @@ impl LiterLlmError {
     #[cfg(feature = "tower")]
     pub(crate) fn to_singleflight_error(&self) -> Self {
         match self {
-            Self::Authentication { message, status } => Self::Authentication {
+            Self::Authentication {
+                message,
+                status,
+                upstream,
+            } => Self::Authentication {
                 message: message.clone(),
                 status: *status,
+                upstream: upstream.clone(),
             },
-            Self::RateLimited { message, retry_after } => Self::RateLimited {
+            Self::RateLimited {
+                message,
+                retry_after,
+                upstream,
+            } => Self::RateLimited {
                 message: message.clone(),
                 retry_after: *retry_after,
+                upstream: upstream.clone(),
             },
-            Self::BadRequest { message, status } => Self::BadRequest {
+            Self::BadRequest {
+                message,
+                status,
+                upstream,
+            } => Self::BadRequest {
                 message: message.clone(),
                 status: *status,
+                upstream: upstream.clone(),
             },
-            Self::ContextWindowExceeded { message } => Self::ContextWindowExceeded {
+            Self::ContextWindowExceeded { message, upstream } => Self::ContextWindowExceeded {
                 message: message.clone(),
+                upstream: upstream.clone(),
             },
-            Self::ContentPolicy { message } => Self::ContentPolicy {
+            Self::ContentPolicy { message, upstream } => Self::ContentPolicy {
                 message: message.clone(),
+                upstream: upstream.clone(),
             },
-            Self::NotFound { message } => Self::NotFound {
+            Self::NotFound { message, upstream } => Self::NotFound {
                 message: message.clone(),
+                upstream: upstream.clone(),
             },
-            Self::ServerError { message, status } => Self::ServerError {
+            Self::ServerError {
+                message,
+                status,
+                upstream,
+            } => Self::ServerError {
                 message: message.clone(),
                 status: *status,
+                upstream: upstream.clone(),
             },
             Self::ServiceUnavailable {
                 message,
                 status,
                 retry_after,
+                upstream,
             } => Self::ServiceUnavailable {
                 message: message.clone(),
                 status: *status,
                 retry_after: *retry_after,
+                upstream: upstream.clone(),
             },
             Self::Timeout => Self::Timeout,
             Self::Network { message } => Self::Network {
@@ -333,9 +507,14 @@ impl LiterLlmError {
             },
             Self::IdempotencyConflict { key } => Self::IdempotencyConflict { key: key.clone() },
             Self::IdempotencyInFlight { key } => Self::IdempotencyInFlight { key: key.clone() },
-            Self::ProviderQuotaExceeded { message, status } => Self::ProviderQuotaExceeded {
+            Self::ProviderQuotaExceeded {
+                message,
+                status,
+                upstream,
+            } => Self::ProviderQuotaExceeded {
                 message: message.clone(),
                 status: *status,
+                upstream: upstream.clone(),
             },
         }
     }
@@ -380,20 +559,43 @@ impl LiterLlmError {
         let message_lower = message.to_ascii_lowercase();
 
         match status {
-            401 | 403 => Self::Authentication { message, status },
-            400 if invalid_key_as_400 && google_api_key_invalid => Self::Authentication { message, status },
-            429 if code == Some("insufficient_quota") => Self::ProviderQuotaExceeded { message, status },
-            429 => Self::RateLimited { message, retry_after },
+            401 | 403 => Self::Authentication {
+                message,
+                status,
+                upstream: None,
+            },
+            400 if invalid_key_as_400 && google_api_key_invalid => Self::Authentication {
+                message,
+                status,
+                upstream: None,
+            },
+            429 if code == Some("insufficient_quota") => Self::ProviderQuotaExceeded {
+                message,
+                status,
+                upstream: None,
+            },
+            429 => Self::RateLimited {
+                message,
+                retry_after,
+                upstream: None,
+            },
             529 => Self::ServiceUnavailable {
                 message,
                 status,
                 retry_after,
+                upstream: None,
             },
             400 | 422 => {
                 if code == Some("context_length_exceeded") || error_type == Some("exceed_context_size_error") {
-                    Self::ContextWindowExceeded { message }
+                    Self::ContextWindowExceeded {
+                        message,
+                        upstream: None,
+                    }
                 } else if code == Some("content_policy_violation") || code == Some("content_filter") {
-                    Self::ContentPolicy { message }
+                    Self::ContentPolicy {
+                        message,
+                        upstream: None,
+                    }
                 }
                 // ~keep Some providers omit `code`, so classify retryable errors from stable message fragments.
                 else if message_lower.contains("context_length_exceeded")
@@ -404,24 +606,54 @@ impl LiterLlmError {
                     || message_lower.contains("exceeds the available context size")
                     || message_lower.contains("exceed_context_size_error")
                 {
-                    Self::ContextWindowExceeded { message }
+                    Self::ContextWindowExceeded {
+                        message,
+                        upstream: None,
+                    }
                 } else if message_lower.contains("content_policy") || message_lower.contains("content_filter") {
-                    Self::ContentPolicy { message }
+                    Self::ContentPolicy {
+                        message,
+                        upstream: None,
+                    }
                 } else {
-                    Self::BadRequest { message, status }
+                    Self::BadRequest {
+                        message,
+                        status,
+                        upstream: None,
+                    }
                 }
             }
-            404 => Self::NotFound { message },
-            405 | 413 => Self::BadRequest { message, status },
+            404 => Self::NotFound {
+                message,
+                upstream: None,
+            },
+            405 | 413 => Self::BadRequest {
+                message,
+                status,
+                upstream: None,
+            },
             408 => Self::Timeout,
-            500 => Self::ServerError { message, status },
+            500 => Self::ServerError {
+                message,
+                status,
+                upstream: None,
+            },
             502..=504 => Self::ServiceUnavailable {
                 message,
                 status,
                 retry_after,
+                upstream: None,
             },
-            400..=499 => Self::BadRequest { message, status },
-            _ => Self::ServerError { message, status },
+            400..=499 => Self::BadRequest {
+                message,
+                status,
+                upstream: None,
+            },
+            _ => Self::ServerError {
+                message,
+                status,
+                upstream: None,
+            },
         }
     }
 
@@ -430,37 +662,137 @@ impl LiterLlmError {
     /// Errors that carry no reply text are returned unchanged.
     pub(crate) fn map_message(self, f: impl FnOnce(String) -> String) -> Self {
         match self {
-            Self::Authentication { message, status } => Self::Authentication {
+            Self::Authentication {
+                message,
+                status,
+                upstream,
+            } => Self::Authentication {
                 message: f(message),
                 status,
+                upstream,
             },
-            Self::RateLimited { message, retry_after } => Self::RateLimited {
+            Self::RateLimited {
+                message,
+                retry_after,
+                upstream,
+            } => Self::RateLimited {
                 message: f(message),
                 retry_after,
+                upstream,
             },
-            Self::BadRequest { message, status } => Self::BadRequest {
+            Self::BadRequest {
+                message,
+                status,
+                upstream,
+            } => Self::BadRequest {
                 message: f(message),
                 status,
+                upstream,
             },
-            Self::ContextWindowExceeded { message } => Self::ContextWindowExceeded { message: f(message) },
-            Self::ContentPolicy { message } => Self::ContentPolicy { message: f(message) },
-            Self::NotFound { message } => Self::NotFound { message: f(message) },
-            Self::ServerError { message, status } => Self::ServerError {
+            Self::ContextWindowExceeded { message, upstream } => Self::ContextWindowExceeded {
+                message: f(message),
+                upstream,
+            },
+            Self::ContentPolicy { message, upstream } => Self::ContentPolicy {
+                message: f(message),
+                upstream,
+            },
+            Self::NotFound { message, upstream } => Self::NotFound {
+                message: f(message),
+                upstream,
+            },
+            Self::ServerError {
+                message,
+                status,
+                upstream,
+            } => Self::ServerError {
                 message: f(message),
                 status,
+                upstream,
             },
             Self::ServiceUnavailable {
                 message,
                 status,
                 retry_after,
+                upstream,
             } => Self::ServiceUnavailable {
                 message: f(message),
                 status,
                 retry_after,
+                upstream,
             },
-            Self::ProviderQuotaExceeded { message, status } => Self::ProviderQuotaExceeded {
+            Self::ProviderQuotaExceeded {
+                message,
+                status,
+                upstream,
+            } => Self::ProviderQuotaExceeded {
                 message: f(message),
                 status,
+                upstream,
+            },
+            other => other,
+        }
+    }
+
+    /// Create from an HTTP reply, keeping the provider's structured detail.
+    ///
+    /// The normalised variant is built exactly as [`Self::from_status`] builds it,
+    /// so its [`Display`] output and accessors are unchanged; the reply detail is
+    /// then attached for [`Self::upstream`].
+    pub(crate) fn from_status_with_upstream(
+        status: u16,
+        body: &str,
+        retry_after: Option<Duration>,
+        invalid_key_as_400: bool,
+        detail: UpstreamError,
+    ) -> Self {
+        Self::from_status(status, body, retry_after, invalid_key_as_400).with_upstream(detail)
+    }
+
+    /// Attach the provider's reply detail to an error built from an HTTP reply.
+    fn with_upstream(self, detail: UpstreamError) -> Self {
+        let upstream = Some(Box::new(detail));
+        match self {
+            Self::Authentication { message, status, .. } => Self::Authentication {
+                message,
+                status,
+                upstream,
+            },
+            Self::RateLimited {
+                message, retry_after, ..
+            } => Self::RateLimited {
+                message,
+                retry_after,
+                upstream,
+            },
+            Self::BadRequest { message, status, .. } => Self::BadRequest {
+                message,
+                status,
+                upstream,
+            },
+            Self::ContextWindowExceeded { message, .. } => Self::ContextWindowExceeded { message, upstream },
+            Self::ContentPolicy { message, .. } => Self::ContentPolicy { message, upstream },
+            Self::NotFound { message, .. } => Self::NotFound { message, upstream },
+            Self::ServerError { message, status, .. } => Self::ServerError {
+                message,
+                status,
+                upstream,
+            },
+            Self::ServiceUnavailable {
+                message,
+                status,
+                retry_after,
+                ..
+            } => Self::ServiceUnavailable {
+                message,
+                status,
+                retry_after,
+                upstream,
+            },
+            Self::ProviderQuotaExceeded { message, status, .. } => Self::ProviderQuotaExceeded {
+                message,
+                status,
+                upstream,
             },
             other => other,
         }

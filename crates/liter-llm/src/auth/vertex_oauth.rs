@@ -92,6 +92,7 @@ impl VertexOAuthCredentialProvider {
             .ok_or_else(|| LiterLlmError::Authentication {
                 message: "service account JSON missing 'client_email' field".into(),
                 status: 401,
+                upstream: None,
             })?
             .to_owned();
 
@@ -101,6 +102,7 @@ impl VertexOAuthCredentialProvider {
             .ok_or_else(|| LiterLlmError::Authentication {
                 message: "service account JSON missing 'private_key' field".into(),
                 status: 401,
+                upstream: None,
             })?
             .to_owned();
 
@@ -123,11 +125,13 @@ impl VertexOAuthCredentialProvider {
         let contents = std::fs::read_to_string(path).map_err(|e| LiterLlmError::Authentication {
             message: format!("failed to read service account key file {}: {e}", path.display()),
             status: 401,
+            upstream: None,
         })?;
 
         let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| LiterLlmError::Authentication {
             message: format!("failed to parse service account key file: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         Self::from_service_account_json(&json)
@@ -144,6 +148,7 @@ impl VertexOAuthCredentialProvider {
         let path = std::env::var("GOOGLE_APPLICATION_CREDENTIALS").map_err(|_| LiterLlmError::Authentication {
             message: "missing required environment variable: GOOGLE_APPLICATION_CREDENTIALS".into(),
             status: 401,
+            upstream: None,
         })?;
 
         let mut provider = Self::from_key_file(Path::new(&path))?;
@@ -180,6 +185,7 @@ impl VertexOAuthCredentialProvider {
             .map_err(|e| LiterLlmError::Authentication {
                 message: format!("system clock error: {e}"),
                 status: 401,
+                upstream: None,
             })?
             .as_secs();
 
@@ -196,6 +202,7 @@ impl VertexOAuthCredentialProvider {
             LiterLlmError::Authentication {
                 message: format!("invalid RSA private key: {e}"),
                 status: 401,
+                upstream: None,
             }
         })?;
 
@@ -203,6 +210,7 @@ impl VertexOAuthCredentialProvider {
             jsonwebtoken::encode(&header, &claims, &encoding_key).map_err(|e| LiterLlmError::Authentication {
                 message: format!("JWT signing failed: {e}"),
                 status: 401,
+                upstream: None,
             })?;
 
         let resp = self
@@ -215,6 +223,7 @@ impl VertexOAuthCredentialProvider {
                 crate::provider::outbound_forbidden_from_reqwest(&e).unwrap_or_else(|| LiterLlmError::Authentication {
                     message: format!("Vertex OAuth token request failed: {e}"),
                     status: 401,
+                    upstream: None,
                 })
             })?;
 
@@ -222,18 +231,21 @@ impl VertexOAuthCredentialProvider {
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("Vertex OAuth token response unreadable: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         if !status.is_success() {
             return Err(LiterLlmError::Authentication {
                 message: format!("Vertex OAuth token request returned {status}: {body}"),
                 status: 401,
+                upstream: None,
             });
         }
 
         let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
             message: format!("Vertex OAuth token response parse error: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         Ok(CachedToken {

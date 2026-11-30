@@ -28,6 +28,7 @@ impl NetworkRule {
                 entry.trim().parse::<IpNet>().map_err(|_| LiterLlmError::BadRequest {
                     message: format!("blocked_networks entry {entry:?} is not a CIDR network"),
                     status: 400,
+                    upstream: None,
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;

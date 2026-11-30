@@ -1497,7 +1497,7 @@ mod error_tests {
 
         assert!(matches!(
             &err,
-            LiterLlmError::Authentication { message, status: 400 }
+            LiterLlmError::Authentication { message, status: 400, ..}
                 if message == "API key not valid. Please pass a valid API key."
         ));
         assert_eq!(err.status_code(), 400);
@@ -1538,7 +1538,7 @@ mod error_tests {
         );
         assert!(matches!(
             &err,
-            LiterLlmError::ContextWindowExceeded { message }
+            LiterLlmError::ContextWindowExceeded { message, ..}
                 if message == "The input token count exceeds the maximum number of tokens allowed"
         ));
     }
@@ -1551,7 +1551,7 @@ mod error_tests {
             None,
             false,
         );
-        assert!(matches!(&err, LiterLlmError::ContentPolicy { message } if message == "blocked by content_filter"));
+        assert!(matches!(&err, LiterLlmError::ContentPolicy { message, ..} if message == "blocked by content_filter"));
     }
 
     #[test]
@@ -1585,7 +1585,7 @@ mod error_tests {
             None,
             false,
         );
-        assert!(matches!(&err, LiterLlmError::ContextWindowExceeded { message } if message == "request rejected"));
+        assert!(matches!(&err, LiterLlmError::ContextWindowExceeded { message, ..} if message == "request rejected"));
     }
 
     #[test]
@@ -1597,7 +1597,7 @@ mod error_tests {
             None,
             false,
         );
-        assert!(matches!(&err, LiterLlmError::ContentPolicy { message } if message == "request rejected"));
+        assert!(matches!(&err, LiterLlmError::ContentPolicy { message, ..} if message == "request rejected"));
     }
 
     #[test]
@@ -1609,7 +1609,7 @@ mod error_tests {
             None,
             false,
         );
-        assert!(matches!(&err, LiterLlmError::ContentPolicy { message } if message == "request rejected"));
+        assert!(matches!(&err, LiterLlmError::ContentPolicy { message, ..} if message == "request rejected"));
     }
 
     #[test]
@@ -1617,7 +1617,7 @@ mod error_tests {
         // The code is the authoritative signal; the body is kept as the message.
         let body = r#"{"error":{"code":"insufficient_quota","message":42}}"#;
         let err = LiterLlmError::from_status(429, body, None, false);
-        assert!(matches!(&err, LiterLlmError::ProviderQuotaExceeded { status: 429, message } if message == body));
+        assert!(matches!(&err, LiterLlmError::ProviderQuotaExceeded { status: 429, message, ..} if message == body));
         let err = LiterLlmError::from_status(429, r#"{"error":{"code":"insufficient_quota"}}"#, None, false);
         assert!(matches!(err, LiterLlmError::ProviderQuotaExceeded { status: 429, .. }));
     }

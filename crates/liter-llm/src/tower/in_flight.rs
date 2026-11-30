@@ -38,6 +38,7 @@ impl InFlightLimitLayer {
                 return Err(LiterLlmError::BadRequest {
                     message: "max_in_flight must be greater than zero".into(),
                     status: 400,
+                    upstream: None,
                 });
             }
             Some(max) => Some(Arc::new(Semaphore::new(max))),

@@ -132,6 +132,7 @@ impl Provider for AzureProvider {
                           (or AZURE_ENDPOINT as a fallback)."
                     .into(),
                 status: 400,
+                upstream: None,
             });
         }
         Ok(())

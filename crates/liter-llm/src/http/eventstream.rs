@@ -62,6 +62,7 @@ where
             max_response_bytes: None,
             timeout: None,
             invalid_key_as_400: false,
+            provider: None,
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],

@@ -140,6 +140,7 @@ impl HttpProbeHealthChecker {
         let client = builder.build().map_err(|e| LiterLlmError::BadRequest {
             message: format!("failed to build HTTP client for health checker: {e}"),
             status: 500,
+            upstream: None,
         })?;
         Ok(Self {
             client,
@@ -334,6 +335,7 @@ where
                 message: "provider is unhealthy (health check failed)".into(),
                 status: 503,
                 retry_after: None,
+                upstream: None,
             }));
         }
         self.inner.poll_ready(cx)
@@ -346,6 +348,7 @@ where
                     message: "provider is unhealthy (health check failed)".into(),
                     status: 503,
                     retry_after: None,
+                    upstream: None,
                 })
             });
         }
@@ -493,6 +496,7 @@ where
                 message: "service is unhealthy (health check failed)".into(),
                 status: 503,
                 retry_after: None,
+                upstream: None,
             }));
         }
         self.inner.poll_ready(cx)
@@ -505,6 +509,7 @@ where
                     message: "service is unhealthy (health check failed)".into(),
                     status: 503,
                     retry_after: None,
+                    upstream: None,
                 })
             });
         }
@@ -591,6 +596,7 @@ mod tests {
                         message: "probe failed".into(),
                         status: 503,
                         retry_after: None,
+                        upstream: None,
                     }),
                     ScriptedOutcome::EndpointNotSupported => Err(LiterLlmError::EndpointNotSupported {
                         endpoint: "list_models".into(),

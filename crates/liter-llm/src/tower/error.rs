@@ -32,6 +32,7 @@ impl From<CircuitOpenError> for crate::error::LiterLlmError {
             message: e.to_string(),
             status: 503,
             retry_after: None,
+            upstream: None,
         }
     }
 }

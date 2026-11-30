@@ -892,7 +892,7 @@ fn gemini_stream_invalid_api_key_is_authentication() {
     let event = r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}"#;
     let err = provider().parse_stream_event(event).unwrap_err();
     assert!(
-        matches!(&err, crate::error::LiterLlmError::Authentication { status: 400, message }
+        matches!(&err, crate::error::LiterLlmError::Authentication { status: 400, message, ..}
             if message == "API key not valid. Please pass a valid API key."),
         "got: {err:?}"
     );

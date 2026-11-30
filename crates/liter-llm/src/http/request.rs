@@ -43,6 +43,24 @@ fn redact_sensitive_values(message: &str, sensitive_values: &[&str]) -> String {
         })
 }
 
+/// Copy reply headers for [`crate::error::UpstreamError`], redacting request credentials.
+///
+/// `Set-Cookie` is dropped: it carries credentials of its own that the request's
+/// sensitive values cannot identify.
+fn upstream_headers(headers: &http::HeaderMap, sensitive_values: &[&str]) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .filter(|(name, _)| !name.as_str().eq_ignore_ascii_case("set-cookie"))
+        .filter_map(|(name, value)| {
+            let value = value.to_str().ok()?;
+            Some((
+                name.as_str().to_owned(),
+                redact_sensitive_values(value, sensitive_values),
+            ))
+        })
+        .collect()
+}
+
 /// Extract an optional `Retry-After` delay from response headers.
 pub(crate) fn retry_after_from_headers(headers: &http::HeaderMap) -> Option<std::time::Duration> {
     if let Some(value) = headers
@@ -86,6 +104,7 @@ pub(crate) async fn with_retry(
             retry_policy: retry::default_retry_policy(),
             default_headers: &[],
             request_headers: &[],
+            provider: None,
         },
         &[],
         || transport.execute(request.clone()),
@@ -126,11 +145,13 @@ pub(crate) fn build_request(
     let mut normalized = url::Url::parse(url).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid request URL: {error}"),
         status: 400,
+        upstream: None,
     })?;
     let credentials = take_url_credentials(&mut normalized)?;
     let uri = http::Uri::try_from(normalized.as_str()).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid request URL: {error}"),
         status: 400,
+        upstream: None,
     })?;
     let mut request = http::Request::new(body);
     *request.method_mut() = method;
@@ -189,6 +210,7 @@ fn take_url_credentials(url: &mut url::Url) -> Result<Option<http::HeaderValue>>
     let authority_error = |detail: &str| LiterLlmError::BadRequest {
         message: format!("the request URL authority cannot drop its credentials: {detail}"),
         status: 400,
+        upstream: None,
     };
     url.set_username("").map_err(|()| authority_error("user name"))?;
     url.set_password(None).map_err(|()| authority_error("password"))?;
@@ -295,6 +317,8 @@ fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Resu
 /// `request_headers` is the per-call headers of [`CallOptions`](crate::CallOptions),
 /// plus its idempotency key. They override a default header of the same name and cannot set
 /// an authentication header.
+///
+/// `provider` is the provider that sends the request, recorded on an upstream error reply.
 #[derive(Clone, Copy)]
 pub(crate) struct ResponseReadOptions<'a> {
     pub max_retries: u32,
@@ -305,6 +329,7 @@ pub(crate) struct ResponseReadOptions<'a> {
     pub retry_policy: &'a retry::HttpRetryPolicy,
     pub default_headers: &'a [(String, String)],
     pub request_headers: &'a [(String, String)],
+    pub provider: Option<&'a str>,
 }
 
 /// The request half of a streaming JSON `POST`: where it goes, which headers
@@ -485,6 +510,7 @@ where
         invalid_key_as_400,
         network_rule,
         retry_policy,
+        provider,
         ..
     } = options;
     crate::provider::validate_outbound_url(url).await?;
@@ -538,15 +564,18 @@ where
             continue;
         }
 
+        let headers = upstream_headers(resp.headers(), sensitive_values);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             sensitive_values,
         );
-        return Err(LiterLlmError::from_status(
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers);
+        return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,
             server_retry_after,
             invalid_key_as_400,
+            detail,
         ));
     }
 }
@@ -562,6 +591,7 @@ fn default_options(max_retries: u32) -> ResponseReadOptions<'static> {
         retry_policy: retry::default_retry_policy(),
         default_headers: &[],
         request_headers: &[],
+        provider: None,
     }
 }
 
@@ -823,6 +853,7 @@ pub(crate) async fn post_multipart_bounded(
         timeout,
         invalid_key_as_400,
         network_rule,
+        provider,
         ..
     } = options;
     crate::provider::validate_outbound_url(url).await?;
@@ -855,15 +886,18 @@ pub(crate) async fn post_multipart_bounded(
     if !resp.status().is_success() {
         let server_retry_after = retry_after_from_headers(resp.headers());
         let secrets = sensitive_header_values(auth_header, extra_headers);
+        let headers = upstream_headers(resp.headers(), &secrets);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             &secrets,
         );
-        return Err(LiterLlmError::from_status(
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers);
+        return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,
             server_retry_after,
             invalid_key_as_400,
+            detail,
         ));
     }
 

@@ -94,7 +94,7 @@ pub use bindings::{ClientOptions, create_client, create_client_from_json};
 // ~keep ManagedClient requires both native HTTP and Tower middleware.
 #[cfg(all(feature = "native-http", feature = "tower"))]
 pub use client::managed::ManagedClient;
-pub use error::{LiterLlmError, Result};
+pub use error::{LiterLlmError, Result, UpstreamError};
 // ~keep Export only Tower config DTOs at root; Layer/Service composition is not FFI-friendly.
 #[cfg(feature = "tower")]
 pub use tower::{BudgetConfig, CacheBackend, CacheConfig, Enforcement, InFlightLimitConfig, RateLimitConfig};

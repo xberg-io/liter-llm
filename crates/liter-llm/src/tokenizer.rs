@@ -165,6 +165,7 @@ pub fn count_tokens(model: &str, text: &str) -> Result<usize> {
     let encoding = tokenizer.encode(text, false).map_err(|e| LiterLlmError::BadRequest {
         message: format!("tokenization failed: {e}"),
         status: 400,
+        upstream: None,
     })?;
     Ok(encoding.get_ids().len())
 }
@@ -209,6 +210,7 @@ pub fn count_request_tokens(model: &str, req: &ChatCompletionRequest) -> Result<
         let encoding = tokenizer.encode(t, false).map_err(|e| LiterLlmError::BadRequest {
             message: format!("tokenization failed: {e}"),
             status: 400,
+            upstream: None,
         })?;
         Ok(encoding.get_ids().len())
     };

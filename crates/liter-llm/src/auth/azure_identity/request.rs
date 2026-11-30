@@ -57,6 +57,7 @@ pub(super) fn outbound_client(
                               only the client this crate builds checks resolved addresses"
                         .into(),
                     status: 400,
+                    upstream: None,
                 });
             }
             // ~keep A caller-supplied transport keeps its own deadline and proxies.

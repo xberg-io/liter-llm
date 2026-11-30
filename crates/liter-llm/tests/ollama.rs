@@ -230,7 +230,7 @@ async fn error_body_becomes_a_typed_error_with_ollama_message() {
         .await
         .expect_err("404 is an error");
     assert!(
-        matches!(&error, LiterLlmError::NotFound { message } if message == "model \"nope\" not found, try pulling it first"),
+        matches!(&error, LiterLlmError::NotFound { message, .. } if message == "model \"nope\" not found, try pulling it first"),
         "got {error:?}"
     );
 }
@@ -436,7 +436,7 @@ async fn error_text_of_another_provider_is_the_raw_body() {
         .await
         .expect_err("404 is an error");
     assert!(
-        matches!(&error, LiterLlmError::NotFound { message } if message == raw),
+        matches!(&error, LiterLlmError::NotFound { message, ..} if message == raw),
         "got {error:?}"
     );
 }
@@ -995,7 +995,7 @@ const NOT_FOUND_TEXT: &str = "model \"nope\" not found, try pulling it first";
 
 fn assert_ollama_text(error: LiterLlmError, entry_point: &str) {
     assert!(
-        matches!(&error, LiterLlmError::NotFound { message } if message == NOT_FOUND_TEXT),
+        matches!(&error, LiterLlmError::NotFound { message, ..} if message == NOT_FOUND_TEXT),
         "{entry_point}: got {error:?}"
     );
 }
