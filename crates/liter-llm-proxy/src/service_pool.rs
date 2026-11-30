@@ -70,6 +70,15 @@ pub struct ServicePool {
     /// Shared per-key calendar-month budget ledger, retained for the same
     /// reason as `key_limit_layer`.
     budget_ledger: Arc<PerKeyBudgetLedger>,
+    /// Shared `[budget]` accumulator (global and per-model spend), retained so
+    /// every model group's `BudgetLayer` charges the same counters instead of
+    /// each getting its own `BudgetState` and multiplying `global_limit` by the
+    /// number of groups.
+    ///
+    /// ~keep The configured limits are baked into each `BudgetLayer` at startup,
+    /// ~keep so a config reload only swaps `ProxyConfig`: changing `[budget]`
+    /// ~keep requires a restart (the watcher cannot rewire live layers).
+    budget_state: Arc<BudgetState>,
     /// The guardrail set built from `[[guardrails]]`, layered into every
     /// model's stack above and retained so [`AppState`] can hand the *same*
     /// registry to the realtime WebSocket path.
@@ -120,6 +129,21 @@ impl ServicePool {
         let key_limit_layer = Arc::new(KeyLimitLayer::new(build_key_limits(&config.keys)));
         let budget_ledger = Arc::new(PerKeyBudgetLedger::new(&config.keys));
 
+        // ~keep One accumulator for the whole pool, created here rather than in
+        // ~keep `build_service_stack`: that runs once per model group, so a state
+        // ~keep built there would cap each group separately and make the effective
+        // ~keep `[budget] global_limit` N times the configured value (issue #522).
+        let budget_state = Arc::new(BudgetState::new());
+
+        // ~keep Borrowed, not cloned: the pool owns the instances and this bundle
+        // ~keep hands the exact same handles to every group's stack builder.
+        let shared = SharedStackState {
+            key_limit_layer: &key_limit_layer,
+            budget_ledger: &budget_ledger,
+            budget_state: &budget_state,
+            guardrails: &guardrails,
+        };
+
         // ~keep Built once and cloned per group below: `RoutingStrategy` is global
         // ~keep (see `RoutingConfig` docs), and cloning is cheap (an Arc bump for
         // ~keep `Semantic`, a small Vec copy for `WeightedRandom`) next to rebuilding
@@ -137,14 +161,7 @@ impl ServicePool {
                 default_client = Some(Arc::clone(&client_arc));
             }
 
-            let svc = build_service_stack(
-                config,
-                base,
-                usage_sink.clone(),
-                &key_limit_layer,
-                &budget_ledger,
-                &guardrails,
-            );
+            let svc = build_service_stack(config, base, usage_sink.clone(), &shared);
 
             services.insert(name.clone(), SyncBoxService { inner: Mutex::new(svc) });
             clients.insert(name.clone(), client_arc);
@@ -156,6 +173,7 @@ impl ServicePool {
             default_client,
             key_limit_layer,
             budget_ledger,
+            budget_state,
             guardrails,
         })
     }
@@ -184,9 +202,24 @@ impl ServicePool {
     /// Accumulated state survives: the budget ledger swaps only its configured
     /// caps, and the rpm/tpm sliding-window counters are untouched. A reload
     /// therefore cannot be used to reset a tenant's month-to-date spend.
+    ///
+    /// This covers `[[keys]]` only. `[budget]` limits are baked into each live
+    /// `BudgetLayer` at startup and are not applied on reload — changing
+    /// `[budget]` requires a restart.
     pub fn update_key_limits(&self, keys: &[VirtualKeyConfig]) {
         self.key_limit_layer.update_limits(keys);
         self.budget_ledger.update_limits(keys);
+    }
+
+    /// The single `[budget]` accumulator every model group's `BudgetLayer`
+    /// records spend into.
+    ///
+    /// Returned so callers can read cumulative global/per-model spend (the same
+    /// `Arc` the middleware charges) and so the one-state-per-pool contract is
+    /// testable rather than observable only through rejections.
+    #[must_use]
+    pub fn budget_state(&self) -> Arc<BudgetState> {
+        Arc::clone(&self.budget_state)
     }
 
     /// Clone and return a Tower service stack for the given model name.
@@ -574,6 +607,19 @@ impl CredentialProvider for MissingProviderCredentials {
     }
 }
 
+/// Handles to the state shared by every model group's Tower stack.
+///
+/// `ServicePool::from_config` builds one of these and layers the same instances
+/// into each group, so per-key limits, per-key spend, `[budget]` spend and
+/// guardrails stay pool-wide. Bundled into one struct so `build_service_stack`
+/// receives a single handle rather than four independent references.
+struct SharedStackState<'a> {
+    key_limit_layer: &'a KeyLimitLayer,
+    budget_ledger: &'a Arc<PerKeyBudgetLedger>,
+    budget_state: &'a Arc<BudgetState>,
+    guardrails: &'a Arc<GuardrailRegistry>,
+}
+
 /// Compose the Tower middleware stack, following the same layering order as
 /// `managed.rs:build_service_stack`:
 ///
@@ -584,7 +630,8 @@ impl CredentialProvider for MissingProviderCredentials {
 /// 5. KeyLimit (per-virtual-key rpm/tpm — see issue #71)
 /// 6. Per-key budget ledger (calendar-month, per-virtual-key — see issue #71)
 /// 7. CostTracking
-/// 8. Budget (global/per-model, from `[budget]`)
+/// 8. Budget (global/per-model, from `[budget]` — one `BudgetState` shared by
+///    every model group, passed in by the caller)
 /// 9. Guardrail (from `[[guardrails]]`, conditional on a non-empty set)
 /// 10. Tracing
 /// 11. HooksLayer with usage sink (outermost, conditional on `usage_sink.is_some()`)
@@ -601,9 +648,7 @@ fn build_service_stack(
     config: &ProxyConfig,
     base: Bcs,
     usage_sink: Option<Arc<dyn UsageSinkErased>>,
-    key_limit_layer: &KeyLimitLayer,
-    budget_ledger: &Arc<PerKeyBudgetLedger>,
-    guardrails: &Arc<GuardrailRegistry>,
+    shared: &SharedStackState<'_>,
 ) -> Bcs {
     let mut svc: Bcs = base;
 
@@ -641,11 +686,11 @@ fn build_service_stack(
         svc = tower::util::BoxCloneService::new(layer.layer(svc));
     }
 
-    svc = tower::util::BoxCloneService::new(key_limit_layer.layer(svc));
+    svc = tower::util::BoxCloneService::new(shared.key_limit_layer.layer(svc));
 
     // ~keep Hard enforcement: mirrors the pre-existing `KeyLimitService` budget
     // ~keep check it replaces, which always rejected (no soft mode for per-key budgets).
-    let budget_ledger_layer = BudgetLedgerLayer::new(Arc::clone(budget_ledger), Enforcement::Hard);
+    let budget_ledger_layer = BudgetLedgerLayer::new(Arc::clone(shared.budget_ledger), Enforcement::Hard);
     svc = tower::util::BoxCloneService::new(budget_ledger_layer.layer(svc));
 
     if config.general.enable_cost_tracking {
@@ -662,7 +707,10 @@ fn build_service_stack(
             model_limits: budget_cfg.model_limits.clone(),
             enforcement,
         };
-        let state = Arc::new(BudgetState::new());
+        // ~keep `budget_state` is shared across every group (see from_config), so
+        // ~keep global spend is accumulated once per proxy rather than once per
+        // ~keep model group.
+        let state = Arc::clone(shared.budget_state);
         let layer = BudgetLayer::new(tower_budget_cfg, state);
         svc = tower::util::BoxCloneService::new(layer.layer(svc));
     }
@@ -671,8 +719,8 @@ fn build_service_stack(
     // ~keep per-request request serialization. This is safe only because
     // ~keep `build_registry` makes an empty registry mean "the operator configured
     // ~keep none" and never "some entry failed to build" — it aborts startup instead.
-    if !guardrails.is_empty() {
-        let layer = GuardrailLayer::with_registry(Arc::clone(guardrails));
+    if !shared.guardrails.is_empty() {
+        let layer = GuardrailLayer::with_registry(Arc::clone(shared.guardrails));
         svc = tower::util::BoxCloneService::new(layer.layer(svc));
     }
 
@@ -935,6 +983,98 @@ interval_secs = 10
         let pool = ServicePool::from_config(&config, None).expect("should build with middleware");
         assert!(pool.has_any_service());
         assert!(pool.get_service("gpt").is_ok());
+    }
+
+    fn chat_for_model(model: &str, content: &str) -> LlmRequest {
+        let chat = serde_json::from_value(serde_json::json!({
+            "model": model,
+            "messages": [{ "role": "user", "content": content }],
+        }))
+        .expect("chat request fixture should deserialize");
+        LlmRequest::Chat(chat)
+    }
+
+    /// `[budget] global_limit` must cap spend across the whole proxy, not once
+    /// per model group: `ServicePool::from_config` builds a separate Tower
+    /// stack for every model name, and a `BudgetState` per stack made the
+    /// effective cap N times the configured value with N model groups.
+    #[tokio::test]
+    async fn global_budget_limit_is_shared_across_model_groups() {
+        use tower::ServiceExt;
+
+        let upstream = wiremock::MockServer::start().await;
+        // 100k prompt + 50k completion at gpt-4o pricing is $0.75.
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "probe",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "gpt-4o",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 100_000, "completion_tokens": 50_000, "total_tokens": 150_000},
+            })))
+            .mount(&upstream)
+            .await;
+
+        let config = ProxyConfig::from_toml_str(&format!(
+            r#"
+[[models]]
+name = "model-a"
+provider_model = "openai/gpt-4o"
+api_key = "sk-a"
+base_url = "{}"
+
+[[models]]
+name = "model-b"
+provider_model = "openai/gpt-4o"
+api_key = "sk-b"
+base_url = "{}"
+
+[budget]
+global_limit = 1.0
+enforcement = "hard"
+"#,
+            upstream.uri(),
+            upstream.uri()
+        ))
+        .expect("valid TOML");
+
+        let pool = ServicePool::from_config(&config, None).expect("pool should build");
+
+        pool.get_service("model-a")
+            .expect("service for model-a")
+            .oneshot(chat_for_model("gpt-4o", "first"))
+            .await
+            .expect("the first group starts with the full global budget");
+        pool.get_service("model-b")
+            .expect("service for model-b")
+            .oneshot(chat_for_model("gpt-4o", "second"))
+            .await
+            .expect("the second group is still under the global limit after $0.75 of spend");
+
+        let spend = pool.budget_state().global_spend();
+        assert!(
+            spend > 1.0,
+            "both model groups must charge the same accumulator, got ${spend}"
+        );
+
+        // Spend is now $1.50 across both groups, above the $1.00 global limit.
+        let error = pool
+            .get_service("model-b")
+            .expect("service for model-b")
+            .oneshot(chat_for_model("gpt-4o", "third"))
+            .await
+            .expect_err("a shared global budget must reject the second group once the sum exceeds the limit");
+
+        assert!(
+            matches!(error, LiterLlmError::BudgetExceeded { .. }),
+            "expected BudgetExceeded from the shared budget state, got: {error:?}"
+        );
+        assert_eq!(
+            upstream.received_requests().await.expect("recorded requests").len(),
+            2,
+            "the over-budget request must be rejected before reaching upstream"
+        );
     }
 
     /// Regression test for the "extra deployments are silently dropped" gap:
