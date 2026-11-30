@@ -553,7 +553,7 @@ async fn router_fallback_stops_on_non_transient_error() {
 
 /// Guards against a tower layer regressing to a cost path that ignores
 /// cache-write pricing: every USD computation under `src/tower` must call
-/// `cost::usage_cost`.
+/// `cost::usage_cost` or its per-client `cost::usage_cost_with_source` variant.
 ///
 /// The needles are `concat!`-built so this test's own source does not count as
 /// a match. Comment lines are skipped so documentation links do not trip it.
@@ -572,7 +572,7 @@ fn tower_cost_paths_route_through_the_shared_helper() {
     }
 
     let forbidden = concat!("completion", "_cost");
-    let required = concat!("usage", "_cost(");
+    let required = concat!("usage", "_cost");
     let expected_sites = [
         "tower/cost.rs",
         "tower/hooks.rs",

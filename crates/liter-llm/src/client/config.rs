@@ -4,6 +4,7 @@ use std::time::Duration;
 use secrecy::SecretString;
 
 use crate::auth::CredentialProvider;
+use crate::cost::PricingSource;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::error::{LiterLlmError, Result};
 use crate::http::transport::TransportConfig;
@@ -90,6 +91,18 @@ pub struct ClientConfig {
     /// name, so `chat-prod` hides an `o3` model. Set this through
     /// [`ClientConfigBuilder::reasoning`]. `None` keeps the name-prefix heuristic.
     pub(crate) reasoning: Option<bool>,
+
+    /// Optional caller-supplied pricing source for cost accounting.
+    ///
+    /// Cost, budget and cost-rate-limit middleware consult this before the
+    /// embedded catalog, so a client can apply negotiated rates or price
+    /// models the catalog does not know. When `None`, those layers use the
+    /// embedded catalog and any installed runtime overlay.
+    ///
+    /// Set via [`ClientConfigBuilder::pricing_source`] or
+    /// [`ClientBuilder::pricing_source`](crate::ClientBuilder::pricing_source);
+    /// read via [`ClientConfig::pricing_source`].
+    pub(crate) pricing: Option<Arc<dyn PricingSource>>,
 
     /// Configuration for the response cache Tower middleware layer.
     ///
@@ -207,6 +220,7 @@ impl ClientConfig {
             extra_headers: Vec::new(),
             credential_provider: None,
             reasoning: None,
+            pricing: None,
             load_env: true,
             transport: TransportConfig::default(),
             bedrock_region: None,
@@ -241,6 +255,13 @@ impl ClientConfig {
     pub fn headers(&self) -> &[(String, String)] {
         &self.extra_headers
     }
+
+    /// The caller-supplied pricing source, or `None` when cost accounting uses
+    /// the embedded catalog and any installed runtime overlay.
+    #[must_use]
+    pub fn pricing_source(&self) -> Option<&Arc<dyn PricingSource>> {
+        self.pricing.as_ref()
+    }
 }
 
 /// Note: intentionally does *not* implement `Debug` so the secret key is never
@@ -267,6 +288,7 @@ impl std::fmt::Debug for ClientConfig {
                 &self.credential_provider.as_ref().map(|_| "[configured]"),
             )
             .field("reasoning", &self.reasoning)
+            .field("pricing", &self.pricing.as_ref().map(|_| "[configured]"))
             .field("bedrock_region", &self.bedrock_region)
             .field("bedrock_cross_region_prefix", &self.bedrock_cross_region_prefix)
             .field(
@@ -416,6 +438,16 @@ impl ClientConfigBuilder {
     /// decides. Has no effect on providers other than Azure.
     pub fn reasoning(mut self, enabled: bool) -> Self {
         self.config.reasoning = Some(enabled);
+        self
+    }
+
+    /// Set a caller-supplied pricing source for cost accounting.
+    ///
+    /// Cost, budget and cost-rate-limit middleware consult the source before
+    /// the embedded catalog, falling back to the catalog when it returns
+    /// `None`. See [`PricingSource`].
+    pub fn pricing_source(mut self, source: Arc<dyn PricingSource>) -> Self {
+        self.config.pricing = Some(source);
         self
     }
 

@@ -603,16 +603,14 @@ pub fn completion_cost_with_cache_details(
     cache_creation_tokens: u64,
     completion_tokens: u64,
 ) -> Option<f64> {
-    with_active_registry(|reg| {
-        compute_cost_in(
-            reg,
-            model,
-            prompt_tokens,
-            cached_tokens,
-            cache_creation_tokens,
-            completion_tokens,
-        )
-    })
+    source::compute_cost_for(
+        None,
+        model,
+        prompt_tokens,
+        cached_tokens,
+        cache_creation_tokens,
+        completion_tokens,
+    )
 }
 
 /// Calculate the estimated cost of a [`Usage`] block, including prompt-cache
@@ -632,16 +630,7 @@ pub fn completion_cost_with_cache_details(
 #[cfg_attr(alef, alef(skip))]
 #[must_use]
 pub fn usage_cost(model: &str, usage: &Usage) -> Option<f64> {
-    let details = usage.prompt_tokens_details.as_ref();
-    let cached_tokens = details.map_or(0, |details| details.cached_tokens);
-    let cache_creation_tokens = details.map_or(0, |details| details.cache_creation_tokens);
-    completion_cost_with_cache_details(
-        model,
-        usage.prompt_tokens,
-        cached_tokens,
-        cache_creation_tokens,
-        usage.completion_tokens,
-    )
+    source::usage_cost_with_source(None, model, usage)
 }
 
 /// [`completion_cost_with_cache`], factored to operate over an explicit
@@ -984,6 +973,9 @@ fn with_active_registry<T>(mut f: impl FnMut(&HashMap<String, ModelPricing>) -> 
     }
     f(registry()?)
 }
+
+mod source;
+pub use source::{PricingSource, usage_cost_with_source};
 
 pub mod refresh;
 pub use refresh::{

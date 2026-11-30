@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::*;
 use crate::tower::service::LlmService;
 use crate::tower::tests_common::{
-    CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req,
+    CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, InternalModelPricingSource, MockClient, cache_priced_usage, chat_req,
 };
 use crate::tower::types::LlmRequest;
 
@@ -13,6 +13,53 @@ fn build_service(config: BudgetConfig, state: Arc<BudgetState>) -> BudgetService
     let layer = BudgetLayer::new(config, state);
     let inner = LlmService::new(MockClient::ok());
     layer.layer(inner)
+}
+
+/// A caller-supplied source changes what a budget records for one client: the
+/// catalog does not price `"internal-model"`, so the default layer records
+/// nothing while a sourced layer records the source's $0.02 for the mock
+/// client's 10 prompt + 5 completion tokens ($0.001 and $0.002 per token).
+#[tokio::test]
+async fn budget_layer_records_spend_priced_by_the_clients_source() {
+    let sourced_state = Arc::new(BudgetState::new());
+    let config = BudgetConfig {
+        global_limit: Some(1.0),
+        enforcement: Enforcement::Hard,
+        ..Default::default()
+    };
+    let layer =
+        BudgetLayer::with_pricing_source(config, Arc::clone(&sourced_state), Arc::new(InternalModelPricingSource));
+    let mut sourced = layer.layer(LlmService::new(MockClient::ok()));
+    sourced
+        .call(LlmRequest::Chat(chat_req("internal-model")))
+        .await
+        .expect("priced call should succeed");
+
+    assert!(
+        (sourced_state.global_spend() - 0.02).abs() < 1e-9,
+        "expected $0.02 from the caller source, got ${}",
+        sourced_state.global_spend()
+    );
+
+    let catalog_state = Arc::new(BudgetState::new());
+    let mut catalog = build_service(
+        BudgetConfig {
+            global_limit: Some(1.0),
+            enforcement: Enforcement::Hard,
+            ..Default::default()
+        },
+        Arc::clone(&catalog_state),
+    );
+    catalog
+        .call(LlmRequest::Chat(chat_req("internal-model")))
+        .await
+        .expect("unpriced call should still succeed");
+
+    assert_eq!(
+        catalog_state.global_spend(),
+        0.0,
+        "the catalog-only layer must record no spend for an unknown model"
+    );
 }
 
 #[tokio::test]
@@ -442,6 +489,7 @@ fn record_usage_prices_cache_creation_tokens() {
         &state,
         CACHE_PRICED_MODEL,
         Some(&cache_priced_usage()),
+        None,
     );
 
     assert!((state.global_spend() - CACHE_PRICED_USAGE_COST).abs() < 1e-12);

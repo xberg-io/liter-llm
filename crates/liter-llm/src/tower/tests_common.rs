@@ -185,6 +185,23 @@ pub struct MockClient {
     pub call_count: Arc<AtomicUsize>,
 }
 
+/// Pricing source that prices exactly `"internal-model"`, which the catalog
+/// does not know, at $0.001 per input token and $0.002 per output token.
+///
+/// A layer test that sees a recorded cost for this model proves the layer
+/// consulted the client's source instead of the catalog.
+pub struct InternalModelPricingSource;
+
+impl crate::cost::PricingSource for InternalModelPricingSource {
+    fn price(&self, model: &str) -> Option<crate::cost::ModelPricing> {
+        (model == "internal-model").then(|| crate::cost::ModelPricing {
+            input_cost_per_token: 1e-3,
+            output_cost_per_token: 2e-3,
+            ..Default::default()
+        })
+    }
+}
+
 pub fn make_chat_response(model: &str) -> ChatCompletionResponse {
     ChatCompletionResponse {
         id: "test-id".into(),

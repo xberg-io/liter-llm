@@ -609,3 +609,73 @@ async fn list_catalog_models_layers_the_overlay_over_the_embedded_catalog() {
     assert_eq!(list_catalog_models(None).len(), embedded_count);
     assert!(list_catalog_models(Some(MARKER_PROVIDER)).is_empty());
 }
+
+/// An overlay row marked as unknown must not turn an embedded priced model into
+/// "unknown cost" for a caller source that returns `None`: the catalog fallback
+/// has to keep walking to the embedded row, exactly as the catalog-only path does.
+#[tokio::test]
+async fn an_unknown_overlay_row_falls_back_to_the_embedded_price() {
+    struct NoSource;
+
+    impl PricingSource for NoSource {
+        fn price(&self, _model: &str) -> Option<ModelPricing> {
+            None
+        }
+    }
+
+    let _guard = OVERLAY_TEST_LOCK.lock().await;
+    clear_catalog_overlay();
+
+    let usage = crate::types::Usage {
+        prompt_tokens: 1_000,
+        completion_tokens: 500,
+        total_tokens: 1_500,
+        prompt_tokens_details: None,
+        completion_tokens_details: None,
+    };
+    let Some(embedded_cost) = usage_cost("openai/gpt-4o", &usage) else {
+        panic!("the embedded catalog must price openai/gpt-4o");
+    };
+
+    let overlay = format!(
+        r#"{{
+            "$provenance": {{
+                "source": "test/source.json",
+                "source_sha256": "{}",
+                "fetched": "2026-10-09",
+                "library_version": "2.2.0"
+            }},
+            "$schema_version": 1,
+            "providers": {{
+                "openai": {{
+                    "models": {{
+                        "gpt-4o": {{
+                            "limit": {{ "context": 128000 }},
+                            "mode": "chat",
+                            "capabilities": {{
+                                "vision": false, "function_calling": false, "reasoning": false,
+                                "structured_output": false, "audio_input": false, "audio_output": false,
+                                "prompt_caching": false
+                            }}
+                        }}
+                    }}
+                }}
+            }}
+        }}"#,
+        "0".repeat(64)
+    );
+    install_catalog_overlay_from_str(&overlay).expect("overlay must install");
+
+    assert_eq!(
+        usage_cost("openai/gpt-4o", &usage),
+        Some(embedded_cost),
+        "the catalog-only path must keep the embedded price for an unknown overlay row"
+    );
+    assert_eq!(
+        usage_cost_with_source(Some(&NoSource), "openai/gpt-4o", &usage),
+        Some(embedded_cost),
+        "a source that returns None must not turn an unknown overlay row into an unknown cost"
+    );
+
+    clear_catalog_overlay();
+}

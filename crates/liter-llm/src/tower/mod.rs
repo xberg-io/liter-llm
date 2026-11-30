@@ -136,7 +136,7 @@ pub use cache_singleflight::{
 };
 pub use circuit::{CircuitLayer, CircuitPolicy, CircuitService, CircuitState, ExponentialBackoffCircuit};
 pub use cooldown::{CooldownLayer, CooldownService};
-pub use cost::{CostTrackingLayer, CostTrackingService, observe_stream_usage};
+pub use cost::{CostTrackingLayer, CostTrackingService, SourcedCostTrackingLayer, observe_stream_usage};
 pub use fallback::{FallbackLayer, FallbackService};
 pub use fallback_chain::{DefaultRetryPolicy, FallbackChainLayer, FallbackChainService, RetryClass, RetryPolicy};
 pub use guardrail::{GuardrailLayer, GuardrailService, TENANT_ID_METADATA_KEY};

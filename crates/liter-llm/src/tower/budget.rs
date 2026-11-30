@@ -61,6 +61,7 @@ use super::cost::observe_stream_usage;
 use super::types::{LlmRequest, LlmRequestKind, LlmResponse};
 use crate::client::BoxFuture;
 use crate::cost;
+use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::types::Usage;
 
@@ -550,6 +551,7 @@ pub(crate) fn user_id_of(req: &LlmRequest) -> Option<&str> {
 pub struct BudgetLedgerLayer<L: BudgetLedger> {
     ledger: Arc<L>,
     enforcement: Enforcement,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl<L: BudgetLedger> BudgetLedgerLayer<L> {
@@ -560,7 +562,24 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
     #[cfg_attr(alef, alef(skip))]
     #[must_use]
     pub fn new(ledger: Arc<L>, enforcement: Enforcement) -> Self {
-        Self { ledger, enforcement }
+        Self {
+            ledger,
+            enforcement,
+            pricing: None,
+        }
+    }
+
+    /// Create a layer backed by `ledger` that prices through `pricing`, falling
+    /// back to the embedded catalog when it returns `None`.
+    // ~keep See the `alef(skip)` note on `new`.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn with_pricing_source(ledger: Arc<L>, enforcement: Enforcement, pricing: Arc<dyn PricingSource>) -> Self {
+        Self {
+            ledger,
+            enforcement,
+            pricing: Some(pricing),
+        }
     }
 }
 
@@ -572,6 +591,7 @@ impl<L: BudgetLedger, S> Layer<S> for BudgetLedgerLayer<L> {
             inner,
             ledger: Arc::clone(&self.ledger),
             enforcement: self.enforcement,
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -582,6 +602,7 @@ pub struct BudgetLedgerService<L: BudgetLedger, S> {
     inner: S,
     ledger: Arc<L>,
     enforcement: Enforcement,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
@@ -590,6 +611,7 @@ impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
             inner: self.inner.clone(),
             ledger: Arc::clone(&self.ledger),
             enforcement: self.enforcement,
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -705,6 +727,7 @@ fn microcents_to_usd(mc: u64) -> f64 {
 pub struct BudgetLayer {
     config: BudgetConfig,
     state: Arc<BudgetState>,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 #[cfg_attr(alef, alef(skip))]
@@ -715,7 +738,22 @@ impl BudgetLayer {
     /// (e.g. dashboard queries, manual resets).
     #[must_use]
     pub fn new(config: BudgetConfig, state: Arc<BudgetState>) -> Self {
-        Self { config, state }
+        Self {
+            config,
+            state,
+            pricing: None,
+        }
+    }
+
+    /// Create a budget layer that prices spend through `pricing`, falling back
+    /// to the embedded catalog when it returns `None`.
+    #[must_use]
+    pub fn with_pricing_source(config: BudgetConfig, state: Arc<BudgetState>, pricing: Arc<dyn PricingSource>) -> Self {
+        Self {
+            config,
+            state,
+            pricing: Some(pricing),
+        }
     }
 }
 
@@ -727,6 +765,7 @@ impl<S> Layer<S> for BudgetLayer {
             inner,
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -737,6 +776,7 @@ pub struct BudgetService<S> {
     inner: S,
     config: BudgetConfig,
     state: Arc<BudgetState>,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl<S: Clone> Clone for BudgetService<S> {
@@ -745,6 +785,7 @@ impl<S: Clone> Clone for BudgetService<S> {
             inner: self.inner.clone(),
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -766,6 +807,7 @@ where
         let model = req.model().unwrap_or("unknown").to_owned();
         let config = self.config.clone();
         let state = Arc::clone(&self.state);
+        let pricing = self.pricing.clone();
 
         if config.enforcement == Enforcement::Hard
             && let Some(err) = check_budget(&config, &state, &model)
@@ -785,18 +827,20 @@ where
                     let model_for_completion = model.clone();
                     let state_for_completion = Arc::clone(&state);
                     let config_for_completion = config.clone();
+                    let pricing_for_completion = pricing.clone();
                     let wrapped = observe_stream_usage(stream, move |usage| {
                         record_usage(
                             &config_for_completion,
                             &state_for_completion,
                             &model_for_completion,
                             usage.as_ref(),
+                            pricing_for_completion.as_deref(),
                         );
                     });
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_usage(&config, &state, &model, other.usage());
+                    record_usage(&config, &state, &model, other.usage(), pricing.as_deref());
                     Ok(other)
                 }
             }
@@ -811,9 +855,15 @@ where
 /// Shared by the non-streaming response path (usage known immediately) and
 /// the `ChatStream` completion callback (usage only known once the stream is
 /// fully consumed).
-fn record_usage(config: &BudgetConfig, state: &BudgetState, model: &str, usage: Option<&Usage>) {
+fn record_usage(
+    config: &BudgetConfig,
+    state: &BudgetState,
+    model: &str,
+    usage: Option<&Usage>,
+    pricing: Option<&dyn PricingSource>,
+) {
     let Some(usage) = usage else { return };
-    let Some(usd) = cost::usage_cost(model, usage) else {
+    let Some(usd) = cost::usage_cost_with_source(pricing, model, usage) else {
         return;
     };
 

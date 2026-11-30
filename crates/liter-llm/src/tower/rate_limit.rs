@@ -31,6 +31,7 @@ use super::cost::observe_stream_usage;
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::BoxFuture;
 use crate::cost;
+use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::types::Usage;
 
@@ -393,6 +394,7 @@ impl CostRateLimitState {
 pub struct CostRateLimitLayer {
     config: CostRateLimitConfig,
     state: Arc<CostRateLimitState>,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl CostRateLimitLayer {
@@ -402,6 +404,18 @@ impl CostRateLimitLayer {
         Self {
             config,
             state: Arc::new(CostRateLimitState::new()),
+            pricing: None,
+        }
+    }
+
+    /// Create a cost-rate-limit layer that prices spend through `pricing`,
+    /// falling back to the embedded catalog when it returns `None`.
+    #[must_use]
+    pub fn with_pricing_source(config: CostRateLimitConfig, pricing: Arc<dyn PricingSource>) -> Self {
+        Self {
+            config,
+            state: Arc::new(CostRateLimitState::new()),
+            pricing: Some(pricing),
         }
     }
 }
@@ -414,6 +428,7 @@ impl<S> Layer<S> for CostRateLimitLayer {
             inner,
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -424,6 +439,7 @@ pub struct CostRateLimitService<S> {
     inner: S,
     config: CostRateLimitConfig,
     state: Arc<CostRateLimitState>,
+    pricing: Option<Arc<dyn PricingSource>>,
 }
 
 impl<S: Clone> Clone for CostRateLimitService<S> {
@@ -432,6 +448,7 @@ impl<S: Clone> Clone for CostRateLimitService<S> {
             inner: self.inner.clone(),
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            pricing: self.pricing.clone(),
         }
     }
 }
@@ -453,6 +470,7 @@ where
         let model = req.model().unwrap_or("unknown").to_owned();
         let config = self.config.clone();
         let state = Arc::clone(&self.state);
+        let pricing = self.pricing.clone();
 
         if let Some(err) = state.check(&config) {
             return Box::pin(async move { Err(err) });
@@ -469,13 +487,19 @@ where
                 LlmResponse::ChatStream(stream) => {
                     let model_for_completion = model.clone();
                     let state_for_completion = Arc::clone(&state);
+                    let pricing_for_completion = pricing.clone();
                     let wrapped = observe_stream_usage(stream, move |usage| {
-                        record_cost_window(&state_for_completion, &model_for_completion, usage.as_ref());
+                        record_cost_window(
+                            &state_for_completion,
+                            pricing_for_completion.as_deref(),
+                            &model_for_completion,
+                            usage.as_ref(),
+                        );
                     });
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_cost_window(&state, &model, other.usage());
+                    record_cost_window(&state, pricing.as_deref(), &model, other.usage());
                     Ok(other)
                 }
             }
@@ -489,9 +513,14 @@ where
 /// Shared by the non-streaming response path (usage known immediately) and
 /// the `ChatStream` completion callback (usage only known once the stream is
 /// fully consumed).
-fn record_cost_window(state: &CostRateLimitState, model: &str, usage: Option<&Usage>) {
+fn record_cost_window(
+    state: &CostRateLimitState,
+    pricing: Option<&dyn PricingSource>,
+    model: &str,
+    usage: Option<&Usage>,
+) {
     let Some(usage) = usage else { return };
-    if let Some(usd) = cost::usage_cost(model, usage) {
+    if let Some(usd) = cost::usage_cost_with_source(pricing, model, usage) {
         state.record(usd);
     }
 }
@@ -501,7 +530,8 @@ mod tests {
 
     use super::*;
     use crate::tower::tests_common::{
-        CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, MockClient, cache_priced_usage, chat_req,
+        CACHE_PRICED_MODEL, CACHE_PRICED_USAGE_COST, InternalModelPricingSource, MockClient, cache_priced_usage,
+        chat_req,
     };
 
     use crate::tower::service::LlmService;
@@ -641,6 +671,34 @@ mod tests {
         svc.call(LlmRequest::Chat(chat_req("gpt-4")))
             .await
             .expect("request under cost limit should succeed");
+    }
+
+    /// The cost window prices spend through the client's source: a $0.02
+    /// response for a catalog-unknown model exhausts a $0.015/minute limit,
+    /// where the catalog-only layer would record nothing and never limit.
+    #[tokio::test]
+    async fn cost_rate_limit_uses_the_clients_pricing_source() {
+        let config = CostRateLimitConfig {
+            max_usd_per_minute: Some(0.015),
+            max_usd_per_hour: None,
+            max_usd_per_day: None,
+        };
+        let layer = CostRateLimitLayer::with_pricing_source(config, Arc::new(InternalModelPricingSource));
+        let inner = LlmService::new(MockClient::ok());
+        let mut svc = layer.layer(inner);
+
+        svc.call(LlmRequest::Chat(chat_req("internal-model")))
+            .await
+            .expect("first call should succeed and record the source-priced spend");
+
+        let err = svc
+            .call(LlmRequest::Chat(chat_req("internal-model")))
+            .await
+            .expect_err("the recorded spend should trip the configured limit");
+        assert!(
+            matches!(err, LiterLlmError::RateLimited { .. }),
+            "expected RateLimited, got {err:?}"
+        );
     }
 
     /// An unlimited cost config allows arbitrarily many requests.
@@ -815,7 +873,7 @@ mod tests {
     #[test]
     fn record_cost_window_prices_cache_creation_tokens() {
         let state = CostRateLimitState::new();
-        record_cost_window(&state, CACHE_PRICED_MODEL, Some(&cache_priced_usage()));
+        record_cost_window(&state, None, CACHE_PRICED_MODEL, Some(&cache_priced_usage()));
 
         let now = CostRateLimitState::now_secs();
         assert!((state.per_minute.spend_usd(now) - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
