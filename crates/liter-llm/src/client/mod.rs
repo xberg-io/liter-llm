@@ -299,8 +299,11 @@ fn parse_chat_stream_event(
     let mut state = state.lock().map_err(|_| LiterLlmError::InternalError {
         message: "chat stream state lock poisoned".into(),
     })?;
-    attribute_chat_model(provider, &mut chunk.model, &state.model);
-    if matches!(provider.name(), "google_ai" | "vertex_ai") {
+    let anthropic_stream = provider.stream_is_anthropic(&state.model);
+    if !anthropic_stream {
+        attribute_chat_model(provider, &mut chunk.model, &state.model);
+    }
+    if matches!(provider.name(), "google_ai" | "vertex_ai") && !anthropic_stream {
         state.model.clone_from(&chunk.model);
         finish_gemini_tool_stream(&mut chunk, &mut state.gemini_tool_call_seen);
         state.tool_calls.renumber(&mut chunk);
@@ -4972,6 +4975,29 @@ mod build_provider_tests {
     fn anthropic_final_stream_usage_is_cumulative() {
         let provider = crate::provider::anthropic::AnthropicProvider::new();
         let cumulative = std::sync::Mutex::new(ChatStreamState::default());
+        let start = r#"{"type":"message_start","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":200}}}"#;
+        let delta = r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}"#;
+
+        parse_chat_stream_event(&provider, &cumulative, start).expect("start event");
+        let final_chunk = parse_chat_stream_event(&provider, &cumulative, delta)
+            .expect("delta event")
+            .expect("final chunk");
+        let usage = final_chunk.usage.expect("final cumulative usage");
+        assert_eq!(usage.prompt_tokens, 310);
+        assert_eq!(usage.completion_tokens, 7);
+        assert_eq!(usage.total_tokens, 317);
+        let details = usage.prompt_tokens_details.expect("cache details");
+        assert_eq!(details.cached_tokens, 200);
+        assert_eq!(details.cache_creation_tokens, 100);
+    }
+
+    #[test]
+    fn vertex_claude_final_stream_usage_is_cumulative() {
+        let provider = crate::provider::vertex::VertexAiProvider::new("test-project", "us-central1");
+        let cumulative = std::sync::Mutex::new(ChatStreamState {
+            model: "vertex_ai/claude-sonnet-4-5".to_owned(),
+            ..Default::default()
+        });
         let start = r#"{"type":"message_start","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":200}}}"#;
         let delta = r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}"#;
 

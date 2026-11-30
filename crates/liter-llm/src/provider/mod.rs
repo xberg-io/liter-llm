@@ -818,6 +818,18 @@ pub(crate) trait Provider: Send + Sync {
         StreamFormat::Sse
     }
 
+    /// Whether `model`'s chat stream uses the Anthropic wire format.
+    ///
+    /// The client then applies the Anthropic stream bookkeeping: it numbers tool calls
+    /// the way OpenAI does and merges the prompt usage of `message_start` with the
+    /// completion usage of `message_delta`. A provider that reaches the Anthropic API for
+    /// only some models (Vertex AI's Claude models) answers for the request model.
+    ///
+    /// Default: `false`.
+    fn stream_is_anthropic(&self, _model: &str) -> bool {
+        false
+    }
+
     /// Whether every complete chat stream from this provider ends with an event that carries a
     /// finish reason, so a stream that ends without one was cut off.
     ///

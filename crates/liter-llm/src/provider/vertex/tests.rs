@@ -98,6 +98,102 @@ fn base_url_custom_location() {
 }
 
 #[test]
+fn base_url_global_location_has_no_region_prefix() {
+    let p = VertexAiProvider::new("my-proj", "global");
+    assert_eq!(
+        p.base_url(),
+        "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global"
+    );
+}
+
+#[test]
+fn build_url_claude_chat_uses_the_anthropic_publisher() {
+    let p = provider();
+    assert_eq!(
+        p.build_url("/chat/completions", "claude-sonnet-4-5"),
+        "https://us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/anthropic/models/claude-sonnet-4-5:rawPredict"
+    );
+}
+
+#[test]
+fn build_stream_url_claude_uses_stream_raw_predict() {
+    let p = provider();
+    assert_eq!(
+        p.build_stream_url("/chat/completions", "claude-sonnet-4-5"),
+        "https://us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/anthropic/models/claude-sonnet-4-5:streamRawPredict"
+    );
+}
+
+#[test]
+fn build_stream_url_claude_global_uses_the_global_host() {
+    let p = VertexAiProvider::new("my-proj", "global");
+    assert_eq!(
+        p.build_stream_url("/chat/completions", "claude-sonnet-4-5"),
+        "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global/publishers/anthropic/models/claude-sonnet-4-5:streamRawPredict"
+    );
+}
+
+#[test]
+fn transform_request_claude_keeps_stream_and_drops_only_the_model() {
+    let mut body = json!({
+        "model": "claude-sonnet-4-5",
+        "stream": true,
+        "messages": [
+            {
+                "role": "system",
+                "content": [{"type": "text", "text": "Be brief.", "cache_control": {"type": "ephemeral"}}]
+            },
+            {"role": "user", "content": "Weather in Paris?"}
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "get_weather",
+                "description": "Current weather",
+                "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}
+            }
+        }]
+    });
+
+    provider()
+        .transform_request(&mut body)
+        .expect("Claude request transform");
+
+    assert_eq!(body["anthropic_version"], "vertex-2023-10-16");
+    assert!(body.get("model").is_none(), "Vertex names the model in the URL: {body}");
+    assert_eq!(body["stream"], json!(true), "Vertex reads stream from the body: {body}");
+    assert_eq!(body["system"][0]["cache_control"], json!({"type": "ephemeral"}));
+    assert_eq!(body["messages"][0]["role"], "user");
+    assert_eq!(body["tools"][0]["name"], "get_weather");
+    assert_eq!(body["tools"][0]["input_schema"]["type"], "object");
+    assert!(body["max_tokens"].is_u64(), "Anthropic requires max_tokens: {body}");
+}
+
+#[test]
+fn transform_request_claude_keeps_reserved_keys_out_of_extra_body() {
+    let mut body = json!({
+        "model": "claude-sonnet-4-5",
+        "stream": false,
+        "messages": [{"role": "user", "content": "Hi"}],
+        "extra_body": {
+            "model": "claude-sonnet-4-5",
+            "stream": false,
+            "output_config": {"effort": "low"}
+        }
+    });
+
+    provider()
+        .transform_request(&mut body)
+        .expect("Claude request transform");
+
+    // The client merges `extra_body` into the root after this transform, so the
+    // reserved keys must be gone before that merge.
+    assert!(body["extra_body"].get("model").is_none(), "{body}");
+    assert!(body["extra_body"].get("stream").is_none(), "{body}");
+    assert_eq!(body["extra_body"]["output_config"], json!({"effort": "low"}));
+}
+
+#[test]
 fn build_url_returns_empty_without_base() {
     let p = provider_without_project();
     let url = p.build_url("/chat/completions", "gemini-2.0-flash");

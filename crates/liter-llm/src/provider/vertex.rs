@@ -1,7 +1,10 @@
 use std::borrow::Cow;
 use std::sync::atomic::AtomicU64;
 
+use serde_json::Value;
+
 use crate::error::{LiterLlmError, Result};
+use crate::provider::anthropic::AnthropicProvider;
 use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider};
 use crate::types::ChatCompletionChunk;
 
@@ -16,6 +19,12 @@ pub(crate) use gemini_stream::parse_gemini_stream_event;
 
 /// Default Vertex AI location when none is specified.
 const DEFAULT_LOCATION: &str = "us-central1";
+
+/// The Vertex AI global location. Its host carries no region prefix.
+const GLOBAL_LOCATION: &str = "global";
+
+/// The Anthropic API version Vertex AI expects in the body of a Claude request.
+const VERTEX_ANTHROPIC_VERSION: &str = "vertex-2023-10-16";
 
 /// Global counter for generating unique tool call IDs.
 static TOOL_CALL_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -45,13 +54,21 @@ fn reasoning_effort_to_thinking_budget(effort: &str) -> i64 {
 /// - The base URL is constructed from `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION`
 ///   environment variables, or can be overridden via `base_url` in [`ClientConfig`].
 ///   The resulting URL follows the pattern:
-///   `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`
+///   `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`,
+///   or `https://aiplatform.googleapis.com/...` for the `global` location, whose host
+///   has no region prefix.
 /// - Model names are routed via the `vertex_ai/` prefix which is stripped
 ///   before being sent in the request body.
-/// - The native Gemini `generateContent` format is used, not the OpenAI
-///   `/chat/completions` path. Request and response are translated accordingly.
-/// - Streaming uses SSE with `?alt=sse`; each chunk is a full `generateContent`
-///   response JSON wrapped in a standard SSE `data:` line.
+/// - Claude models (`claude-*`) use the Anthropic publisher path
+///   (`publishers/anthropic/models/{model}:rawPredict`) and the Anthropic Messages
+///   body, with `anthropic_version: "vertex-2023-10-16"` and no `model` field; their
+///   request, response and stream transforms are the Anthropic provider's.
+/// - Gemini and Imagen models use the native `generateContent` / `predict` formats,
+///   not the OpenAI `/chat/completions` path. Request and response are translated
+///   accordingly.
+/// - Streaming Gemini uses SSE with `?alt=sse`; each chunk is a full
+///   `generateContent` response JSON wrapped in a standard SSE `data:` line. Claude
+///   streams from `:streamRawPredict`, which is already SSE.
 ///
 /// # Token management
 ///
@@ -104,18 +121,25 @@ fn reasoning_effort_to_thinking_budget(effort: &str) -> i64 {
 /// let client = DefaultClient::new(config, Some("vertex_ai/gemini-2.0-flash"))?;
 /// ```
 pub struct VertexAiProvider {
-    /// Cached base URL: `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`.
+    /// Cached base URL: `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`,
+    /// or `https://aiplatform.googleapis.com/...` for the `global` location.
     base_url: String,
 }
 
 impl VertexAiProvider {
     /// Construct with an explicit project and location.
+    ///
+    /// The `global` location has no region prefix on its host.
     #[must_use]
     pub fn new(project: impl Into<String>, location: impl Into<String>) -> Self {
         let project = project.into();
         let location = location.into();
-        let base_url =
-            format!("https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}");
+        let host = if location == GLOBAL_LOCATION {
+            "https://aiplatform.googleapis.com".to_owned()
+        } else {
+            format!("https://{location}-aiplatform.googleapis.com")
+        };
+        let base_url = format!("{host}/v1/projects/{project}/locations/{location}");
         Self { base_url }
     }
 
@@ -202,9 +226,10 @@ impl Provider for VertexAiProvider {
         model.strip_prefix("vertex_ai/").unwrap_or(model)
     }
 
-    /// Build the full URL for a Gemini API request.
+    /// Build the full URL for a Vertex AI request.
     ///
-    /// Chat completions → `{base}/publishers/google/models/{model}:generateContent`
+    /// Claude chat      → `{base}/publishers/anthropic/models/{model}:rawPredict`
+    /// Gemini chat      → `{base}/publishers/google/models/{model}:generateContent`
     /// Embeddings       → `{base}/publishers/google/models/{model}:predict`
     /// Image generation → `{base}/publishers/google/models/{model}:predict` (Imagen)
     /// List models      → `{host}/v1beta1/publishers/google/models`
@@ -216,7 +241,11 @@ impl Provider for VertexAiProvider {
         }
         let base = base.trim_end_matches('/');
         if endpoint_path.contains("chat/completions") {
-            format!("{base}/publishers/google/models/{model}:generateContent")
+            if is_claude_model(model) {
+                format!("{base}/publishers/anthropic/models/{model}:rawPredict")
+            } else {
+                format!("{base}/publishers/google/models/{model}:generateContent")
+            }
         } else if endpoint_path.contains("embeddings") || endpoint_path.contains("images/generations") {
             format!("{base}/publishers/google/models/{model}:predict")
         } else if endpoint_path == self.models_path() {
@@ -247,14 +276,41 @@ impl Provider for VertexAiProvider {
         if imagen::is_image_request(body) {
             return imagen::transform_imagen_request(body);
         }
+        if body.get("model").and_then(Value::as_str).is_some_and(is_claude_model) {
+            return transform_claude_request(body);
+        }
         transform_gemini_request(body)
     }
 
     fn transform_response(&self, body: &mut serde_json::Value) -> Result<()> {
+        if is_anthropic_message(body) {
+            return AnthropicProvider::default().transform_response(body);
+        }
         transform_gemini_response(body)
     }
 
-    /// Build the streaming URL: `:streamGenerateContent` plus `?alt=sse`.
+    /// Forward the Anthropic beta headers a Claude request needs.
+    ///
+    /// The body carries `anthropic_version` only on the Claude route, after
+    /// [`transform_claude_request`] has run; the values themselves are the Anthropic
+    /// provider's, so hosted tools and other beta features stay in one place.
+    fn dynamic_headers(&self, body: &serde_json::Value) -> Vec<(String, String)> {
+        if body.get("anthropic_version").is_some() {
+            return AnthropicProvider::default().dynamic_headers(body);
+        }
+        Vec::new()
+    }
+
+    /// Claude replayed on Vertex needs its thinking blocks, as on Anthropic itself; the
+    /// Gemini transform ignores them on the way to `contents`.
+    fn accepts_thinking_blocks(&self) -> bool {
+        true
+    }
+
+    /// Build the streaming URL.
+    ///
+    /// Gemini: `:streamGenerateContent` plus `?alt=sse`. Claude: `:streamRawPredict`,
+    /// which is already SSE.
     ///
     /// ~keep Streaming is a DISTINCT method, not `generateContent` with a flag.
     /// ~keep `:generateContent` ignores `alt=sse` and returns one ordinary JSON
@@ -266,13 +322,81 @@ impl Provider for VertexAiProvider {
         if url.is_empty() {
             return url;
         }
+        if is_claude_model(model) {
+            return url.replace(":rawPredict", ":streamRawPredict");
+        }
         let url = url.replace(":generateContent", ":streamGenerateContent");
         format!("{url}?alt=sse")
     }
 
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
+        if is_anthropic_stream_event(event_data) {
+            return AnthropicProvider::default().parse_stream_event(event_data);
+        }
         parse_gemini_stream_event(event_data)
     }
+
+    fn stream_is_anthropic(&self, model: &str) -> bool {
+        is_claude_model(self.strip_model_prefix(model))
+    }
+}
+
+/// Whether a bare Vertex model id names a Claude model.
+fn is_claude_model(model: &str) -> bool {
+    model.starts_with("claude-")
+}
+
+/// Transform an OpenAI chat request into the Anthropic Messages body Vertex AI expects.
+///
+/// The Anthropic provider owns the translation, including thinking, tool and cache
+/// handling. Vertex names the model in the URL, so `model` is removed; `stream` stays,
+/// because the Vertex Messages API still reads it (`streamRawPredict` requires it to be
+/// true), and only the endpoint specifier picks streaming. The body carries the Vertex
+/// `anthropic_version` instead of the model.
+fn transform_claude_request(body: &mut serde_json::Value) -> Result<()> {
+    AnthropicProvider::default().transform_request(body)?;
+    if let Some(object) = body.as_object_mut() {
+        object.remove("model");
+        // The client merges `extra_body` into the root after this transform. A `stream`
+        // left there would desync a non-streaming request, and `model` would override the
+        // URL selection, so both reserved keys are stripped there but kept in the root.
+        if let Some(extra) = object.get_mut("extra_body").and_then(Value::as_object_mut) {
+            extra.remove("model");
+            extra.remove("stream");
+        }
+        object.insert(
+            "anthropic_version".to_owned(),
+            Value::String(VERTEX_ANTHROPIC_VERSION.to_owned()),
+        );
+    }
+    Ok(())
+}
+
+/// Whether a response body is an Anthropic Messages reply.
+fn is_anthropic_message(body: &serde_json::Value) -> bool {
+    body.get("type").and_then(Value::as_str) == Some("message") || body.get("stop_reason").is_some()
+}
+
+/// Whether an SSE event is one of the Anthropic Messages stream events.
+fn is_anthropic_stream_event(event_data: &str) -> bool {
+    serde_json::from_str::<Value>(event_data)
+        .ok()
+        .and_then(|event| {
+            event.get("type").and_then(Value::as_str).map(|event_type| {
+                matches!(
+                    event_type,
+                    "message_start"
+                        | "content_block_start"
+                        | "content_block_delta"
+                        | "content_block_stop"
+                        | "message_delta"
+                        | "message_stop"
+                        | "ping"
+                        | "error"
+                )
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// Transform an OpenAI embedding request to Gemini `embedContent` format.
@@ -495,6 +619,8 @@ fn translate_tool_choice(tool_choice: Option<&serde_json::Value>) -> Option<serd
     None
 }
 
+#[cfg(test)]
+mod claude_tests;
 #[cfg(test)]
 mod response_tests;
 #[cfg(test)]
