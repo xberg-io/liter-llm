@@ -22,6 +22,7 @@
 //! only for the brief duration of `Clone::clone` (a few `Arc` ref-count bumps).
 //! This makes `ManagedClient` `Sync` with negligible contention.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tower::{Layer, Service};
@@ -88,6 +89,23 @@ impl SyncService {
 ///
 /// `ManagedClient` implements [`LlmClient`] and can be used everywhere a
 /// `DefaultClient` is expected.
+///
+/// # Calls that bypass the middleware stack
+///
+/// Three method families go straight to the inner [`DefaultClient`] and never
+/// pass through the Tower layers:
+///
+/// - **Files** ([`FileClient`]) and **batches** ([`BatchClient`]) are
+///   administrative operations: they move bytes and jobs around but generate no
+///   model output, so budget, rate limit, cache, guardrail, hook, cost and
+///   tracing layers have nothing to enforce.
+/// - **Responses** ([`ResponseClient`], `create_response` and
+///   `create_response_stream`) do generate and bill model output, but
+///   [`LlmRequestKind`](crate::tower::types::LlmRequestKind) has no Responses
+///   variant, so the stack cannot carry the request (see #519). This is
+///   interim: the first Responses call on a client with middleware configured
+///   logs one `tracing::warn!`. `retrieve_response` and `cancel_response` are
+///   administrative, like files and batches.
 #[cfg_attr(alef, alef(skip))]
 pub struct ManagedClient {
     /// The raw client — used directly when no middleware is configured, and
@@ -101,6 +119,10 @@ pub struct ManagedClient {
     /// Budget state handle, exposed so callers can query accumulated spend.
     /// `None` when no budget middleware is configured.
     budget_state: Option<Arc<BudgetState>>,
+
+    /// Set once the interim Responses-bypass warning has been emitted, so a
+    /// client warns once instead of on every call.
+    responses_bypass_warned: AtomicBool,
 }
 
 // ~keep SAFETY: `SyncService` wraps a `Mutex<BoxCloneService>` which is `Send + Sync`.
@@ -136,6 +158,7 @@ impl ManagedClient {
             inner,
             service,
             budget_state,
+            responses_bypass_warned: AtomicBool::new(false),
         })
     }
 
@@ -174,6 +197,25 @@ impl ManagedClient {
             }
         };
         Box::pin(async move { svc.call(req).await })
+    }
+
+    /// Emit the interim Responses-bypass warning once per client.
+    ///
+    /// Only warns when middleware is configured; with no stack there is nothing
+    /// being bypassed.
+    fn warn_responses_bypass(&self) {
+        if self.service.is_none() || self.responses_bypass_warned.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        // ~keep The stack cannot carry a Responses call until #519 adds the variants,
+        // ~keep so name the endpoint and the layers that do not apply.
+        tracing::warn!(
+            endpoint = "/v1/responses",
+            "the Responses endpoint (/v1/responses) is not covered by the middleware stack: \
+             create_response and create_response_stream go straight to the provider because the stack has \
+             no Responses request kind yet (see #519), so budget, rate limit, cache, guardrails, hooks, \
+             cost tracking and tracing do not apply to these calls"
+        );
     }
 }
 
@@ -472,8 +514,8 @@ impl LlmClient for ManagedClient {
     }
 }
 
-// ~keep File operations bypass Tower middleware because they are administrative, not model inference.
-
+/// File operations bypass the Tower stack: they are administrative and
+/// generate no model output. See [`ManagedClient`] for all bypassing calls.
 impl FileClient for ManagedClient {
     fn create_file(&self, req: CreateFileRequest) -> BoxFuture<'_, Result<FileObject>> {
         self.inner.create_file(req)
@@ -496,6 +538,8 @@ impl FileClient for ManagedClient {
     }
 }
 
+/// Batch operations bypass the Tower stack: they are administrative and
+/// generate no model output. See [`ManagedClient`] for all bypassing calls.
 impl BatchClient for ManagedClient {
     fn create_batch(&self, req: CreateBatchRequest) -> BoxFuture<'_, Result<BatchObject>> {
         self.inner.create_batch(req)
@@ -514,8 +558,12 @@ impl BatchClient for ManagedClient {
     }
 }
 
+/// Responses calls bypass the Tower stack: they generate model output, but the
+/// stack has no Responses request kind until #519, so the client warns once on
+/// the first bypass. See [`ManagedClient`] for all bypassing calls.
 impl ResponseClient for ManagedClient {
     fn create_response(&self, req: CreateResponseRequest) -> BoxFuture<'_, Result<ResponseObject>> {
+        self.warn_responses_bypass();
         self.inner.create_response(req)
     }
 
@@ -523,6 +571,7 @@ impl ResponseClient for ManagedClient {
         &self,
         req: CreateResponseRequest,
     ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ResponseStreamEvent>>>> {
+        self.warn_responses_bypass();
         self.inner.create_response_stream(req)
     }
 
@@ -539,6 +588,86 @@ impl ResponseClient for ManagedClient {
 mod tests {
     use super::*;
     use crate::client::ClientConfigBuilder;
+
+    /// Collects the messages of the warnings that a closure logs.
+    struct WarningLog(Arc<Mutex<Vec<String>>>);
+
+    impl tracing::field::Visit for WarningLog {
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                self.0.lock().unwrap().push(format!("{value:?}"));
+            }
+        }
+    }
+
+    struct WarningSubscriber(Arc<Mutex<Vec<String>>>);
+
+    impl tracing::Subscriber for WarningSubscriber {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            if *event.metadata().level() == tracing::Level::WARN {
+                event.record(&mut WarningLog(Arc::clone(&self.0)));
+            }
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    fn response_request() -> CreateResponseRequest {
+        CreateResponseRequest {
+            model: "gpt-5".into(),
+            ..Default::default()
+        }
+    }
+
+    /// Verify the interim Responses warning fires once per client, not per
+    /// call, and names the bypassed endpoint.
+    #[test]
+    fn responses_bypass_warns_once_per_client() {
+        use crate::tower::BudgetConfig;
+
+        let config = ClientConfigBuilder::new("test-key")
+            .budget(BudgetConfig::default())
+            .build();
+        let client = ManagedClient::new(config, None).expect("should build");
+
+        let warnings = Arc::new(Mutex::new(Vec::new()));
+        tracing::subscriber::with_default(WarningSubscriber(Arc::clone(&warnings)), || {
+            drop(client.create_response(response_request()));
+            drop(client.create_response(response_request()));
+            drop(client.create_response_stream(response_request()));
+        });
+
+        let warnings = warnings.lock().unwrap();
+        assert_eq!(warnings.len(), 1, "expected one warning per client, got {warnings:?}");
+        assert!(warnings[0].contains("/v1/responses"), "{warnings:?}");
+    }
+
+    /// Verify a client without middleware warns nothing, since nothing is
+    /// bypassed.
+    #[test]
+    fn responses_bypass_is_silent_without_middleware() {
+        let client = ManagedClient::new(ClientConfig::new("test-key"), None).expect("should build");
+
+        let warnings = Arc::new(Mutex::new(Vec::new()));
+        tracing::subscriber::with_default(WarningSubscriber(Arc::clone(&warnings)), || {
+            drop(client.create_response(response_request()));
+            drop(client.create_response_stream(response_request()));
+        });
+
+        let warnings = warnings.lock().unwrap();
+        assert!(
+            warnings.is_empty(),
+            "expected no warning without middleware, got {warnings:?}"
+        );
+    }
 
     /// Verify that `ManagedClient` with no middleware config has no service
     /// stack and `has_middleware()` returns false.
