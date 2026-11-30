@@ -20,21 +20,17 @@ static ANTHROPIC_EXTRA_HEADERS: &[(&str, &str)] = &[("anthropic-version", "2023-
 /// Anthropic requires this field; OpenAI makes it optional.
 const DEFAULT_MAX_TOKENS: u64 = 4096;
 
-/// Known Anthropic hosted tool type names that require beta headers.
+/// Known Anthropic hosted tool type names.
 const HOSTED_TOOL_TYPES: &[&str] = &[
     "computer_20241022",
-    "computer_use_20250124",
+    "computer_20250124",
     "web_search_20250305",
     "code_execution_20250522",
 ];
 
 /// Anthropic beta header values for hosted tool features.
 const BETA_COMPUTER_USE: &str = "computer-use-2025-01-24";
-const BETA_WEB_SEARCH: &str = "web-search-2025-03-05";
 const BETA_CODE_EXECUTION: &str = "code-execution-2025-05-22";
-const BETA_THINKING: &str = "thinking-2025-04-14";
-const BETA_PROMPT_CACHING: &str = "prompt-caching-2024-07-31";
-const BETA_PDFS: &str = "pdfs-2024-09-25";
 
 /// Anthropic provider (Claude model family).
 ///
@@ -117,29 +113,20 @@ impl Provider for AnthropicProvider {
 
     /// Compute request-dependent beta headers based on the request body.
     ///
-    /// Inspects the body for features that require Anthropic beta headers:
-    /// - `thinking.type` is `enabled` -> `anthropic-beta: thinking-2025-04-14`
-    /// - Hosted tools (computer_use, web_search, code_execution) -> appropriate betas
+    /// Inspects the body for features that still require an Anthropic beta header:
+    /// - Hosted tools (computer use, code execution) -> the matching beta
     ///
+    /// Prompt caching, PDF documents and thinking are generally available and send no beta.
     /// Multiple betas are combined with comma separator.
     fn dynamic_headers(&self, body: &serde_json::Value) -> Vec<(String, String)> {
         let mut betas: Vec<&str> = Vec::new();
-
-        // ~keep Adaptive and `between_tools` thinking are generally available; only the
-        // ~keep extended-thinking budget (`enabled`) keeps the beta header it was sent with.
-        if body.pointer("/thinking/type").and_then(Value::as_str) == Some("enabled") {
-            betas.push(BETA_THINKING);
-        }
 
         if let Some(tools) = body.get("tools").and_then(|t| t.as_array()) {
             for tool in tools {
                 let tool_type = tool.get("type").and_then(|t| t.as_str()).unwrap_or("");
                 match tool_type {
-                    "computer_20241022" | "computer_use_20250124" if !betas.contains(&BETA_COMPUTER_USE) => {
+                    "computer_20241022" | "computer_20250124" if !betas.contains(&BETA_COMPUTER_USE) => {
                         betas.push(BETA_COMPUTER_USE);
-                    }
-                    "web_search_20250305" if !betas.contains(&BETA_WEB_SEARCH) => {
-                        betas.push(BETA_WEB_SEARCH);
                     }
                     "code_execution_20250522" if !betas.contains(&BETA_CODE_EXECUTION) => {
                         betas.push(BETA_CODE_EXECUTION);
@@ -147,14 +134,6 @@ impl Provider for AnthropicProvider {
                     _ => {}
                 }
             }
-        }
-
-        if body_contains_cache_control(body) && !betas.contains(&BETA_PROMPT_CACHING) {
-            betas.push(BETA_PROMPT_CACHING);
-        }
-
-        if body_contains_document_block(body) && !betas.contains(&BETA_PDFS) {
-            betas.push(BETA_PDFS);
         }
 
         if betas.is_empty() {
@@ -292,37 +271,6 @@ fn sanitize_tool_call_id(id: &str) -> Cow<'_, str> {
 /// Check whether a tool type string represents an Anthropic hosted tool.
 fn is_hosted_tool_type(tool_type: &str) -> bool {
     HOSTED_TOOL_TYPES.contains(&tool_type)
-}
-
-/// Return `true` if any `cache_control` key appears anywhere in the JSON body.
-///
-/// Searches messages, system blocks, and tool definitions recursively.
-fn body_contains_cache_control(body: &Value) -> bool {
-    match body {
-        Value::Object(map) => {
-            if map.contains_key("cache_control") {
-                return true;
-            }
-            map.values().any(body_contains_cache_control)
-        }
-        Value::Array(arr) => arr.iter().any(body_contains_cache_control),
-        _ => false,
-    }
-}
-
-/// Return `true` if the body contains any content block with `"type": "document"`.
-///
-/// Scans the messages array for document content parts (PDF uploads, etc.).
-fn body_contains_document_block(body: &Value) -> bool {
-    body.get("messages").and_then(|m| m.as_array()).is_some_and(|messages| {
-        messages.iter().any(|msg| {
-            msg.get("content").and_then(|c| c.as_array()).is_some_and(|content| {
-                content
-                    .iter()
-                    .any(|part| part.get("type").and_then(|t| t.as_str()) == Some("document"))
-            })
-        })
-    })
 }
 
 /// Map an Anthropic `stop_reason` string to an OpenAI `finish_reason` string.
