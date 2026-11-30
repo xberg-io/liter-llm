@@ -1,9 +1,9 @@
 ---
-description: "Configure Azure AD, AWS Bedrock STS, and Vertex AI OAuth2 authentication for liter-llm."
+description: "Configure Azure AD, AWS Bedrock (API key, STS and the default AWS credential chain), and Vertex AI OAuth2 authentication for liter-llm."
 title: "Authentication"
 ---
 
-Liter-llm supports three enterprise credential flows in addition plain API keys: Azure AD client credentials, AWS STS web identity (for Bedrock), and Google Vertex AI service-account OAuth2. Each provider implements the `CredentialProvider` trait, which resolves a fresh credential before each request and caches it until five minutes before expiry.
+Liter-llm supports enterprise credential flows in addition to plain API keys: Azure AD client credentials, AWS STS web identity or the default AWS credential chain (for Bedrock), and Google Vertex AI service-account OAuth2. Each provider implements the `CredentialProvider` trait, which resolves a fresh credential before each request and caches it until five minutes before expiry.
 
 Feature flags gate each provider at compile time:
 
