@@ -502,12 +502,33 @@ fn json_value_type_name(value: &serde_json::Value) -> &'static str {
     }
 }
 
+/// Placeholder provider name used by the default [`LlmClient`] method bodies.
+///
+/// The trait has no provider accessor, so a default body cannot name the
+/// provider it was called on.
+const UNSUPPORTED_ENDPOINT_PROVIDER: &str = "unknown";
+
+/// The future a default [`LlmClient`] method returns for an endpoint its
+/// implementor does not support.
+fn unsupported_endpoint<T: 'static>(endpoint: &'static str) -> BoxFuture<'static, Result<T>> {
+    Box::pin(async move {
+        Err(LiterLlmError::EndpointNotSupported {
+            endpoint: endpoint.into(),
+            provider: UNSUPPORTED_ENDPOINT_PROVIDER.into(),
+        })
+    })
+}
+
 /// Core LLM client trait.
 ///
 /// Provides unified access to LLM and multimodal APIs across 174 providers.
 /// Requests are routed to the correct provider based on the model name prefix
 /// (e.g. `anthropic/claude-3-5-sonnet` routes to Anthropic) or via explicit
 /// `base_url` override.
+///
+/// Only `chat`, `chat_stream` and `embed` are required. Every other endpoint
+/// defaults to [`LiterLlmError::EndpointNotSupported`]; override the ones an
+/// implementor supports.
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
 pub trait LlmClient: Send + Sync {
@@ -562,7 +583,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::Http` for network errors.
     /// Returns `LiterLlmError::Authentication` if the API key lacks list permissions.
-    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>>;
+    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
+        unsupported_endpoint("list_models")
+    }
 
     /// Generate an image.
     ///
@@ -573,7 +596,9 @@ pub trait LlmClient: Send + Sync {
     /// Returns `LiterLlmError::BadRequest` if the prompt is empty.
     /// Returns `LiterLlmError::Http` for network errors.
     /// Returns `LiterLlmError::ProviderError` if the prompt violates content policy.
-    fn image_generate(&self, req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>>;
+    fn image_generate(&self, _req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>> {
+        unsupported_endpoint("image_generate")
+    }
 
     /// Generate speech audio from text.
     ///
@@ -584,7 +609,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if text is empty.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn speech(&self, req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>>;
+    fn speech(&self, _req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>> {
+        unsupported_endpoint("speech")
+    }
 
     /// Transcribe audio to text.
     ///
@@ -594,7 +621,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if the audio file is missing.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn transcribe(&self, req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>>;
+    fn transcribe(&self, _req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>> {
+        unsupported_endpoint("transcribe")
+    }
 
     /// Check content against moderation policies.
     ///
@@ -604,7 +633,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if input is empty.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn moderate(&self, req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>>;
+    fn moderate(&self, _req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>> {
+        unsupported_endpoint("moderate")
+    }
 
     /// Rerank documents by relevance to a query.
     ///
@@ -614,7 +645,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if query or documents are empty.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn rerank(&self, req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>>;
+    fn rerank(&self, _req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>> {
+        unsupported_endpoint("rerank")
+    }
 
     /// Perform a web/document search.
     ///
@@ -624,7 +657,9 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if the query is empty.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn search(&self, req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>>;
+    fn search(&self, _req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>> {
+        unsupported_endpoint("search")
+    }
 
     /// Extract text from a document via OCR.
     ///
@@ -634,10 +669,16 @@ pub trait LlmClient: Send + Sync {
     ///
     /// Returns `LiterLlmError::BadRequest` if the document is missing.
     /// Returns `LiterLlmError::Http` for network errors.
-    fn ocr(&self, req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>>;
+    fn ocr(&self, _req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>> {
+        unsupported_endpoint("ocr")
+    }
 }
 
 /// Core LLM client trait (WASM variant — no `Send + Sync` because JS is single-threaded).
+///
+/// Only `chat`, `chat_stream` and `embed` are required. Every other endpoint
+/// defaults to [`LiterLlmError::EndpointNotSupported`]; override the ones an
+/// implementor supports.
 #[cfg(target_arch = "wasm32")]
 #[cfg_attr(alef, alef(skip))]
 pub trait LlmClient {
@@ -654,28 +695,89 @@ pub trait LlmClient {
     fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>>;
 
     /// List available models.
-    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>>;
+    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
+        unsupported_endpoint("list_models")
+    }
 
     /// Generate an image.
-    fn image_generate(&self, req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>>;
+    fn image_generate(&self, _req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>> {
+        unsupported_endpoint("image_generate")
+    }
 
     /// Generate speech audio from text.
-    fn speech(&self, req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>>;
+    fn speech(&self, _req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>> {
+        unsupported_endpoint("speech")
+    }
 
     /// Transcribe audio to text.
-    fn transcribe(&self, req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>>;
+    fn transcribe(&self, _req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>> {
+        unsupported_endpoint("transcribe")
+    }
 
     /// Check content against moderation policies.
-    fn moderate(&self, req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>>;
+    fn moderate(&self, _req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>> {
+        unsupported_endpoint("moderate")
+    }
 
     /// Rerank documents by relevance to a query.
-    fn rerank(&self, req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>>;
+    fn rerank(&self, _req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>> {
+        unsupported_endpoint("rerank")
+    }
 
     /// Perform a web/document search.
-    fn search(&self, req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>>;
+    fn search(&self, _req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>> {
+        unsupported_endpoint("search")
+    }
 
     /// Extract text from a document via OCR.
-    fn ocr(&self, req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>>;
+    fn ocr(&self, _req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>> {
+        unsupported_endpoint("ocr")
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod default_llm_client_trait_tests {
+    use super::*;
+
+    /// An implementation that provides only the required endpoints.
+    struct ChatOnly;
+
+    impl LlmClient for ChatOnly {
+        fn chat(&self, _req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+            Box::pin(async { unreachable!("chat is not exercised by this test") })
+        }
+
+        fn chat_stream(
+            &self,
+            _req: ChatCompletionRequest,
+        ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+            Box::pin(async { unreachable!("chat_stream is not exercised by this test") })
+        }
+
+        fn embed(&self, _req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+            Box::pin(async { unreachable!("embed is not exercised by this test") })
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unimplemented_optional_endpoint_reports_endpoint_not_supported() {
+        let err = ChatOnly
+            .rerank(RerankRequest {
+                model: "cohere/rerank-v3.5".into(),
+                query: "what is rust?".into(),
+                ..Default::default()
+            })
+            .await
+            .expect_err("the default rerank body must reject the call");
+
+        match err {
+            LiterLlmError::EndpointNotSupported { endpoint, provider } => {
+                assert_eq!(endpoint, "rerank");
+                assert_eq!(provider, "unknown");
+            }
+            other => panic!("expected EndpointNotSupported, got {other:?}"),
+        }
+    }
 }
 
 /// Extension of [`LlmClient`] that returns raw request/response data
