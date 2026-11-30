@@ -774,43 +774,33 @@ fn transform_request_reasoning_effort_and_native_structured_output_share_output_
 }
 
 #[test]
-fn dynamic_headers_thinking_beta() {
+fn dynamic_headers_no_betas_for_generally_available_features() {
     let body = json!({
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": ""}},
+                {"type": "text", "text": "Summarize this", "cache_control": {"type": "ephemeral"}}
+            ]
+        }],
         "thinking": {"type": "enabled", "budget_tokens": 4096},
-        "messages": [{"role": "user", "content": "Hi"}]
+        "tools": [{"type": "web_search_20250305", "name": "web_search"}]
     });
     let headers = provider().dynamic_headers(&body);
-    assert_eq!(headers.len(), 1);
-    assert_eq!(headers[0].0, "anthropic-beta");
-    assert!(headers[0].1.contains("thinking-2025-04-14"));
-}
-
-#[test]
-fn dynamic_headers_web_search_beta() {
-    let body = json!({
-        "tools": [{"type": "web_search_20250305", "name": "web_search"}],
-        "messages": [{"role": "user", "content": "Search for Rust"}]
-    });
-    let headers = provider().dynamic_headers(&body);
-    assert_eq!(headers.len(), 1);
-    assert!(headers[0].1.contains("web-search-2025-03-05"));
+    assert!(headers.is_empty(), "{headers:?}");
 }
 
 #[test]
 fn dynamic_headers_multiple_betas_combined() {
     let body = json!({
-        "thinking": {"type": "enabled", "budget_tokens": 4096},
         "tools": [
-            {"type": "computer_use_20250124", "display_width_px": 1024, "display_height_px": 768},
-            {"type": "web_search_20250305", "name": "web_search"}
+            {"type": "computer_20250124", "display_width_px": 1024, "display_height_px": 768},
+            {"type": "code_execution_20250522"}
         ]
     });
     let headers = provider().dynamic_headers(&body);
     assert_eq!(headers.len(), 1);
-    let beta_value = &headers[0].1;
-    assert!(beta_value.contains("thinking-2025-04-14"));
-    assert!(beta_value.contains("computer-use-2025-01-24"));
-    assert!(beta_value.contains("web-search-2025-03-05"));
+    assert_eq!(headers[0].1, "computer-use-2025-01-24,code-execution-2025-05-22");
 }
 
 #[test]
@@ -1216,7 +1206,7 @@ fn transform_response_citation_blocks_skipped() {
 #[test]
 fn is_hosted_tool_type_recognizes_all_types() {
     assert!(is_hosted_tool_type("computer_20241022"));
-    assert!(is_hosted_tool_type("computer_use_20250124"));
+    assert!(is_hosted_tool_type("computer_20250124"));
     assert!(is_hosted_tool_type("web_search_20250305"));
     assert!(is_hosted_tool_type("code_execution_20250522"));
     assert!(!is_hosted_tool_type("function"));

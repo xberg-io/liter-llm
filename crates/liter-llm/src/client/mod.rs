@@ -171,6 +171,63 @@ fn str_pair(pair: &(String, String)) -> (&str, &str) {
     (pair.0.as_str(), pair.1.as_str())
 }
 
+/// The per-request header Anthropic gates beta features behind.
+const ANTHROPIC_BETA_HEADER: &str = "anthropic-beta";
+
+/// Merge the caller-configured `anthropic-beta` values with the ones computed for a request.
+///
+/// Configured values come first, then computed ones, with duplicates dropped, so a beta the
+/// caller set at client level survives a request that needs its own beta. With no computed
+/// beta the configured header passes through unchanged, as it did as a default header.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn merge_beta_headers(configured: &[(String, String)], dynamic: Vec<(String, String)>) -> Vec<(String, String)> {
+    let is_beta = |name: &str| name.eq_ignore_ascii_case(ANTHROPIC_BETA_HEADER);
+
+    // ~keep Non-beta dynamic headers are unrelated to this merge and must survive it.
+    let mut result: Vec<(String, String)> = dynamic.iter().filter(|(name, _)| !is_beta(name)).cloned().collect();
+
+    let dynamic_betas: Vec<&str> = dynamic
+        .iter()
+        .filter(|(name, _)| is_beta(name))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    if dynamic_betas.is_empty() {
+        // ~keep The request carries no beta of its own, so leave the configured
+        // ~keep default header in place rather than rebuilding it from the raw
+        // ~keep config list, which can reintroduce values the default HeaderMap
+        // ~keep already collapsed to the last one.
+        return result;
+    }
+
+    // ~keep Client construction uses `HeaderMap::insert`, so only the last
+    // ~keep configured value is on the wire; merge that one, not every earlier
+    // ~keep duplicate.
+    let configured_beta = configured
+        .iter()
+        .rev()
+        .find(|(name, _)| is_beta(name))
+        .map(|(_, value)| value.as_str());
+
+    let mut betas: Vec<String> = Vec::new();
+    for value in configured_beta.into_iter().chain(dynamic_betas) {
+        for beta in value.split(',').map(str::trim).filter(|beta| !beta.is_empty()) {
+            if !betas.iter().any(|existing| existing == beta) {
+                betas.push(beta.to_owned());
+            }
+        }
+    }
+
+    if !betas.is_empty() {
+        let name = dynamic
+            .iter()
+            .find(|(name, _)| is_beta(name))
+            .map_or_else(|| ANTHROPIC_BETA_HEADER.to_owned(), |(name, _)| name.clone());
+        result.push((name, betas.join(",")));
+    }
+
+    result
+}
+
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn provider_auth_header(provider: &dyn Provider, api_key: &str) -> Option<(String, String)> {
     (!api_key.is_empty())
@@ -1372,7 +1429,10 @@ impl DefaultClient {
                 .iter()
                 .map(|&(name, value)| (name.to_owned(), value.to_owned())),
         );
-        headers.extend(prov.dynamic_headers(body_json));
+        headers.extend(merge_beta_headers(
+            self.config.headers(),
+            prov.dynamic_headers(body_json),
+        ));
         Ok(headers)
     }
 
@@ -1538,7 +1598,10 @@ impl DefaultClient {
             .provider
             .signing_headers_with_credential(method, url, body_bytes, credential)?;
         headers.extend(self.cached_extra_headers.iter().cloned());
-        headers.extend(self.provider.dynamic_headers(body_json));
+        headers.extend(merge_beta_headers(
+            self.config.headers(),
+            self.provider.dynamic_headers(body_json),
+        ));
         Ok(headers)
     }
 
@@ -3195,6 +3258,9 @@ impl ResponseClient for DefaultClient {
         })
     }
 }
+
+#[cfg(all(test, any(feature = "native-http", feature = "wasm-http")))]
+mod anthropic_beta_tests;
 
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod per_client_rule_tests;
