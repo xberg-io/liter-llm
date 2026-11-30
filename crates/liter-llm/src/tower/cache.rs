@@ -84,8 +84,8 @@ use crate::vectorstore::VectorStore;
 tokio::task_local! {
     /// Records the cache outcome for the current request task.
     ///
-    /// Initialized by [`crate::tower::hooks::HooksService`] via
-    /// `CACHE_STATE_CELL.scope(Cell::new(CacheState::Bypass), fut)` before
+    /// Scoped by [`CacheStateLayer`] (or [`crate::tower::hooks::HooksService`])
+    /// via `CACHE_STATE_CELL.scope(Cell::new(CacheState::Bypass), fut)` before
     /// the inner service stack runs. `CacheService` and
     /// `SingleflightService` update the cell via [`record_cache_state`].
     pub static CACHE_STATE_CELL: Cell<CacheState>;
@@ -94,11 +94,130 @@ tokio::task_local! {
 /// Set the cache outcome for the current task.
 ///
 /// Uses `try_with` so that callers that run outside a `CACHE_STATE_CELL.scope`
-/// (e.g. in tests that do not involve `HooksLayer`) are silently ignored rather
-/// than panicking.
+/// (e.g. in tests that do not involve `CacheStateLayer` or `HooksLayer`) are
+/// silently ignored rather than panicking.
 #[cfg_attr(alef, alef(skip))]
 pub fn record_cache_state(state: CacheState) {
     let _ = CACHE_STATE_CELL.try_with(|c| c.set(state));
+}
+
+/// Return the cache outcome recorded for the current task.
+///
+/// [`CacheService`] writes the outcome into [`CACHE_STATE_CELL`]; the budget,
+/// rate-limit and cost layers read it here after the inner call resolves to
+/// decide whether a response was served from the cache instead of the
+/// provider. Returns [`CacheState::Bypass`] when no [`CacheStateLayer`] or
+/// [`crate::tower::hooks::HooksService`] scoped the cell, so a stack without
+/// either keeps charging every response.
+pub(crate) fn current_cache_state() -> CacheState {
+    CACHE_STATE_CELL.try_with(Cell::get).unwrap_or(CacheState::Bypass)
+}
+
+/// Returns `true` when the response was served from the cache instead of the
+/// provider, so charging its stored usage would double-count a call that was
+/// never made.
+///
+/// Returns `false` when no [`CacheStateLayer`] or
+/// [`crate::tower::hooks::HooksService`] scoped the cell, so a stack without
+/// either keeps charging every response.
+#[cfg_attr(alef, alef(skip))]
+#[must_use]
+pub fn current_cache_is_hit() -> bool {
+    current_cache_state().is_hit()
+}
+
+/// Run `future` with the cache-state cell scoped, returning its output and
+/// whether the response was served from the cache.
+///
+/// Reuses a scope an outer layer already opened so nested charging layers share
+/// one cell, and opens one when none is active so a stack that composes a budget
+/// or rate-limit layer directly over [`CacheLayer`] still sees the outcome
+/// without [`CacheStateLayer`].
+pub(crate) async fn observe_cache_state<F, T>(future: F) -> (T, bool)
+where
+    F: Future<Output = T> + Send,
+    T: Send,
+{
+    if CACHE_STATE_CELL.try_with(|_| ()).is_ok() {
+        let output = future.await;
+        (output, current_cache_state().is_hit())
+    } else {
+        CACHE_STATE_CELL
+            .scope(Cell::new(CacheState::Bypass), async {
+                let output = future.await;
+                let hit = CACHE_STATE_CELL.with(|c| c.get()).is_hit();
+                (output, hit)
+            })
+            .await
+    }
+}
+
+/// Tower [`Layer`] that scopes [`CACHE_STATE_CELL`] for the inner stack.
+///
+/// [`CacheService`] records the outcome of each lookup into the cell, and the
+/// budget, rate-limit and cost layers read it after the inner call resolves so
+/// a cache hit can be exempted from charging. [`crate::tower::hooks::HooksService`]
+/// scopes the same cell, but it is only installed when hooks or a usage sink are
+/// configured; this layer makes the outcome visible without either.
+///
+/// Place it outside every layer that reads the cell. Each reading layer also
+/// scopes the cell itself when none is active, so the layer is only needed when
+/// something outside them (for example a hook) must observe the outcome.
+#[cfg_attr(alef, alef(skip))]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CacheStateLayer;
+
+#[cfg_attr(alef, alef(skip))]
+impl<S> Layer<S> for CacheStateLayer {
+    type Service = CacheStateService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        CacheStateService { inner }
+    }
+}
+
+/// Tower service produced by [`CacheStateLayer`].
+#[cfg_attr(alef, alef(skip))]
+pub struct CacheStateService<S> {
+    inner: S,
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl<S: Clone> Clone for CacheStateService<S> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl<S> Service<LlmRequest> for CacheStateService<S>
+where
+    S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = LlmResponse;
+    type Error = LiterLlmError;
+    type Future = BoxFuture<'static, Result<LlmResponse>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<()>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: LlmRequest) -> Self::Future {
+        let fut = self.inner.call(req);
+        Box::pin(async move {
+            // ~keep Reuse a scope an outer layer already opened: nesting a second
+            // ~keep one would shadow it, and the cache would report into the inner
+            // ~keep cell that the outer readers cannot see.
+            if CACHE_STATE_CELL.try_with(|_| ()).is_ok() {
+                fut.await
+            } else {
+                CACHE_STATE_CELL.scope(Cell::new(CacheState::Bypass), fut).await
+            }
+        })
+    }
 }
 
 /// Storage backend for the response cache.

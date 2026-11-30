@@ -14,6 +14,7 @@ use crate::client::BoxFuture;
 use crate::cost;
 use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
+use crate::tower::cache::observe_cache_state;
 use crate::tower::cost::observe_stream_usage;
 use crate::tower::types::{LlmRequest, LlmResponse};
 use crate::types::Usage;
@@ -136,6 +137,7 @@ where
         let ledger = Arc::clone(&self.ledger);
         let enforcement = self.enforcement;
         let pricing = self.pricing.clone();
+        let charge_cache_hits = self.charge_cache_hits;
 
         // ~keep The pre-flight check is async (ledger-backed), so it must run inside the returned future,
         // ~keep before `inner.call(req)`. Consume the polled-ready instance and leave a fresh standby clone,
@@ -150,12 +152,16 @@ where
                 return Err(budget_exceeded(reason, &dimension));
             }
 
-            let resp = inner.call(req).await?;
+            let (resp, served_from_cache) = observe_cache_state(inner.call(req)).await;
+            let resp = resp?;
 
             if matches!(resp, LlmResponse::ChatStream(_)) {
                 return Ok(record_stream_on_completion(ledger, meta, pricing, resp));
             }
-            if let Some(usage) = resp.usage()
+            // ~keep A hit carries the usage stored with the cache entry, which no provider
+            // ~keep call billed; recording it again would drain budget and tpm per hit.
+            if (charge_cache_hits || !served_from_cache)
+                && let Some(usage) = resp.usage()
                 && let Some(usd) = meta.cost_of(usage, pricing.as_deref())
             {
                 let ctx = meta.record_ctx(usd, usage);

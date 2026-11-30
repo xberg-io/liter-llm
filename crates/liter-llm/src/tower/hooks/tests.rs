@@ -172,6 +172,116 @@ async fn guardrail_rejection_short_circuits_inner_service() {
     assert_eq!(call_count.load(Ordering::SeqCst), 0);
 }
 
+/// Records the cache state visible inside `on_response`, and optionally writes one, standing
+/// in for the nested LLM call a real hook may await.
+struct CacheStateHook {
+    observed: Arc<std::sync::Mutex<Vec<CacheState>>>,
+    write: Option<CacheState>,
+}
+
+impl LlmHook for CacheStateHook {
+    fn on_response(&self, _req: &LlmRequest, _resp: &LlmResponse) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        let observed = Arc::clone(&self.observed);
+        let write = self.write;
+        Box::pin(async move {
+            observed.lock().expect("lock poisoned").push(current_cache_state());
+            if let Some(state) = write {
+                crate::tower::cache::record_cache_state(state);
+            }
+        })
+    }
+}
+
+/// A hook's nested LLM call must not inherit the enclosing request's cache outcome: under an
+/// outer cache hit, a nested provider call would otherwise be treated as a hit and its spend
+/// skipped by the budget layer.
+#[tokio::test]
+async fn on_response_hook_does_not_inherit_the_enclosing_cache_outcome() {
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let hook = Arc::new(CacheStateHook {
+        observed: Arc::clone(&observed),
+        write: None,
+    });
+    let inner = LlmService::new(MockClient::ok());
+    let mut svc = HooksLayer::single(hook as Arc<dyn LlmHook>).layer(inner);
+
+    CACHE_STATE_CELL
+        .scope(Cell::new(CacheState::ExactHit), async move {
+            svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+                .await
+                .expect("should succeed");
+        })
+        .await;
+
+    assert_eq!(
+        *observed.lock().expect("lock poisoned"),
+        vec![CacheState::Bypass],
+        "hook-visible cache state must start fresh, not inherit the enclosing hit"
+    );
+}
+
+/// A nested cache write inside `on_response` must not replace the outcome the enclosing
+/// budget, rate-limit and cost layers read after the hooks return.
+#[tokio::test]
+async fn on_response_hook_cannot_overwrite_the_enclosing_cache_outcome() {
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let hook = Arc::new(CacheStateHook {
+        observed,
+        write: Some(CacheState::ExactHit),
+    });
+    let inner = LlmService::new(MockClient::ok());
+    let mut svc = HooksLayer::single(hook as Arc<dyn LlmHook>).layer(inner);
+
+    let state = CACHE_STATE_CELL
+        .scope(Cell::new(CacheState::Miss), async move {
+            svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+                .await
+                .expect("should succeed");
+            current_cache_state()
+        })
+        .await;
+
+    assert_eq!(
+        state,
+        CacheState::Miss,
+        "a nested cache write must not replace the enclosing request's outcome"
+    );
+}
+
+/// Writes the cache state from the synchronous body of `on_request`, before it returns its
+/// future, standing in for a hook that does work at call time.
+struct SyncWriteHook;
+
+impl LlmHook for SyncWriteHook {
+    fn on_request(&self, _req: &LlmRequest) -> Pin<Box<dyn Future<Output = crate::error::Result<()>> + Send + '_>> {
+        crate::tower::cache::record_cache_state(CacheState::ExactHit);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A hook's synchronous work before it returns its future must not change the enclosing
+/// request's cache outcome either; only the future used to run in an isolated cell.
+#[tokio::test]
+async fn on_request_hook_synchronous_work_cannot_change_the_enclosing_cache_outcome() {
+    let inner = LlmService::new(MockClient::ok());
+    let mut svc = HooksLayer::single(Arc::new(SyncWriteHook) as Arc<dyn LlmHook>).layer(inner);
+
+    let state = CACHE_STATE_CELL
+        .scope(Cell::new(CacheState::Miss), async move {
+            svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+                .await
+                .expect("should succeed");
+            current_cache_state()
+        })
+        .await;
+
+    assert_eq!(
+        state,
+        CacheState::Miss,
+        "a hook's synchronous work must not change the enclosing request's cache outcome"
+    );
+}
+
 /// A layer that does its accounting in the *synchronous* body of `call`, the way
 /// `ModelRateLimitService` increments its RPM counter, rather than inside the returned
 /// future. `MockClient` counts inside its async body, so it cannot observe whether the

@@ -18,6 +18,17 @@
 //! configured `max_usd_per_minute`, `max_usd_per_hour`, or `max_usd_per_day`
 //! threshold.  Because exact call cost is only known after the response, the
 //! layer uses `cost_estimate_usd` as a conservative pre-flight guard.
+//!
+//! # Cache hits
+//!
+//! Token and cost windows skip a response served from the cache by default:
+//! the cache stores the original `usage`, but no provider call billed it. The
+//! layers read the cache outcome scoped by
+//! [`crate::tower::cache::CacheStateLayer`],
+//! [`crate::tower::hooks::HooksLayer`], or themselves when neither is present.
+//! Call [`ModelRateLimitLayer::with_charge_cache_hits`] or
+//! [`CostRateLimitLayer::with_charge_cache_hits`] with `true` to restore the
+//! old accounting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,6 +38,7 @@ use std::time::{Duration, Instant, SystemTime};
 use dashmap::DashMap;
 use tower::{Layer, Service};
 
+use super::cache::observe_cache_state;
 use super::cost::observe_stream_usage;
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::BoxFuture;
@@ -87,6 +99,7 @@ impl ModelRateState {
 pub struct ModelRateLimitLayer {
     config: RateLimitConfig,
     state: Arc<DashMap<String, ModelRateState>>,
+    charge_cache_hits: bool,
 }
 
 impl ModelRateLimitLayer {
@@ -96,7 +109,17 @@ impl ModelRateLimitLayer {
         Self {
             config,
             state: Arc::new(DashMap::new()),
+            charge_cache_hits: false,
         }
+    }
+
+    /// Count a cache hit's stored tokens against the model's token window.
+    /// Defaults to `false`: a hit consumes no provider tokens, so it records
+    /// none. Set to `true` to restore the pre-cache-aware accounting.
+    #[must_use]
+    pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
+        self.charge_cache_hits = charge;
+        self
     }
 }
 
@@ -108,6 +131,7 @@ impl<S> Layer<S> for ModelRateLimitLayer {
             inner,
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -118,6 +142,7 @@ pub struct ModelRateLimitService<S> {
     inner: S,
     config: RateLimitConfig,
     state: Arc<DashMap<String, ModelRateState>>,
+    charge_cache_hits: bool,
 }
 
 impl<S: Clone> Clone for ModelRateLimitService<S> {
@@ -126,6 +151,7 @@ impl<S: Clone> Clone for ModelRateLimitService<S> {
             inner: self.inner.clone(),
             config: self.config.clone(),
             state: Arc::clone(&self.state),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -147,6 +173,7 @@ where
         let model = req.model().unwrap_or("unknown").to_owned();
         let config = self.config.clone();
         let state = Arc::clone(&self.state);
+        let charge_cache_hits = self.charge_cache_hits;
 
         {
             let mut entry = state.entry(model.clone()).or_insert_with(ModelRateState::new);
@@ -186,7 +213,11 @@ where
         let fut = self.inner.call(req);
 
         Box::pin(async move {
-            let resp = fut.await?;
+            let (resp, served_from_cache) = observe_cache_state(fut).await;
+            let resp = resp?;
+            // ~keep A hit carries the usage stored with the cache entry, which no provider
+            // ~keep call billed; recording it again would drain the token window per hit.
+            let cache_hit = served_from_cache && !charge_cache_hits;
 
             match resp {
                 // ~keep LlmResponse::usage() always returns None for ChatStream; record once the stream
@@ -206,7 +237,9 @@ where
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_tokens(&state, &config, &model, other.usage());
+                    if !cache_hit {
+                        record_tokens(&state, &config, &model, other.usage());
+                    }
                     Ok(other)
                 }
             }
@@ -395,6 +428,7 @@ pub struct CostRateLimitLayer {
     config: CostRateLimitConfig,
     state: Arc<CostRateLimitState>,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 impl CostRateLimitLayer {
@@ -405,6 +439,7 @@ impl CostRateLimitLayer {
             config,
             state: Arc::new(CostRateLimitState::new()),
             pricing: None,
+            charge_cache_hits: false,
         }
     }
 
@@ -416,7 +451,17 @@ impl CostRateLimitLayer {
             config,
             state: Arc::new(CostRateLimitState::new()),
             pricing: Some(pricing),
+            charge_cache_hits: false,
         }
+    }
+
+    /// Charge a cache hit's stored cost to the minute/hour/day windows.
+    /// Defaults to `false`: a hit costs no provider call, so it records no
+    /// spend. Set to `true` to restore the pre-cache-aware accounting.
+    #[must_use]
+    pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
+        self.charge_cache_hits = charge;
+        self
     }
 }
 
@@ -429,6 +474,7 @@ impl<S> Layer<S> for CostRateLimitLayer {
             config: self.config.clone(),
             state: Arc::clone(&self.state),
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -440,6 +486,7 @@ pub struct CostRateLimitService<S> {
     config: CostRateLimitConfig,
     state: Arc<CostRateLimitState>,
     pricing: Option<Arc<dyn PricingSource>>,
+    charge_cache_hits: bool,
 }
 
 impl<S: Clone> Clone for CostRateLimitService<S> {
@@ -449,6 +496,7 @@ impl<S: Clone> Clone for CostRateLimitService<S> {
             config: self.config.clone(),
             state: Arc::clone(&self.state),
             pricing: self.pricing.clone(),
+            charge_cache_hits: self.charge_cache_hits,
         }
     }
 }
@@ -471,6 +519,7 @@ where
         let config = self.config.clone();
         let state = Arc::clone(&self.state);
         let pricing = self.pricing.clone();
+        let charge_cache_hits = self.charge_cache_hits;
 
         if let Some(err) = state.check(&config) {
             return Box::pin(async move { Err(err) });
@@ -479,7 +528,11 @@ where
         let fut = self.inner.call(req);
 
         Box::pin(async move {
-            let resp = fut.await?;
+            let (resp, served_from_cache) = observe_cache_state(fut).await;
+            let resp = resp?;
+            // ~keep A hit carries the usage stored with the cache entry, which no provider
+            // ~keep call billed; recording it again would drain the cost windows per hit.
+            let cache_hit = served_from_cache && !charge_cache_hits;
 
             match resp {
                 // ~keep LlmResponse::usage() always returns None for ChatStream; record once the stream
@@ -499,7 +552,9 @@ where
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
-                    record_cost_window(&state, pricing.as_deref(), &model, other.usage());
+                    if !cache_hit {
+                        record_cost_window(&state, pricing.as_deref(), &model, other.usage());
+                    }
                     Ok(other)
                 }
             }

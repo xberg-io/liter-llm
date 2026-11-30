@@ -14,9 +14,10 @@ use liter_llm::tenant::TenantId;
 use liter_llm::tower::types::{LlmRequest, LlmRequestKind, LlmResponse};
 use liter_llm::tower::{
     BudgetConfig, BudgetDimension, BudgetLayer, BudgetLedger, BudgetLedgerLayer, BudgetState, BudgetVerdict,
-    CacheConfig, CacheLayer, CooldownLayer, CostCheckContext, CostTrackingLayer, EmbeddingSimilarityClassifier,
-    Enforcement, GuardrailLayer, HealthCheckLayer, HooksLayer, IntentPrototype, KeywordClassifier, LlmService,
-    ModelRateLimitLayer, RateLimitConfig, RouteClassifier, Router, RoutingStrategy, TracingLayer, Weight,
+    CacheConfig, CacheLayer, CacheStateLayer, CooldownLayer, CostCheckContext, CostTrackingLayer,
+    EmbeddingSimilarityClassifier, Enforcement, GuardrailLayer, HealthCheckLayer, HooksLayer, IntentPrototype,
+    KeywordClassifier, LlmService, ModelRateLimitLayer, RateLimitConfig, RouteClassifier, Router, RoutingStrategy,
+    TracingLayer, Weight,
 };
 
 use crate::config::{ClassifierConfig, KeywordRuleConfig, ModelEntry, ProxyConfig, RoutingConfig, VirtualKeyConfig};
@@ -635,6 +636,8 @@ struct SharedStackState<'a> {
 /// 9. Guardrail (from `[[guardrails]]`, conditional on a non-empty set)
 /// 10. Tracing
 /// 11. HooksLayer with usage sink (outermost, conditional on `usage_sink.is_some()`)
+/// 12. CacheStateLayer (outermost) so cache hits are visible to the charging layers
+///     below even when no usage sink is configured.
 ///
 /// HooksLayer sits outermost so it observes every request regardless of which
 /// inner layer produces the response (cache hit or live upstream).
@@ -735,6 +738,13 @@ fn build_service_stack(
         let layer = HooksLayer::new(vec![]).with_usage_sink(multi);
         svc = tower::util::BoxCloneService::new(layer.layer(svc));
     }
+
+    // ~keep Outermost so the cache outcome is visible to the per-key limit layer
+    // ~keep (which reads it directly) and to `HooksLayer`. The core budget,
+    // ~keep rate-limit and cost layers also scope the cell themselves when no
+    // ~keep outer scope exists, but `HooksLayer` only does so when a usage sink
+    // ~keep is configured.
+    svc = tower::util::BoxCloneService::new(CacheStateLayer.layer(svc));
 
     svc
 }
