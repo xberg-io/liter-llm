@@ -661,6 +661,15 @@ pub(crate) trait Provider: Send + Sync {
         Ok(())
     }
 
+    /// Transform the request body with the client's per-deployment reasoning setting.
+    ///
+    /// Only Azure reads `reasoning`: its request model is the deployment name, which does
+    /// not name the model family. The default ignores it and runs [`Self::transform_request`].
+    fn transform_request_with_reasoning(&self, body: &mut serde_json::Value, reasoning: Option<bool>) -> Result<()> {
+        let _ = reasoning;
+        self.transform_request(body)
+    }
+
     /// Transform the body of an embedding request before sending.
     ///
     /// The client calls this, and not [`Self::transform_request`], for the embeddings endpoint.
