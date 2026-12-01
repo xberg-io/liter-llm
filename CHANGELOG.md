@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the nine `LiterLlmError` variants an HTTP reply maps to gain an internal `upstream` field; a downstream struct literal must set `upstream: None` (or the detail), and a match that names every field must add `..`. The classified variant, its `Display` output, `status_code` and `retry_after` are unchanged (#545).
 - **Kotlin:** the `upstream` detail on reply-derived `LiterLlmError` variants is Rust-only for now. Kotlin's generated constructors carry an always-null `String?` parameter because alef 0.132.8 does not strip binding-excluded error-variant fields (xberg-io/alef#986); pass `null` for it when you construct one, and the parameter disappears once the alef fix ships (#545).
 
+### Changed
+
+- Dependencies: `jsonschema` 0.63 → 0.64, and every workspace dependency refreshed to its latest compatible release (`cargo upgrade --incompatible`, `cargo update`).
+
 ### Fixed
 
 - Under `OutboundPolicy::DenyPrivate`, the well-known metadata exemption now matches only the metadata origin (plain HTTP on the default port) instead of the bare address, so an overridable credential endpoint on a non-default port is refused; the built-in AWS, GCE and Azure metadata defaults keep working, and caller-configured Copilot endpoints never inherit the exemption (#608).

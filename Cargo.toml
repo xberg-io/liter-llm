@@ -75,7 +75,7 @@ http = "1"
 httpdate = "1"
 ipnet = "2.12"
 jiff = { version = "1", default-features = false, features = ["std"] }
-jsonschema = "0.63"
+jsonschema = "0.64"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 
 memchr = "2"
