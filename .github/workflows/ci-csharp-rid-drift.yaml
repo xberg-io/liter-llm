@@ -9,6 +9,8 @@ name: CI C# RID Drift
 # plus this workflow and the script itself, so the gate cannot itself go
 # stale the way ci-plugin.yaml's Cargo.toml-less filter once did.
 
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -17,13 +19,7 @@ on:
       - ".github/workflows/publish.yaml"
       - ".github/workflows/ci-csharp-rid-drift.yaml"
       - "scripts/ci/check_csharp_rid_drift.py"
-  pull_request:
-    branches: [main]
-    paths:
-      - "packages/csharp/LiterLlm/LiterLlm.csproj"
-      - ".github/workflows/publish.yaml"
-      - ".github/workflows/ci-csharp-rid-drift.yaml"
-      - "scripts/ci/check_csharp_rid_drift.py"
+
   workflow_dispatch:
 
 concurrency:

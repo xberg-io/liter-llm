@@ -1,4 +1,6 @@
 name: AI-Rulez validation
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -16,21 +18,7 @@ on:
       - "package.json"
       - ".gitignore"
       - ".github/workflows/ai-rulez-validation.yml"
-  pull_request:
-    paths:
-      - ".ai-rulez/**"
-      - "modules/**"
-      - "plugin/**"
-      - "skills/**"
-      - ".agents/plugins/**"
-      - ".claude-plugin/**"
-      - ".codex/**"
-      - "scripts/sync*"
-      - "Cargo.toml"
-      - "pyproject.toml"
-      - "package.json"
-      - ".gitignore"
-      - ".github/workflows/ai-rulez-validation.yml"
+
 permissions:
   contents: read
 jobs:

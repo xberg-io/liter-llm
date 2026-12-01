@@ -1,5 +1,7 @@
 name: CI Docs
 
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -14,19 +16,7 @@ on:
       - "schemas/providers.json"
       - "scripts/generate_providers_doc.py"
       - ".github/workflows/ci-docs.yaml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "docs-site/**"
-      - "alef.toml"
-      - "mise.toml"
-      - "mise-tasks/**"
-      - ".textlintrc.json"
-      - ".textlintignore"
-      - "scripts/ci/check_prose_gate.py"
-      - "schemas/providers.json"
-      - "scripts/generate_providers_doc.py"
-      - ".github/workflows/ci-docs.yaml"
+
   workflow_dispatch:
 
 permissions:
