@@ -298,6 +298,23 @@ fn transform_request_document_content_part() {
 
 #[test]
 #[serial(bedrock_env)]
+fn typed_tool_result_error_maps_to_an_error_status() {
+    let p = provider();
+    let message = crate::types::Message::Tool(crate::types::ToolMessage {
+        content: crate::types::UserContent::Text("boom".into()),
+        tool_call_id: "call_1".into(),
+        name: None,
+        is_error: Some(true),
+    });
+    let mut body = json!({"model": "anthropic.claude-3-sonnet-20240229-v1:0", "messages": [message]});
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["messages"][0]["content"][0]["toolResult"]["status"], "error");
+}
+
+#[test]
+#[serial(bedrock_env)]
 fn transform_request_document_csv_format() {
     let p = provider();
     let mut body = json!({

@@ -1740,6 +1740,7 @@ mod tests {
             Message::System(SystemMessage {
                 content: "You are a helpful assistant.".into(),
                 name: None,
+                cache_control: None,
             }),
             Message::User(UserMessage {
                 content: UserContent::Text("Hello".into()),
@@ -1752,6 +1753,7 @@ mod tests {
             Message::System(SystemMessage {
                 content: "You are a pirate.".into(),
                 name: None,
+                cache_control: None,
             }),
             Message::User(UserMessage {
                 content: UserContent::Text("Hello".into()),
@@ -2289,6 +2291,7 @@ mod tests {
                 parameters: None,
                 strict: None,
             },
+            cache_control: None,
         }]);
 
         let mut with_response_format = base.clone();

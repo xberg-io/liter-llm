@@ -217,7 +217,7 @@ fn content_text_bytes(content: &UserContent) -> u64 {
         UserContent::Parts(parts) => parts
             .iter()
             .map(|part| match part {
-                ContentPart::Text { text } => text.len() as u64,
+                ContentPart::Text { text, .. } => text.len() as u64,
                 _ => 0,
             })
             .sum(),

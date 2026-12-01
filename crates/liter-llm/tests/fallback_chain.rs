@@ -25,6 +25,7 @@ fn chat_req() -> LlmRequest {
         messages: vec![Message::System(SystemMessage {
             content: "ping".into(),
             name: None,
+            cache_control: None,
         })],
         ..Default::default()
     })

@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'lib.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item`, `try_convert_assistant_content_from_core`, `try_convert_assistant_part_from_core`, `try_convert_auth_header_format_from_core`, `try_convert_auth_type_from_core`, `try_convert_batch_status_from_core`, `try_convert_cache_backend_from_core`, `try_convert_content_part_from_core`, `try_convert_embedding_content_part_from_core`, `try_convert_embedding_format_from_core`, `try_convert_embedding_input_from_core`, `try_convert_enforcement_from_core`, `try_convert_file_purpose_from_core`, `try_convert_finish_reason_from_core`, `try_convert_image_detail_from_core`, `try_convert_message_from_core`, `try_convert_modality_from_core`, `try_convert_moderation_input_from_core`, `try_convert_ocr_document_from_core`, `try_convert_reasoning_effort_from_core`, `try_convert_refresh_outcome_from_core`, `try_convert_rerank_document_from_core`, `try_convert_response_format_from_core`, `try_convert_stop_sequence_from_core`, `try_convert_stream_format_from_core`, `try_convert_tool_choice_from_core`, `try_convert_tool_choice_mode_from_core`, `try_convert_tool_type_from_core`, `try_convert_user_content_from_core`
+// These functions are ignored because they are not marked as `pub`: `item`, `try_convert_assistant_content_from_core`, `try_convert_assistant_part_from_core`, `try_convert_auth_header_format_from_core`, `try_convert_auth_type_from_core`, `try_convert_batch_status_from_core`, `try_convert_cache_backend_from_core`, `try_convert_cache_ttl_from_core`, `try_convert_cache_type_from_core`, `try_convert_content_part_from_core`, `try_convert_embedding_content_part_from_core`, `try_convert_embedding_format_from_core`, `try_convert_embedding_input_from_core`, `try_convert_enforcement_from_core`, `try_convert_file_purpose_from_core`, `try_convert_finish_reason_from_core`, `try_convert_image_detail_from_core`, `try_convert_message_from_core`, `try_convert_modality_from_core`, `try_convert_moderation_input_from_core`, `try_convert_ocr_document_from_core`, `try_convert_reasoning_effort_from_core`, `try_convert_refresh_outcome_from_core`, `try_convert_rerank_document_from_core`, `try_convert_response_format_from_core`, `try_convert_stop_sequence_from_core`, `try_convert_stream_format_from_core`, `try_convert_tool_choice_from_core`, `try_convert_tool_choice_mode_from_core`, `try_convert_tool_type_from_core`, `try_convert_user_content_from_core`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `IntentPrototype`, `SingleflightResult`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`
 
 /// Create a client from binding-friendly options.
 ///
@@ -403,6 +403,9 @@ Future<SystemMessage> createSystemMessageFromJson({required String json}) =>
 Future<UserMessage> createUserMessageFromJson({required String json}) =>
     RustLib.instance.api.crateCreateUserMessageFromJson(json: json);
 
+Future<CacheControl> createCacheControlFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateCacheControlFromJson(json: json);
+
 Future<ImageUrl> createImageUrlFromJson({required String json}) =>
     RustLib.instance.api.crateCreateImageUrlFromJson(json: json);
 
@@ -736,6 +739,12 @@ Future<Message> createMessageFromJson({required String json}) =>
 
 Future<UserContent> createUserContentFromJson({required String json}) =>
     RustLib.instance.api.crateCreateUserContentFromJson(json: json);
+
+Future<CacheType> createCacheTypeFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateCacheTypeFromJson(json: json);
+
+Future<CacheTtl> createCacheTtlFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateCacheTtlFromJson(json: json);
 
 Future<ContentPart> createContentPartFromJson({required String json}) =>
     RustLib.instance.api.crateCreateContentPartFromJson(json: json);
@@ -1469,6 +1478,63 @@ class CacheConfig {
           maxEntries == other.maxEntries &&
           ttl == other.ttl &&
           backend == other.backend;
+}
+
+/// Prompt-cache breakpoint: the prefix up to and including the marked block is
+/// cached by providers that support prompt caching.
+///
+/// Set it on a [`ContentPart`], a [`SystemMessage`] or a [`ChatCompletionTool`].
+/// Anthropic reads it on each of those; providers without prompt caching drop it
+/// from the outgoing request.
+///
+/// The carrier fields on [`SystemMessage`] and [`ChatCompletionTool`] are marked
+/// `alef(skip)`: alef 0.132.8 emits a mismatched keyword for this serde-renamed
+/// enum field on a converted struct, which fails the generated Python type check.
+/// [`ContentPart`] carries it in every binding; the other two carriers are Rust-only
+/// in the bindings that honour the skip.
+///
+/// # Example
+///
+/// ```
+/// use liter_llm::types::{CacheControl, CacheTtl, ContentPart};
+///
+/// let part = ContentPart::text("Long, reused instructions")
+///     .with_cache_control(CacheControl::ephemeral_for(CacheTtl::OneHour));
+/// ```
+class CacheControl {
+  /// Cache type. `ephemeral` is the only value providers define today.
+  final CacheType cacheType;
+
+  /// How long the cached prefix stays available, when the provider accepts one.
+  final CacheTtl? ttl;
+
+  const CacheControl({required this.cacheType, this.ttl});
+
+  @override
+  int get hashCode => cacheType.hashCode ^ ttl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CacheControl &&
+          runtimeType == other.runtimeType &&
+          cacheType == other.cacheType &&
+          ttl == other.ttl;
+}
+
+/// Lifetime of a cached prompt prefix.
+enum CacheTtl {
+  /// Five minutes.
+  fiveMinutes,
+
+  /// One hour.
+  oneHour,
+}
+
+/// The cache type discriminator; `ephemeral` is the only value in use.
+enum CacheType {
+  /// The cache entry expires after its lifetime.
+  ephemeral,
 }
 
 /// Provenance for the active model catalog.
@@ -2249,19 +2315,36 @@ sealed class ContentPart with _$ContentPart {
   const ContentPart._();
 
   /// Plain text.
-  const factory ContentPart.text({required String text}) = ContentPart_Text;
+  const factory ContentPart.text({
+    required String text,
+
+    /// Prompt-cache breakpoint after this part.
+    CacheControl? cacheControl,
+  }) = ContentPart_Text;
 
   /// Image identified by URL (with optional detail level).
-  const factory ContentPart.imageUrl({required ImageUrl imageUrl}) =
-      ContentPart_ImageUrl;
+  const factory ContentPart.imageUrl({
+    required ImageUrl imageUrl,
+
+    /// Prompt-cache breakpoint after this part.
+    CacheControl? cacheControl,
+  }) = ContentPart_ImageUrl;
 
   /// Document file (PDF, CSV, etc.) as base64 or URL.
-  const factory ContentPart.document({required DocumentContent document}) =
-      ContentPart_Document;
+  const factory ContentPart.document({
+    required DocumentContent document,
+
+    /// Prompt-cache breakpoint after this part.
+    CacheControl? cacheControl,
+  }) = ContentPart_Document;
 
   /// Audio input as base64.
-  const factory ContentPart.inputAudio({required AudioContent inputAudio}) =
-      ContentPart_InputAudio;
+  const factory ContentPart.inputAudio({
+    required AudioContent inputAudio,
+
+    /// Prompt-cache breakpoint after this part.
+    CacheControl? cacheControl,
+  }) = ContentPart_InputAudio;
 }
 
 /// Request to create a batch job.
@@ -5584,14 +5667,23 @@ class ToolMessage {
   /// Optional tool/function name.
   final String? name;
 
+  /// Whether the tool call failed.
+  ///
+  /// Providers with a distinct error status for tool results (Anthropic,
+  /// Bedrock) send it as such; the client drops it from the request sent to
+  /// the others.
+  final bool? isError;
+
   const ToolMessage({
     required this.content,
     required this.toolCallId,
     this.name,
+    this.isError,
   });
 
   @override
-  int get hashCode => content.hashCode ^ toolCallId.hashCode ^ name.hashCode;
+  int get hashCode =>
+      content.hashCode ^ toolCallId.hashCode ^ name.hashCode ^ isError.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -5600,7 +5692,8 @@ class ToolMessage {
           runtimeType == other.runtimeType &&
           content == other.content &&
           toolCallId == other.toolCallId &&
-          name == other.name;
+          name == other.name &&
+          isError == other.isError;
 }
 
 /// The type discriminator for tool/tool-call objects.

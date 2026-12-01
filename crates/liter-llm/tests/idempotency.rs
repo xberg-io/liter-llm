@@ -23,6 +23,7 @@ fn chat_req(model: &str) -> liter_llm::types::ChatCompletionRequest {
         messages: vec![Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         })],
         ..Default::default()
     }

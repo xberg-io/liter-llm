@@ -56,6 +56,7 @@ fn tenant_id_round_trip() {
         messages: vec![Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         })],
         ..Default::default()
     })
@@ -74,6 +75,7 @@ fn request_without_tenant_returns_none() {
         messages: vec![Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         })],
         ..Default::default()
     });

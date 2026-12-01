@@ -402,6 +402,7 @@ impl RouteClassifier for LlmClassifier {
                     Message::System(SystemMessage {
                         content: crate::types::UserContent::Text(self.system_prompt.clone()),
                         name: None,
+                        cache_control: None,
                     }),
                     Message::User(UserMessage {
                         content: crate::types::UserContent::Text(routing_prompt),

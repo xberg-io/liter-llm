@@ -17,7 +17,10 @@ languages = [
   "kotlin_android",
   "jni",
 ]
-extra_clippy_allows = ["single_match", "collapsible_match"]
+# ~keep `redundant_closure`: alef emits `option.map(|value| X::from(value))` for an
+# optional converted struct inside a mirror enum variant (ContentPart.cache_control),
+# and generated binding crates build under `-D warnings`.
+extra_clippy_allows = ["single_match", "collapsible_match", "redundant_closure"]
 
 # ~keep These are create-once seeds that alef re-renders on every run but refuses to
 # overwrite, so `alef verify` reported them as DRIFTED forever and `alef generate` could

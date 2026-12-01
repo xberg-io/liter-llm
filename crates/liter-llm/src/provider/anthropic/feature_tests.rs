@@ -204,6 +204,7 @@ fn transform_request_tool_result_image_part_maps_to_exact_anthropic_block() {
         content: UserContent::Parts(vec![ContentPart::image_data_url("data:image/png;base64,abc123")]),
         tool_call_id: "call_img".into(),
         name: None,
+        is_error: None,
     })];
     let mut body = serde_json::to_value(&messages).expect("messages must serialise");
     body = json!({"model": "claude-3-5-sonnet-20241022", "messages": body});

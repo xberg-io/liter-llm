@@ -175,7 +175,7 @@ pub fn count_tokens(model: &str, text: &str) -> Result<usize> {
 /// Returns `Some(&str)` for text parts, `None` for images/documents/audio.
 fn content_part_text(part: &ContentPart) -> Option<&str> {
     match part {
-        ContentPart::Text { text } => Some(text.as_str()),
+        ContentPart::Text { text, .. } => Some(text.as_str()),
         ContentPart::ImageUrl { .. } | ContentPart::Document { .. } | ContentPart::InputAudio { .. } => None,
     }
 }
@@ -603,6 +603,7 @@ mod tests {
                 Message::System(crate::types::SystemMessage {
                     content: UserContent::Text("You are a helpful assistant.".to_owned()),
                     name: None,
+                    cache_control: None,
                 }),
                 Message::User(crate::types::UserMessage {
                     content: UserContent::Text("What is 2+2?".to_owned()),

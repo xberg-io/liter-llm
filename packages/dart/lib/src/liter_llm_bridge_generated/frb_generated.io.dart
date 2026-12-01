@@ -146,6 +146,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CacheControl dco_decode_box_autoadd_cache_control(dynamic raw);
+
+  @protected
+  CacheTtl dco_decode_box_autoadd_cache_ttl(dynamic raw);
+
+  @protected
   CatalogInfo dco_decode_box_autoadd_catalog_info(dynamic raw);
 
   @protected
@@ -339,6 +345,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CacheConfig dco_decode_cache_config(dynamic raw);
+
+  @protected
+  CacheControl dco_decode_cache_control(dynamic raw);
+
+  @protected
+  CacheTtl dco_decode_cache_ttl(dynamic raw);
+
+  @protected
+  CacheType dco_decode_cache_type(dynamic raw);
 
   @protected
   CatalogInfo dco_decode_catalog_info(dynamic raw);
@@ -699,6 +714,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  CacheControl? dco_decode_opt_box_autoadd_cache_control(dynamic raw);
+
+  @protected
+  CacheTtl? dco_decode_opt_box_autoadd_cache_ttl(dynamic raw);
 
   @protected
   CatalogInfo? dco_decode_opt_box_autoadd_catalog_info(dynamic raw);
@@ -1123,6 +1144,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CacheControl sse_decode_box_autoadd_cache_control(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CacheTtl sse_decode_box_autoadd_cache_ttl(SseDeserializer deserializer);
+
+  @protected
   CatalogInfo sse_decode_box_autoadd_catalog_info(SseDeserializer deserializer);
 
   @protected
@@ -1388,6 +1417,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CacheConfig sse_decode_cache_config(SseDeserializer deserializer);
+
+  @protected
+  CacheControl sse_decode_cache_control(SseDeserializer deserializer);
+
+  @protected
+  CacheTtl sse_decode_cache_ttl(SseDeserializer deserializer);
+
+  @protected
+  CacheType sse_decode_cache_type(SseDeserializer deserializer);
 
   @protected
   CatalogInfo sse_decode_catalog_info(SseDeserializer deserializer);
@@ -1842,6 +1880,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CacheControl? sse_decode_opt_box_autoadd_cache_control(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CacheTtl? sse_decode_opt_box_autoadd_cache_ttl(SseDeserializer deserializer);
 
   @protected
   CatalogInfo? sse_decode_opt_box_autoadd_catalog_info(
@@ -2363,6 +2409,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_cache_control(
+    CacheControl self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cache_ttl(
+    CacheTtl self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_catalog_info(
     CatalogInfo self,
     SseSerializer serializer,
@@ -2703,6 +2761,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_cache_config(CacheConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cache_control(CacheControl self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cache_ttl(CacheTtl self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cache_type(CacheType self, SseSerializer serializer);
 
   @protected
   void sse_encode_catalog_info(CatalogInfo self, SseSerializer serializer);
@@ -3285,6 +3352,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_cache_control(
+    CacheControl? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_cache_ttl(
+    CacheTtl? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_catalog_info(

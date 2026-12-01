@@ -385,6 +385,7 @@ mod helpers {
             messages: vec![Message::System(SystemMessage {
                 content: "hi".into(),
                 name: None,
+                cache_control: None,
             })],
             ..Default::default()
         }

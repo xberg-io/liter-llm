@@ -37,6 +37,13 @@ pub struct SystemMessage {
     /// Optional name for the system message source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Prompt-cache breakpoint after this system message.
+    ///
+    /// Only providers with prompt caching read it; the client drops it from the
+    /// request sent to the others.
+    #[cfg_attr(alef, alef(skip))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<CacheControl>,
 }
 
 /// User message in the conversation.
@@ -78,7 +85,7 @@ impl UserContent {
                 let texts: Vec<&str> = parts
                     .iter()
                     .filter_map(|p| match p {
-                        ContentPart::Text { text } => Some(text.as_str()),
+                        ContentPart::Text { text, .. } => Some(text.as_str()),
                         _ => None,
                     })
                     .collect();
@@ -100,28 +107,171 @@ impl From<&str> for UserContent {
     }
 }
 
+/// Prompt-cache breakpoint: the prefix up to and including the marked block is
+/// cached by providers that support prompt caching.
+///
+/// Set it on a [`ContentPart`], a [`SystemMessage`] or a [`ChatCompletionTool`].
+/// Anthropic reads it on each of those; providers without prompt caching drop it
+/// from the outgoing request.
+///
+/// The carrier fields on [`SystemMessage`] and [`ChatCompletionTool`] are marked
+/// `alef(skip)`: alef 0.132.8 emits a mismatched keyword for this serde-renamed
+/// enum field on a converted struct, which fails the generated Python type check.
+/// [`ContentPart`] carries it in every binding; the other two carriers are Rust-only
+/// in the bindings that honour the skip.
+///
+/// # Example
+///
+/// ```
+/// use liter_llm::types::{CacheControl, CacheTtl, ContentPart};
+///
+/// let part = ContentPart::text("Long, reused instructions")
+///     .with_cache_control(CacheControl::ephemeral_for(CacheTtl::OneHour));
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct CacheControl {
+    /// Cache type. `ephemeral` is the only value providers define today.
+    #[serde(rename = "type")]
+    pub cache_type: CacheType,
+    /// How long the cached prefix stays available, when the provider accepts one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl: Option<CacheTtl>,
+}
+
+impl CacheControl {
+    /// An ephemeral cache marker with the provider's default lifetime.
+    pub fn ephemeral() -> Self {
+        Self {
+            cache_type: CacheType::Ephemeral,
+            ttl: None,
+        }
+    }
+
+    /// An ephemeral cache marker with an explicit lifetime.
+    pub fn ephemeral_for(ttl: CacheTtl) -> Self {
+        Self {
+            cache_type: CacheType::Ephemeral,
+            ttl: Some(ttl),
+        }
+    }
+}
+
+/// The cache type discriminator; `ephemeral` is the only value in use.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CacheType {
+    /// The cache entry expires after its lifetime.
+    #[default]
+    Ephemeral,
+}
+
+/// Lifetime of a cached prompt prefix.
+// ~keep Deserialization also accepts `five_minutes` and `one_hour`: the generated Elixir encoder
+// ~keep writes enum atoms by their Elixir names, not the `5m`/`1h` serde wire values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CacheTtl {
+    /// Five minutes.
+    #[serde(rename = "5m", alias = "five_minutes")]
+    #[default]
+    FiveMinutes,
+    /// One hour.
+    #[serde(rename = "1h", alias = "one_hour")]
+    OneHour,
+}
+
+impl<'de> Deserialize<'de> for CacheControl {
+    /// Accepts both the object form providers use (`{"type": "ephemeral"}`) and the
+    /// bare `"ephemeral"` shorthand, so JSON written against either still loads.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Object(Fields),
+            Shorthand(CacheType),
+        }
+
+        #[derive(Deserialize)]
+        struct Fields {
+            /// `cache_type` is the generated Elixir encoder's key.
+            #[serde(rename = "type", alias = "cache_type", default)]
+            cache_type: CacheType,
+            #[serde(default)]
+            ttl: Option<CacheTtl>,
+        }
+
+        Ok(match Repr::deserialize(deserializer)? {
+            Repr::Object(fields) => Self {
+                cache_type: fields.cache_type,
+                ttl: fields.ttl,
+            },
+            Repr::Shorthand(cache_type) => Self { cache_type, ttl: None },
+        })
+    }
+}
+
 /// A single content part in a user message — text, image, document, or audio.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum ContentPart {
     /// Plain text.
     #[serde(rename = "text")]
-    Text { text: String },
+    Text {
+        text: String,
+        /// Prompt-cache breakpoint after this part.
+        // ~keep Raw-JSON bindings (WASM) pass content parts through in their camelCase form.
+        #[serde(default, alias = "cacheControl", skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
+    },
     /// Image identified by URL (with optional detail level).
     #[serde(rename = "image_url")]
-    ImageUrl { image_url: ImageUrl },
+    ImageUrl {
+        image_url: ImageUrl,
+        /// Prompt-cache breakpoint after this part.
+        // ~keep Raw-JSON bindings (WASM) pass content parts through in their camelCase form.
+        #[serde(default, alias = "cacheControl", skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
+    },
     /// Document file (PDF, CSV, etc.) as base64 or URL.
     #[serde(rename = "document")]
-    Document { document: DocumentContent },
+    Document {
+        document: DocumentContent,
+        /// Prompt-cache breakpoint after this part.
+        // ~keep Raw-JSON bindings (WASM) pass content parts through in their camelCase form.
+        #[serde(default, alias = "cacheControl", skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
+    },
     /// Audio input as base64.
     #[serde(rename = "input_audio")]
-    InputAudio { input_audio: AudioContent },
+    InputAudio {
+        input_audio: AudioContent,
+        /// Prompt-cache breakpoint after this part.
+        // ~keep Raw-JSON bindings (WASM) pass content parts through in their camelCase form.
+        #[serde(default, alias = "cacheControl", skip_serializing_if = "Option::is_none")]
+        cache_control: Option<CacheControl>,
+    },
+}
+
+impl ContentPart {
+    /// Attach a prompt-cache breakpoint to this part.
+    #[must_use]
+    pub fn with_cache_control(mut self, cache_control: CacheControl) -> Self {
+        match &mut self {
+            Self::Text { cache_control: cc, .. }
+            | Self::ImageUrl { cache_control: cc, .. }
+            | Self::Document { cache_control: cc, .. }
+            | Self::InputAudio { cache_control: cc, .. } => *cc = Some(cache_control),
+        }
+        self
+    }
 }
 
 #[cfg_attr(alef, alef(skip))]
 impl Default for ContentPart {
     fn default() -> Self {
-        Self::Text { text: String::new() }
+        Self::Text {
+            text: String::new(),
+            cache_control: None,
+        }
     }
 }
 
@@ -412,6 +562,13 @@ pub struct ToolMessage {
     /// Optional tool/function name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Whether the tool call failed.
+    ///
+    /// Providers with a distinct error status for tool results (Anthropic,
+    /// Bedrock) send it as such; the client drops it from the request sent to
+    /// the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_error: Option<bool>,
 }
 
 /// Developer message (system-like message for Claude models).
@@ -469,6 +626,7 @@ impl Message {
         Self::System(SystemMessage {
             content: UserContent::Parts(parts),
             name: None,
+            cache_control: None,
         })
     }
 
@@ -522,6 +680,7 @@ impl Message {
             content: content.into(),
             tool_call_id: tool_call_id.into(),
             name: None,
+            is_error: None,
         })
     }
 }
@@ -537,7 +696,10 @@ impl ContentPart {
     /// let part = ContentPart::text("Hello, world!");
     /// ```
     pub fn text(s: impl Into<String>) -> Self {
-        Self::Text { text: s.into() }
+        Self::Text {
+            text: s.into(),
+            cache_control: None,
+        }
     }
 
     /// Create an image content part from a data URL or HTTP/HTTPS URL.
@@ -562,6 +724,7 @@ impl ContentPart {
                 url: url.into(),
                 detail: None,
             },
+            cache_control: None,
         }
     }
 
@@ -585,6 +748,7 @@ impl ContentPart {
                 url: url.into(),
                 detail: None,
             },
+            cache_control: None,
         }
     }
 
@@ -606,6 +770,7 @@ impl ContentPart {
                 url: url.into(),
                 detail: Some(detail),
             },
+            cache_control: None,
         }
     }
 
@@ -697,7 +862,7 @@ mod tests {
     fn content_part_image_png_round_trip() {
         let part = ContentPart::image_png(b"hi");
         match &part {
-            ContentPart::ImageUrl { image_url } => {
+            ContentPart::ImageUrl { image_url, .. } => {
                 assert!(
                     image_url.url.starts_with("data:image/png;base64,"),
                     "expected png data URL, got: {}",
@@ -1003,6 +1168,7 @@ mod tests {
                 ContentPart::image_data_url("data:image/png;base64,aGk="),
             ]),
             tool_call_id: "call_screenshot".into(),
+            is_error: None,
             name: Some("take_screenshot".into()),
         });
         let json = serde_json::to_string(&msg).expect("serialization should not fail");
@@ -1093,6 +1259,122 @@ mod tests {
             other => panic!("expected OutputAudio, got {other:?}"),
         }
     }
+
+    #[test]
+    fn cache_control_serializes_as_the_provider_object() {
+        assert_eq!(
+            serde_json::to_value(CacheControl::ephemeral()).expect("serialization should not fail"),
+            serde_json::json!({"type": "ephemeral"})
+        );
+        assert_eq!(
+            serde_json::to_value(CacheControl::ephemeral_for(CacheTtl::OneHour))
+                .expect("serialization should not fail"),
+            serde_json::json!({"type": "ephemeral", "ttl": "1h"})
+        );
+    }
+
+    #[test]
+    fn cache_control_deserializes_the_object_and_the_shorthand() {
+        let typed: CacheControl =
+            serde_json::from_str(r#"{"type":"ephemeral","ttl":"5m"}"#).expect("object form should load");
+        assert_eq!(typed, CacheControl::ephemeral_for(CacheTtl::FiveMinutes));
+
+        let shorthand: CacheControl = serde_json::from_str(r#""ephemeral""#).expect("shorthand should load");
+        assert_eq!(shorthand, CacheControl::ephemeral());
+    }
+
+    #[test]
+    fn cache_fields_are_omitted_when_unset() {
+        let system = Message::System(SystemMessage {
+            content: "You are helpful.".into(),
+            name: None,
+            cache_control: None,
+        });
+        assert_eq!(
+            serde_json::to_value(&system).expect("serialization should not fail"),
+            serde_json::json!({"role": "system", "content": "You are helpful."})
+        );
+
+        let tool = Message::tool_result("call_1", "sunny");
+        assert_eq!(
+            serde_json::to_value(&tool).expect("serialization should not fail"),
+            serde_json::json!({"role": "tool", "content": "sunny", "tool_call_id": "call_1"})
+        );
+
+        let part = ContentPart::text("hi");
+        assert_eq!(
+            serde_json::to_value(&part).expect("serialization should not fail"),
+            serde_json::json!({"type": "text", "text": "hi"})
+        );
+    }
+
+    #[test]
+    fn json_without_cache_fields_deserializes_unchanged() {
+        let system: Message = serde_json::from_str(r#"{"role":"system","content":"hi"}"#)
+            .expect("a system message without cache_control should load");
+        let Message::System(system) = system else {
+            panic!("expected a system message");
+        };
+        assert_eq!(system.cache_control, None);
+
+        let tool: Message = serde_json::from_str(r#"{"role":"tool","content":"out","tool_call_id":"c1"}"#)
+            .expect("a tool message without is_error should load");
+        let Message::Tool(tool) = tool else {
+            panic!("expected a tool message");
+        };
+        assert_eq!(tool.is_error, None);
+
+        let part: ContentPart = serde_json::from_str(r#"{"type":"text","text":"hi"}"#)
+            .expect("a content part without cache_control should load");
+        assert_eq!(part, ContentPart::text("hi"));
+    }
+
+    #[test]
+    fn json_with_raw_cache_control_deserializes_into_the_typed_field() {
+        let system: Message =
+            serde_json::from_str(r#"{"role":"system","content":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}"#)
+                .expect("the raw cache_control object should load");
+        let Message::System(system) = system else {
+            panic!("expected a system message");
+        };
+        assert_eq!(
+            system.cache_control,
+            Some(CacheControl::ephemeral_for(CacheTtl::OneHour))
+        );
+
+        let part: ContentPart = serde_json::from_str(r#"{"type":"text","text":"hi","cache_control":"ephemeral"}"#)
+            .expect("the cache_control shorthand should load");
+        assert_eq!(
+            part,
+            ContentPart::text("hi").with_cache_control(CacheControl::ephemeral())
+        );
+    }
+
+    #[test]
+    fn content_part_accepts_the_camel_case_cache_key() {
+        // The WASM binding passes content parts through as raw JSON, so the caller's
+        // camelCase key must reach the same field as `cache_control`.
+        let part: ContentPart =
+            serde_json::from_str(r#"{"type":"text","text":"hi","cacheControl":{"type":"ephemeral","ttl":"1h"}}"#)
+                .expect("the camelCase cacheControl key should load");
+        assert_eq!(
+            part,
+            ContentPart::text("hi").with_cache_control(CacheControl::ephemeral_for(CacheTtl::OneHour))
+        );
+    }
+
+    #[test]
+    fn cache_control_accepts_the_binding_spellings() {
+        // The generated Elixir encoder writes `cache_type` and atom-named TTLs.
+        let encoded: CacheControl = serde_json::from_str(r#"{"cache_type":"ephemeral","ttl":"one_hour"}"#)
+            .expect("the Elixir encoder's key and TTL spelling should load");
+        assert_eq!(encoded, CacheControl::ephemeral_for(CacheTtl::OneHour));
+
+        assert_eq!(
+            serde_json::from_str::<CacheTtl>(r#""five_minutes""#).expect("the Elixir TTL spelling should load"),
+            CacheTtl::FiveMinutes
+        );
+    }
 }
 
 /// The type discriminator for tool/tool-call objects.
@@ -1116,6 +1398,13 @@ pub struct ChatCompletionTool {
     pub tool_type: ToolType,
     /// Function definition with name, description, and JSON schema parameters.
     pub function: FunctionDefinition,
+    /// Prompt-cache breakpoint after this tool definition.
+    ///
+    /// Only providers with prompt caching read it; the client drops it from the
+    /// request sent to the others.
+    #[cfg_attr(alef, alef(skip))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<CacheControl>,
 }
 
 /// Function definition exposed to the model.

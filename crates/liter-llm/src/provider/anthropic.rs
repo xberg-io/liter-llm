@@ -157,6 +157,14 @@ impl Provider for AnthropicProvider {
         true
     }
 
+    fn accepts_cache_control(&self) -> bool {
+        true
+    }
+
+    fn accepts_tool_result_error(&self) -> bool {
+        true
+    }
+
     fn strip_model_prefix<'m>(&self, model: &'m str) -> &'m str {
         model.strip_prefix("anthropic/").unwrap_or(model)
     }
