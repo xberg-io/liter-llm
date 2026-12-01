@@ -172,13 +172,20 @@ impl AzureAdCredentialProvider {
             Some("application/x-www-form-urlencoded"),
             Bytes::from(encoded),
         )?;
-        let (status, body) = send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
+        let (status, headers, body) = send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
 
         if !status.is_success() {
+            let detail = crate::http::request::reply_detail(
+                None,
+                status.as_u16(),
+                &body,
+                &headers,
+                &[self.client_secret.expose_secret()],
+            );
             return Err(LiterLlmError::Authentication {
                 message: format!("Azure AD token request returned {status}: {body}"),
                 status: 401,
-                upstream: None,
+                upstream: Some(Box::new(detail)),
             });
         }
 

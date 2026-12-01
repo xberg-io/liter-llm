@@ -21,6 +21,7 @@ fn sensitive_header_values<'a>(
             name.eq_ignore_ascii_case("authorization")
                 || name.eq_ignore_ascii_case("x-api-key")
                 || name.eq_ignore_ascii_case("x-goog-api-key")
+                || name.eq_ignore_ascii_case("x-amz-security-token")
         })
         .map(|(_, value)| value)
         .filter(|value| !value.is_empty())
@@ -59,6 +60,28 @@ fn upstream_headers(headers: &http::HeaderMap, sensitive_values: &[&str]) -> Vec
             ))
         })
         .collect()
+}
+
+/// Build the detail of a failed reply read outside the retry pipeline.
+///
+/// The auth modules call their own token endpoints, so they build the same
+/// bounded, redacted detail here instead of copying the redaction rules.
+#[cfg(any(
+    feature = "azure-auth",
+    feature = "bedrock-auth",
+    feature = "copilot-auth",
+    feature = "vertex-auth"
+))]
+pub(crate) fn reply_detail(
+    provider: Option<&str>,
+    status: u16,
+    body: &str,
+    headers: &http::HeaderMap,
+    sensitive_values: &[&str],
+) -> crate::error::UpstreamError {
+    let body = redact_sensitive_values(body, sensitive_values);
+    let headers = upstream_headers(headers, sensitive_values);
+    crate::error::UpstreamError::from_reply(provider, status, &body, headers)
 }
 
 /// Extract an optional `Retry-After` delay from response headers.
@@ -473,6 +496,43 @@ mod retry_header_tests {
         assert_eq!(
             redact_sensitive_values("provider echoed sk-SECRETKEY123456", &secrets),
             "provider echoed [REDACTED]"
+        );
+    }
+
+    #[test]
+    fn bedrock_session_token_is_a_sensitive_header_value() {
+        let secrets = sensitive_header_values(Some(("x-amz-security-token", "SESSIONTOKEN123456")), &[]);
+        assert_eq!(secrets, vec!["SESSIONTOKEN123456"]);
+    }
+
+    #[cfg(any(
+        feature = "azure-auth",
+        feature = "bedrock-auth",
+        feature = "copilot-auth",
+        feature = "vertex-auth"
+    ))]
+    #[test]
+    fn reply_detail_redacts_the_body_and_the_headers() {
+        let mut headers = http::HeaderMap::new();
+        headers.append("x-request-id", "req_abc123".parse().expect("header value"));
+        headers.append("x-echo", "SESSIONTOKEN123456".parse().expect("header value"));
+        let detail = reply_detail(
+            None,
+            429,
+            r#"{"error":{"message":"token SESSIONTOKEN123456 rejected"}}"#,
+            &headers,
+            &["SESSIONTOKEN123456"],
+        );
+        assert_eq!(detail.status, 429);
+        assert_eq!(detail.request_id.as_deref(), Some("req_abc123"));
+        assert!(!detail.body.contains("SESSIONTOKEN123456"), "{}", detail.body);
+        assert!(
+            detail
+                .headers
+                .iter()
+                .any(|(name, value)| name == "x-echo" && value == "[REDACTED]"),
+            "{:?}",
+            detail.headers
         );
     }
 }

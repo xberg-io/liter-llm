@@ -228,6 +228,7 @@ impl VertexOAuthCredentialProvider {
             })?;
 
         let status = resp.status();
+        let headers = resp.headers().clone();
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("Vertex OAuth token response unreadable: {e}"),
             status: 401,
@@ -235,10 +236,12 @@ impl VertexOAuthCredentialProvider {
         })?;
 
         if !status.is_success() {
+            let detail =
+                crate::http::request::reply_detail(None, status.as_u16(), &body, &headers, &[assertion.as_str()]);
             return Err(LiterLlmError::Authentication {
                 message: format!("Vertex OAuth token request returned {status}: {body}"),
                 status: 401,
-                upstream: None,
+                upstream: Some(Box::new(detail)),
             });
         }
 

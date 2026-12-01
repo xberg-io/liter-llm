@@ -77,7 +77,7 @@ pub(super) async fn managed_identity_token(
     request: http::Request<Bytes>,
     source: &str,
 ) -> Result<CachedToken, LiterLlmError> {
-    let (status, body) = send_auth_request(transport, request, source).await?;
+    let (status, _headers, body) = send_auth_request(transport, request, source).await?;
     if !status.is_success() {
         return Err(auth_error(format!("{source} token request returned {status}: {body}")));
     }

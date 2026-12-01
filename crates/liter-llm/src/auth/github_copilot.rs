@@ -279,6 +279,7 @@ impl GithubCopilotCredentialProvider {
             })?;
 
         let device_status = device_resp.status();
+        let device_headers = device_resp.headers().clone();
         let device_body = device_resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("GitHub device code response unreadable: {e}"),
             status: 401,
@@ -286,10 +287,12 @@ impl GithubCopilotCredentialProvider {
         })?;
 
         if !device_status.is_success() {
+            let detail =
+                crate::http::request::reply_detail(None, device_status.as_u16(), &device_body, &device_headers, &[]);
             return Err(LiterLlmError::Authentication {
                 message: format!("GitHub device code request returned {device_status}: {device_body}"),
                 status: 401,
-                upstream: None,
+                upstream: Some(Box::new(detail)),
             });
         }
 
@@ -343,6 +346,8 @@ impl GithubCopilotCredentialProvider {
                     })
                 })?;
 
+            let poll_status = poll_resp.status();
+            let poll_headers = poll_resp.headers().clone();
             let poll_body = poll_resp.text().await.map_err(|e| LiterLlmError::Authentication {
                 message: format!("GitHub access token poll response unreadable: {e}"),
                 status: 401,
@@ -366,10 +371,17 @@ impl GithubCopilotCredentialProvider {
                 match error.as_str() {
                     "authorization_pending" | "slow_down" => {}
                     other => {
+                        let detail = crate::http::request::reply_detail(
+                            None,
+                            poll_status.as_u16(),
+                            &poll_body,
+                            &poll_headers,
+                            &[device.device_code.as_str()],
+                        );
                         return Err(LiterLlmError::Authentication {
                             message: format!("GitHub Device Flow error after attempt {attempt}: {other}"),
                             status: 401,
-                            upstream: None,
+                            upstream: Some(Box::new(detail)),
                         });
                     }
                 }
@@ -421,6 +433,7 @@ impl GithubCopilotCredentialProvider {
             })?;
 
         let status = resp.status();
+        let headers = resp.headers().clone();
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("Copilot API key response unreadable: {e}"),
             status: 401,
@@ -428,10 +441,17 @@ impl GithubCopilotCredentialProvider {
         })?;
 
         if !status.is_success() {
+            let detail = crate::http::request::reply_detail(
+                None,
+                status.as_u16(),
+                &body,
+                &headers,
+                &[access_token.expose_secret()],
+            );
             return Err(LiterLlmError::Authentication {
                 message: format!("Copilot API key request returned {status}: {body}"),
                 status: 401,
-                upstream: None,
+                upstream: Some(Box::new(detail)),
             });
         }
 

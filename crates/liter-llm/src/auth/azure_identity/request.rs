@@ -23,7 +23,7 @@ pub(crate) async fn send_auth_request(
     transport: &dyn HttpTransport,
     request: http::Request<Bytes>,
     source: &str,
-) -> Result<(http::StatusCode, String), LiterLlmError> {
+) -> Result<(http::StatusCode, http::HeaderMap, String), LiterLlmError> {
     let response = transport
         .execute(request)
         .await
@@ -32,10 +32,11 @@ pub(crate) async fn send_auth_request(
             None => auth_error(format!("{source} token request failed: {error}")),
         })?;
     let status = response.status();
+    let headers = response.headers().clone();
     let body = read_response_body(response, Some(TOKEN_RESPONSE_LIMIT))
         .await
         .map_err(|error| auth_error(format!("{source} token response unreadable: {error}")))?;
-    Ok((status, String::from_utf8_lossy(&body).into_owned()))
+    Ok((status, headers, String::from_utf8_lossy(&body).into_owned()))
 }
 
 pub(super) fn outbound_client(

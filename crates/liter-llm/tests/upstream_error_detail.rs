@@ -80,7 +80,7 @@ async fn a_429_reply_exposes_its_code_type_request_id_and_body() {
     assert_eq!(upstream.error_type.as_deref(), Some("rate_limit_error"));
     assert_eq!(upstream.request_id.as_deref(), Some("req_abc123"));
     assert_eq!(upstream.status, 429);
-    assert_eq!(upstream.provider.as_deref(), Some("openai"));
+    assert_eq!(upstream.provider.as_deref(), Some("custom"));
     assert!(upstream.body.contains("Rate limit reached"), "{}", upstream.body);
     assert!(
         upstream

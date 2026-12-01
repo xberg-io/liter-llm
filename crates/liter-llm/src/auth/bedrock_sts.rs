@@ -203,6 +203,7 @@ impl WebIdentityCredentialProvider {
             })?;
 
         let status = resp.status();
+        let headers = resp.headers().clone();
         let body = resp.text().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("STS response unreadable: {e}"),
             status: 401,
@@ -210,10 +211,11 @@ impl WebIdentityCredentialProvider {
         })?;
 
         if !status.is_success() {
+            let detail = crate::http::request::reply_detail(None, status.as_u16(), &body, &headers, &[token]);
             return Err(LiterLlmError::Authentication {
                 message: format!("STS AssumeRoleWithWebIdentity returned {status}: {body}"),
                 status: 401,
-                upstream: None,
+                upstream: Some(Box::new(detail)),
             });
         }
 
@@ -225,6 +227,7 @@ impl WebIdentityCredentialProvider {
                     creds.expiration
                 ),
                 status: 401,
+                upstream: None,
             })?;
 
         Ok(CachedCredentials {

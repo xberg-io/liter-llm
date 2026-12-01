@@ -16,7 +16,7 @@ pub const UPSTREAM_ERROR_BODY_MAX_BYTES: usize = 8 * 1024;
 /// except the message-only [`LiterLlmError::Timeout`] a 408 becomes. The body is
 /// truncated to [`UPSTREAM_ERROR_BODY_MAX_BYTES`] and has the request's credentials
 /// redacted before it is stored.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
 pub struct UpstreamError {
     /// Provider that answered the request, e.g. `openai`.
@@ -43,6 +43,25 @@ const REQUEST_ID_HEADERS: [&str; 5] = [
     "x-amzn-requestid",
     "openai-request-id",
 ];
+
+/// Print only the metadata and the size of the reply, never its content.
+///
+/// `LiterLlmError` is public API, so downstream code formats it with `{:?}`.
+/// The body can echo prompt content and the headers can echo credentials, so
+/// neither belongs in a log line.
+impl std::fmt::Debug for UpstreamError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpstreamError")
+            .field("provider", &self.provider)
+            .field("status", &self.status)
+            .field("code", &self.code)
+            .field("error_type", &self.error_type)
+            .field("request_id", &self.request_id)
+            .field("body_len", &self.body.len())
+            .field("header_count", &self.headers.len())
+            .finish()
+    }
+}
 
 impl UpstreamError {
     /// Build the detail from a reply whose body has already been redacted.
@@ -95,8 +114,8 @@ fn bounded_body(body: &str) -> String {
 ///
 /// Each variant carries a stable numeric `error_code` (>= 100) that bindings expose
 /// across the FFI boundary. Codes are append-only: never renumber or reuse a code.
-/// An HTTP-derived variant also carries an optional [`UpstreamError`], read with
-/// [`Self::upstream`]; neither the [`Display`] output nor the other accessors change.
+/// An HTTP-derived variant also carries the provider's reply detail in the Rust API;
+/// the normalised variant, its [`Display`] output and the other accessors do not change.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum LiterLlmError {

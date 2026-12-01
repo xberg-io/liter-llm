@@ -819,7 +819,7 @@ async fn post_token_request(
         Some("application/x-www-form-urlencoded"),
         Bytes::from(encoded),
     )?;
-    let (status, body) = send_auth_request(transport, request, source).await?;
+    let (status, _headers, body) = send_auth_request(transport, request, source).await?;
     if !status.is_success() {
         return Err(auth_error(format!("{source} token request returned {status}: {body}")));
     }
