@@ -472,6 +472,22 @@ pub struct AssistantMessage {
     /// providers never receive them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_signatures: Option<Vec<String>>,
+    /// Blocks of a turn that Anthropic's hosted tools produced: `server_tool_use` blocks
+    /// and their results (`web_search_tool_result`, `code_execution_tool_result`, ...).
+    ///
+    /// A hosted tool runs on Anthropic's side, so these are not `tool_calls`: they are kept
+    /// here verbatim and sent back unchanged on the next turn, as Anthropic requires. Each
+    /// block goes back at its `index` in the turn, or where its offsets put it. Other
+    /// providers never receive them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_tool_blocks: Option<Vec<ServerToolBlock>>,
+    /// Citations of the turn's text, in the order the provider returned them.
+    ///
+    /// Anthropic emits these on text blocks, or as `citations_delta` events in a stream.
+    /// Each entry carries the provider's citation as compact JSON text and the offset of
+    /// the text block it belongs to; the Anthropic request puts it back on that block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citations: Option<Vec<CitationEntry>>,
 }
 
 impl AssistantMessage {
@@ -653,7 +669,7 @@ impl Message {
             function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
-            thought_signatures: None,
+            ..Default::default()
         })
     }
 
@@ -1459,6 +1475,61 @@ pub struct ThinkingBlock {
     /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_offset: Option<u32>,
+}
+
+/// A block a provider ran on its own side (a hosted tool), kept for the next turn.
+///
+/// In a stream, each [server tool block fragment](crate::types::StreamDelta::server_tool_blocks)
+/// is a fragment: an opening or whole block carries the block, and the input of a streamed
+/// `server_tool_use` block follows as [fragment strings](crate::types::ServerToolBlock::partial_json)
+/// to append. The Rust [`crate::types::ChatStreamAccumulator`] merges them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServerToolBlock {
+    /// The content block as the provider returned it. It is the compact JSON text of the
+    /// block; the Anthropic request puts the block itself back.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::types::raw_json::option::deserialize"
+    )]
+    pub block: Option<String>,
+    /// Part of the `input` JSON of a streamed `server_tool_use` block, appended in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_json: Option<String>,
+    /// Position of the block among the content blocks of the provider's turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// UTF-8 bytes of the turn's text `content` that come before the block. With
+    /// `tool_call_offset`, it puts the block back between the right text and tool calls.
+    /// Replies without streaming set both, and so does the Rust
+    /// [`crate::types::ChatStreamAccumulator`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<u32>,
+    /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_offset: Option<u32>,
+}
+
+/// One citation of the turn's text, with the text block it belongs to.
+///
+/// Anthropic requires a web search citation's `encrypted_index` back in later turns, so the
+/// block a citation was returned on is kept with it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CitationEntry {
+    /// The citation as the provider returned it, as compact JSON text.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::types::raw_json::option::deserialize"
+    )]
+    pub citation: Option<String>,
+    /// UTF-8 byte offset in the turn's `content` of the text block the citation belongs to.
+    ///
+    /// A reply without streaming records the end of that block. A raw stream chunk leaves
+    /// this unset; [`crate::types::ChatStreamAccumulator`] fills it with the text streamed
+    /// before the citation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<u32>,
 }
 
 /// A tool call the model wants to execute.

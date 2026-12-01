@@ -114,9 +114,11 @@ typedef struct LITERLLMCacheConfig LITERLLMCacheConfig;
  * Anthropic reads it on each of those; providers without prompt caching drop it
  * from the outgoing request.
  *
- * The fields that carry it are binding-excluded: alef 0.132.8 emits a mismatched
- * keyword for this serde-renamed enum field on a converted struct, which fails the
- * generated Python type check. The Rust API is unaffected.
+ * The carrier fields on `SystemMessage` and `ChatCompletionTool` are marked
+ * `alef(skip)`: alef 0.132.8 emits a mismatched keyword for this serde-renamed
+ * enum field on a converted struct, which fails the generated Python type check.
+ * `ContentPart` carries it in every binding; the other two carriers are Rust-only
+ * in the bindings that honour the skip.
  * \code
  * use liter_llm::types::{CacheControl, CacheTtl, ContentPart};
  *
@@ -187,6 +189,13 @@ typedef uint64_t LITERLLMChunkMiddleware;
  * Observable state of a circuit breaker.
  */
 typedef struct LITERLLMCircuitState LITERLLMCircuitState;
+/**
+ * One citation of the turn's text, with the text block it belongs to.
+ *
+ * Anthropic requires a web search citation's `encrypted_index` back in later turns, so the
+ * block a citation was returned on is kept with it.
+ */
+typedef struct LITERLLMCitationEntry LITERLLMCitationEntry;
 /**
  * Binding-friendly options for constructing a client without an unbounded response body.
  */
@@ -394,6 +403,9 @@ typedef struct LITERLLMJsonSchemaFormat LITERLLMJsonSchemaFormat;
  *
  * Each variant carries a stable numeric `error_code` (>= 100) that bindings expose
  * across the FFI boundary. Codes are append-only: never renumber or reuse a code.
+ * An HTTP-derived variant also carries the provider's reply detail in the Rust API;
+ * the normalised variant, its `Display` output and the other accessors do not change.
+ * A 408 is the exception: it stays the message-only `Timeout` and carries no detail.
  */
 typedef struct LITERLLMLiterLlmError LITERLLMLiterLlmError;
 /**
@@ -659,6 +671,15 @@ typedef struct LITERLLMSearchResponse LITERLLMSearchResponse;
  */
 typedef struct LITERLLMSearchResult LITERLLMSearchResult;
 /**
+ * A block a provider ran on its own side (a hosted tool), kept for the next turn.
+ *
+ * In a stream, each server tool block fragment (crate::types::StreamDelta::server_tool_blocks)
+ * is a fragment: an opening or whole block carries the block, and the input of a streamed
+ * `server_tool_use` block follows as fragment strings (crate::types::ServerToolBlock::partial_json)
+ * to append. The Rust `ChatStreamAccumulator` merges them.
+ */
+typedef struct LITERLLMServerToolBlock LITERLLMServerToolBlock;
+/**
  * The value broadcast from a singleflight leader to all followers.
  *
  * The error value is shared so every follower receives the same upstream
@@ -705,6 +726,10 @@ typedef struct LITERLLMStreamFunctionCall LITERLLMStreamFunctionCall;
 typedef struct LITERLLMStreamOptions LITERLLMStreamOptions;
 /**
  * A streaming tool call being built incrementally.
+ *
+ * Deserialized through `StreamToolCallWire` so a fragment without an `index` decodes as
+ * zero without a field-level `#`serde(default)``: alef reads that attribute as an optional
+ * binding field, which would turn the Java `int` into a nullable `Integer`.
  */
 typedef struct LITERLLMStreamToolCall LITERLLMStreamToolCall;
 /**
@@ -1061,6 +1086,24 @@ char *literllm_assistant_message_thinking_blocks(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_assistant_message_thought_signatures(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `server_tool_blocks` field from a `AssistantMessage`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_assistant_message_server_tool_blocks(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `citations` field from a `AssistantMessage`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_assistant_message_citations(LITERLLMAlefHandle handle);
 
 /**
  * Return the assistant's textual response, concatenating all `Text` parts
@@ -2926,6 +2969,58 @@ LITERLLMAlefHandle literllm_choice_finish_reason(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_choice_logprobs(LITERLLMAlefHandle handle);
+
+/**
+ * Create a `CitationEntry` from a JSON string. Returns null on failure.
+ * # Safety
+ * JSON string must be valid UTF-8 and null-terminated.
+ * Returned handle must be freed with `literllm_citation_entry_free`.
+ */
+LITERLLMAlefHandle literllm_citation_entry_from_json(const char *json);
+
+/**
+ * Serialize a `CitationEntry` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_citation_entry_to_json(LITERLLMAlefHandle handle);
+
+/**
+ * Free a `CitationEntry` handle.
+ * # Safety
+ * Handle must have been returned by this library, or be zero.
+ */
+void literllm_citation_entry_free(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `citation` field from a `CitationEntry`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_citation_entry_citation(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `text_offset` field from a `CitationEntry`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint32_t literllm_citation_entry_text_offset(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `text_offset` field on a `CitationEntry` is `Some`.
+ *
+ * `literllm_citation_entry_text_offset` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_citation_entry_has_text_offset(LITERLLMAlefHandle handle);
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
 /**
@@ -8194,6 +8289,107 @@ char *literllm_search_result_snippet(LITERLLMAlefHandle handle);
  */
 char *literllm_search_result_date(LITERLLMAlefHandle handle);
 
+/**
+ * Create a `ServerToolBlock` from a JSON string. Returns null on failure.
+ * # Safety
+ * JSON string must be valid UTF-8 and null-terminated.
+ * Returned handle must be freed with `literllm_server_tool_block_free`.
+ */
+LITERLLMAlefHandle literllm_server_tool_block_from_json(const char *json);
+
+/**
+ * Serialize a `ServerToolBlock` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_server_tool_block_to_json(LITERLLMAlefHandle handle);
+
+/**
+ * Free a `ServerToolBlock` handle.
+ * # Safety
+ * Handle must have been returned by this library, or be zero.
+ */
+void literllm_server_tool_block_free(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `block` field from a `ServerToolBlock`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_server_tool_block_block(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `partial_json` field from a `ServerToolBlock`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_server_tool_block_partial_json(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `index` field from a `ServerToolBlock`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint32_t literllm_server_tool_block_index(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `index` field on a `ServerToolBlock` is `Some`.
+ *
+ * `literllm_server_tool_block_index` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_server_tool_block_has_index(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `text_offset` field from a `ServerToolBlock`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint32_t literllm_server_tool_block_text_offset(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `text_offset` field on a `ServerToolBlock` is `Some`.
+ *
+ * `literllm_server_tool_block_text_offset` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_server_tool_block_has_text_offset(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `tool_call_offset` field from a `ServerToolBlock`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint32_t literllm_server_tool_block_tool_call_offset(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `tool_call_offset` field on a `ServerToolBlock` is `Some`.
+ *
+ * `literllm_server_tool_block_tool_call_offset` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_server_tool_block_has_tool_call_offset(LITERLLMAlefHandle handle);
+
 #if defined(LITERLLM_FEATURE_TOWER)
 /**
  * Free a `SingleflightResult` handle.
@@ -8409,6 +8605,24 @@ char *literllm_stream_delta_reasoning_content(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_stream_delta_thinking_blocks(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `server_tool_blocks` field from a `StreamDelta`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_stream_delta_server_tool_blocks(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `citations` field from a `StreamDelta`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_stream_delta_citations(LITERLLMAlefHandle handle);
 
 /**
  * Create a `StreamFunctionCall` from a JSON string. Returns null on failure.

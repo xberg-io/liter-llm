@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use super::map_stop_reason;
 use crate::error::Result;
-use crate::types::ThinkingBlock;
+use crate::types::raw_json::encode;
+use crate::types::{CitationEntry, ThinkingBlock};
 
 /// Normalize an Anthropic Messages API response into OpenAI chat completion
 /// format. A body without `stop_reason` is assumed to already be OpenAI-shaped
@@ -21,7 +22,7 @@ pub(super) fn transform_response(body: &mut Value) -> Result<()> {
 
     // ~keep Exclude Anthropic thinking blocks from user-facing content; they are surfaced
     // ~keep separately via `reasoning_content` below.
-    // ~keep Citation text is already present in adjacent text blocks.
+    // ~keep CitationEntry text is already present in adjacent text blocks.
     let text_content: Option<String> = content_blocks
         .as_ref()
         .map(|blocks| joined_block_text(blocks, "text", "text"));
@@ -36,6 +37,8 @@ pub(super) fn transform_response(body: &mut Value) -> Result<()> {
 
     let tool_calls: Option<Vec<Value>> = content_blocks.as_ref().map(|blocks| tool_calls_from_blocks(blocks));
 
+    let citations = content_blocks.as_deref().map(citations_from_blocks).unwrap_or_default();
+
     let stop_reason = body.get("stop_reason").and_then(|v| v.as_str()).unwrap_or("end_turn");
     let finish_reason = map_stop_reason(stop_reason);
 
@@ -43,11 +46,22 @@ pub(super) fn transform_response(body: &mut Value) -> Result<()> {
 
     let mut message = assistant_message(text_content.as_deref(), tool_calls, reasoning_content);
 
+    if !citations.is_empty() {
+        message["citations"] = json!(citations);
+    }
+
     // ~keep Anthropic requires thinking blocks back unchanged, signature included, at their
     // ~keep position in the turn; `reasoning_content` above cannot carry either.
     let thinking_blocks = content_blocks.as_deref().map(thinking_blocks).unwrap_or_default();
     if !thinking_blocks.is_empty() {
         message["thinking_blocks"] = json!(thinking_blocks);
+    }
+
+    // ~keep Hosted tools run on Anthropic's side, so their blocks must go back verbatim: a
+    // ~keep rebuilt `tool_use` for them would have no matching result (#535).
+    let server_tool_blocks = content_blocks.as_deref().map(server_tool_blocks).unwrap_or_default();
+    if !server_tool_blocks.is_empty() {
+        message["server_tool_blocks"] = json!(server_tool_blocks);
     }
 
     *body = json!({
@@ -84,7 +98,7 @@ fn thinking_blocks(blocks: &[Value]) -> Vec<ThinkingBlock> {
     for (index, block) in blocks.iter().enumerate() {
         match block.get("type").and_then(Value::as_str) {
             Some("text") => text_offset += block.get("text").and_then(Value::as_str).map_or(0, str::len),
-            Some("tool_use" | "server_tool_use") => tool_call_offset += 1,
+            Some("tool_use") => tool_call_offset += 1,
             Some("thinking" | "redacted_thinking") => thinking_blocks.push(ThinkingBlock {
                 text_offset: u32::try_from(text_offset).ok(),
                 tool_call_offset: u32::try_from(tool_call_offset).ok(),
@@ -94,6 +108,63 @@ fn thinking_blocks(blocks: &[Value]) -> Vec<ThinkingBlock> {
         }
     }
     thinking_blocks
+}
+
+/// The blocks a hosted tool produced, each with its position in the turn, as the response
+/// message carries them: the block object itself, not its compact text.
+fn server_tool_blocks(blocks: &[Value]) -> Vec<Value> {
+    let mut text_offset = 0usize;
+    let mut tool_call_offset = 0usize;
+    let mut server_tool_blocks = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        if super::is_server_tool_block(block) {
+            server_tool_blocks.push(json!({
+                "block": block,
+                "index": index,
+                "text_offset": text_offset,
+                "tool_call_offset": tool_call_offset
+            }));
+            continue;
+        }
+        match block.get("type").and_then(Value::as_str) {
+            Some("text") => text_offset += block.get("text").and_then(Value::as_str).map_or(0, str::len),
+            Some("tool_use") => tool_call_offset += 1,
+            _ => {}
+        }
+    }
+    server_tool_blocks
+}
+
+/// The citations of a turn: the `citations` of its text blocks, and the standalone
+/// `citation` blocks of the older shape, in order, each with the end of the text block it
+/// belongs to.
+fn citations_from_blocks(blocks: &[Value]) -> Vec<CitationEntry> {
+    let mut text_offset = 0usize;
+    let mut citations = Vec::new();
+    for block in blocks {
+        match block.get("type").and_then(Value::as_str) {
+            Some("citation") => citations.push(CitationEntry {
+                citation: Some(encode(block)),
+                text_offset: u32::try_from(text_offset).ok(),
+            }),
+            Some("text") => {
+                text_offset += block.get("text").and_then(Value::as_str).map_or(0, str::len);
+                citations.extend(
+                    block
+                        .get("citations")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .map(|citation| CitationEntry {
+                            citation: Some(encode(citation)),
+                            text_offset: u32::try_from(text_offset).ok(),
+                        }),
+                );
+            }
+            _ => {}
+        }
+    }
+    citations
 }
 
 /// Concatenate, in order, the `field` text of every block whose `type` is
@@ -107,16 +178,12 @@ fn joined_block_text(blocks: &[Value], block_type: &str, field: &str) -> String 
         .join("")
 }
 
-/// OpenAI `tool_calls` entries for every `tool_use` / `server_tool_use` block.
+/// OpenAI `tool_calls` entries for every client `tool_use` block. A hosted tool's
+/// `server_tool_use` block is not a client call: it goes back verbatim (#535).
 fn tool_calls_from_blocks(blocks: &[Value]) -> Vec<Value> {
     blocks
         .iter()
-        .filter(|b| {
-            matches!(
-                b.get("type").and_then(|t| t.as_str()),
-                Some("tool_use") | Some("server_tool_use")
-            )
-        })
+        .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_use"))
         .map(|b| {
             let arguments = serde_json::to_string(b.get("input").unwrap_or(&json!({}))).unwrap_or_default();
             json!({

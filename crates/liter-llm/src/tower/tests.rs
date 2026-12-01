@@ -159,6 +159,8 @@ fn make_chat_response(model: &str) -> ChatCompletionResponse {
                 reasoning_content: None,
                 thinking_blocks: None,
                 thought_signatures: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: Some(FinishReason::Stop),
             logprobs: None,

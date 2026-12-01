@@ -64,6 +64,8 @@ mod tests {
                     refusal: None,
                     reasoning_content: None,
                     thinking_blocks: None,
+                    server_tool_blocks: None,
+                    citations: None,
                 },
                 finish_reason: None,
             }],

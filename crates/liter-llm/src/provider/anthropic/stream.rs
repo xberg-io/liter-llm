@@ -7,8 +7,10 @@ use serde_json::Value;
 
 use super::map_stop_reason;
 use crate::error::{LiterLlmError, Result};
+use crate::types::raw_json::encode;
 use crate::types::{
-    ChatCompletionChunk, FinishReason, StreamChoice, StreamDelta, StreamFunctionCall, StreamToolCall, ThinkingBlock,
+    ChatCompletionChunk, CitationEntry, FinishReason, ServerToolBlock, StreamChoice, StreamDelta, StreamFunctionCall,
+    StreamToolCall, ThinkingBlock,
 };
 
 /// Parse an Anthropic SSE event into an OpenAI-compatible `ChatCompletionChunk`.
@@ -96,6 +98,8 @@ fn message_start_chunk(event: &Value) -> ChatCompletionChunk {
                 refusal: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: None,
         }],
@@ -113,8 +117,9 @@ fn block_index(event: &Value) -> u32 {
         .map_or(0, |index| u32::try_from(index).unwrap_or(u32::MAX))
 }
 
-/// `content_block_start`: a tool-call header chunk for `tool_use` /
-/// `server_tool_use` blocks; nothing for other block types.
+/// `content_block_start`: a tool-call header chunk for a client `tool_use` block, a server
+/// tool block fragment for a hosted tool's `server_tool_use` or result block, a thinking
+/// fragment for a reasoning block; nothing for other block types.
 fn content_block_start_chunk(event: &Value) -> Option<ChatCompletionChunk> {
     let block = &event["content_block"];
     let block_type = block.get("type").and_then(|t| t.as_str()).unwrap_or("");
@@ -122,11 +127,21 @@ fn content_block_start_chunk(event: &Value) -> Option<ChatCompletionChunk> {
     // ~keep `ToolCallNumbering` turns it into the tool call number.
     let anthropic_index = block_index(event);
 
-    if block_type == "tool_use" || block_type == "server_tool_use" {
+    if block_type == "tool_use" {
         let tool_id = block.get("id").and_then(|v| v.as_str()).unwrap_or("").to_owned();
         let tool_name = block.get("name").and_then(|v| v.as_str()).unwrap_or("").to_owned();
 
         return Some(make_empty_chunk_with_tool_start(anthropic_index, tool_id, tool_name));
+    }
+
+    // ~keep A hosted tool runs on Anthropic's side, so its block is not a tool call: it is
+    // ~keep surfaced verbatim for the next turn, which must send it back (#535).
+    if super::is_server_tool_block(block) {
+        return Some(make_server_block_chunk(ServerToolBlock {
+            block: Some(encode(block)),
+            index: Some(anthropic_index),
+            ..Default::default()
+        }));
     }
 
     if super::is_thinking_block(block) {
@@ -175,6 +190,11 @@ fn content_block_delta_chunk(event: &Value) -> Option<ChatCompletionChunk> {
             let partial_json = delta.get("partial_json").and_then(|v| v.as_str()).unwrap_or("");
             Some(make_tool_arguments_delta(index, partial_json))
         }
+        // ~keep Citations belong to the text of the turn, not to a block that is sent back.
+        "citations_delta" => delta
+            .get("citation")
+            .cloned()
+            .map(|citation| make_citations_chunk(vec![citation])),
         _ => None,
     }
 }
@@ -215,6 +235,8 @@ fn message_delta_chunk(event: &Value) -> ChatCompletionChunk {
                 refusal: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: finish,
         }],
@@ -241,6 +263,8 @@ fn make_text_chunk(id: &str, model: &str, text: &str) -> ChatCompletionChunk {
                 refusal: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: None,
         }],
@@ -267,6 +291,8 @@ fn make_reasoning_chunk(id: &str, model: &str, text: &str) -> ChatCompletionChun
                 refusal: None,
                 reasoning_content: Some(text.to_owned()),
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: None,
         }],
@@ -283,6 +309,34 @@ fn make_block_fragment_chunk(reasoning: Option<&str>, fragment: ThinkingBlock) -
     for choice in &mut chunk.choices {
         choice.delta.reasoning_content = reasoning.map(str::to_owned);
         choice.delta.thinking_blocks = Some(vec![fragment.clone()]);
+    }
+    chunk
+}
+
+/// Build a `ChatCompletionChunk` carrying one hosted tool block fragment.
+fn make_server_block_chunk(fragment: ServerToolBlock) -> ChatCompletionChunk {
+    let mut chunk = make_reasoning_chunk("", "", "");
+    for choice in &mut chunk.choices {
+        choice.delta.reasoning_content = None;
+        choice.delta.server_tool_blocks = Some(vec![fragment.clone()]);
+    }
+    chunk
+}
+
+/// Build a `ChatCompletionChunk` carrying the citations a `citations_delta` added.
+fn make_citations_chunk(citations: Vec<Value>) -> ChatCompletionChunk {
+    let mut chunk = make_reasoning_chunk("", "", "");
+    for choice in &mut chunk.choices {
+        choice.delta.reasoning_content = None;
+        choice.delta.citations = Some(
+            citations
+                .iter()
+                .map(|citation| CitationEntry {
+                    citation: Some(encode(citation)),
+                    text_offset: None,
+                })
+                .collect(),
+        );
     }
     chunk
 }
@@ -313,6 +367,8 @@ fn make_empty_chunk_with_tool_start(tool_index: u32, tool_id: String, tool_name:
                 refusal: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: None,
         }],
@@ -348,6 +404,8 @@ fn make_tool_arguments_delta(tool_index: u32, partial_json: &str) -> ChatComplet
                 refusal: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: None,
         }],

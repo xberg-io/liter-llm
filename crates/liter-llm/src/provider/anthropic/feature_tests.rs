@@ -341,7 +341,7 @@ fn transform_response_thinking_only_yields_null_content() {
 }
 
 #[test]
-fn transform_response_server_tool_use_treated_as_tool_call() {
+fn transform_response_server_tool_use_is_not_a_tool_call() {
     let mut body = json!({
         "id": "msg_srv",
         "type": "message",
@@ -359,12 +359,9 @@ fn transform_response_server_tool_use_treated_as_tool_call() {
     provider()
         .transform_response(&mut body)
         .expect("transform_response should not fail");
-    let tool_calls = body["choices"][0]["message"]["tool_calls"]
-        .as_array()
-        .expect("tool_calls should be an array");
-    assert_eq!(tool_calls.len(), 1);
-    assert_eq!(tool_calls[0]["id"], "srvtool_01");
-    assert_eq!(tool_calls[0]["function"]["name"], "web_search");
+    let message = &body["choices"][0]["message"];
+    assert!(message.get("tool_calls").is_none(), "got: {message}");
+    assert_eq!(message["server_tool_blocks"][0]["block"]["id"], "srvtool_01");
 }
 
 #[test]

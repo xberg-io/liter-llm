@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::replay::{insert_by_index, positioned_blocks, replayed_thinking_blocks};
+use super::replay::{insert_by_index, positioned_blocks, replayed_blocks};
 use super::{DEFAULT_MAX_TOKENS, is_hosted_tool_type};
 use crate::error::{LiterLlmError, Result};
 
@@ -723,26 +723,114 @@ fn convert_user_message(msg: &Value) -> Value {
     user_msg
 }
 
-/// An `assistant` message: text (a string or a list of text parts) and tool calls
-/// become `text` / `tool_use` blocks, and `thinking_blocks` go back where the reply had them.
-/// A turn with none of these gets an empty `content`; [`has_content`] drops it.
+/// An `assistant` message: text and client tool calls become `text` / `tool_use` blocks,
+/// while `thinking_blocks` and `server_tool_blocks` go back where the reply had them. A
+/// turn with none of these gets an empty `content`; [`has_content`] drops it.
 fn convert_assistant_message(msg: &Value) -> Result<Value> {
-    let thinking = replayed_thinking_blocks(msg.get("thinking_blocks"))?;
+    let replayed = replayed_blocks(msg)?;
     let tool_uses = tool_use_blocks(msg);
 
     let positioned = match msg.get("content") {
-        Some(Value::String(text)) => positioned_blocks(text, msg.get("cache_control"), &tool_uses, &thinking),
-        None | Some(Value::Null) => positioned_blocks("", None, &tool_uses, &thinking),
+        Some(Value::String(text)) => positioned_blocks(text, msg.get("cache_control"), &tool_uses, &replayed),
+        None | Some(Value::Null) => positioned_blocks("", None, &tool_uses, &replayed),
         Some(_) => None,
     };
-    let blocks = positioned.unwrap_or_else(|| {
+    let mut blocks = positioned.unwrap_or_else(|| {
         let mut blocks = text_blocks(msg);
         blocks.extend(tool_uses);
-        insert_by_index(&mut blocks, thinking);
+        insert_by_index(&mut blocks, replayed);
         blocks
     });
+    attach_citations(&mut blocks, msg.get("citations"));
 
     Ok(json!({"role": "assistant", "content": blocks}))
+}
+
+/// Put each citation back on the text block it cited. Anthropic requires a web search
+/// citation's `encrypted_index` back in later turns.
+///
+/// A typed citation carries the offset of its text block, so it goes back on the block that
+/// contains that offset. A citation without one (a raw body, or a hand-built message) falls
+/// back to the block whose text contains its `cited_text`, and then to the last text block:
+/// a citation is never dropped.
+fn attach_citations(blocks: &mut [Value], citations: Option<&Value>) {
+    let Some(citations) = citations.and_then(Value::as_array) else {
+        return;
+    };
+    let ranges = text_block_ranges(blocks);
+    let Some(last) = ranges.last().map(|(index, _, _)| *index) else {
+        return;
+    };
+    for entry in citations {
+        let Some((citation, text_offset)) = citation_entry(entry) else {
+            continue;
+        };
+        let target = text_offset
+            .and_then(|offset| ranges.iter().find(|(_, start, end)| (*start..=*end).contains(&offset)))
+            .map(|(index, _, _)| *index)
+            .or_else(|| cited_text_block(blocks, &ranges, &citation))
+            .unwrap_or(last);
+        if let Some(existing) = blocks[target].get_mut("citations").and_then(Value::as_array_mut) {
+            existing.push(citation);
+        } else {
+            blocks[target]["citations"] = json!([citation]);
+        }
+    }
+}
+
+/// The `(block index, start, end)` text range of each text block, in byte offsets of the
+/// turn's joined `content`.
+fn text_block_ranges(blocks: &[Value]) -> Vec<(usize, u32, u32)> {
+    let mut ranges = Vec::new();
+    let mut offset = 0u32;
+    for (index, block) in blocks.iter().enumerate() {
+        if block.get("type").and_then(Value::as_str) != Some("text") {
+            continue;
+        }
+        let length = block
+            .get("text")
+            .and_then(Value::as_str)
+            .map_or(0, |text| u32::try_from(text.len()).unwrap_or(u32::MAX));
+        ranges.push((index, offset, offset.saturating_add(length)));
+        offset = offset.saturating_add(length);
+    }
+    ranges
+}
+
+/// The citation and its text block offset. A typed message carries a `CitationEntry` object; a
+/// raw body carries the citation itself, and an older payload carries compact JSON text.
+fn citation_entry(entry: &Value) -> Option<(Value, Option<u32>)> {
+    if let Some(citation) = entry.get("citation") {
+        let citation = match citation {
+            Value::String(text) => serde_json::from_str(text).ok()?,
+            value => value.clone(),
+        };
+        let text_offset = entry
+            .get("text_offset")
+            .and_then(Value::as_u64)
+            .and_then(|offset| u32::try_from(offset).ok());
+        return Some((citation, text_offset));
+    }
+    match entry {
+        Value::String(text) => serde_json::from_str(text).ok().map(|citation| (citation, None)),
+        Value::Object(_) => Some((entry.clone(), None)),
+        _ => None,
+    }
+}
+
+/// The text block whose text contains the citation's `cited_text`, when it names one.
+fn cited_text_block(blocks: &[Value], ranges: &[(usize, u32, u32)], citation: &Value) -> Option<usize> {
+    let cited_text = citation.get("cited_text").and_then(Value::as_str)?;
+    if cited_text.is_empty() {
+        return None;
+    }
+    ranges.iter().find_map(|(index, _, _)| {
+        blocks[*index]
+            .get("text")
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.contains(cited_text))
+            .then_some(*index)
+    })
 }
 
 /// The `text` blocks of an assistant message's content.

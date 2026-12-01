@@ -388,6 +388,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CircuitState dco_decode_circuit_state(dynamic raw);
 
   @protected
+  CitationEntry dco_decode_citation_entry(dynamic raw);
+
+  @protected
   ClientOptions dco_decode_client_options(dynamic raw);
 
   @protected
@@ -525,6 +528,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Choice> dco_decode_list_choice(dynamic raw);
 
   @protected
+  List<CitationEntry> dco_decode_list_citation_entry(dynamic raw);
+
+  @protected
   List<ContentPart> dco_decode_list_content_part(dynamic raw);
 
   @protected
@@ -600,6 +606,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SearchResult> dco_decode_list_search_result(dynamic raw);
+
+  @protected
+  List<ServerToolBlock> dco_decode_list_server_tool_block(dynamic raw);
 
   @protected
   List<StreamChoice> dco_decode_list_stream_choice(dynamic raw);
@@ -828,6 +837,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CitationEntry>? dco_decode_opt_list_citation_entry(dynamic raw);
+
+  @protected
   List<LlmProviderConfig>? dco_decode_opt_list_llm_provider_config(dynamic raw);
 
   @protected
@@ -841,6 +853,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ResponseTool>? dco_decode_opt_list_response_tool(dynamic raw);
+
+  @protected
+  List<ServerToolBlock>? dco_decode_opt_list_server_tool_block(dynamic raw);
 
   @protected
   List<StreamToolCall>? dco_decode_opt_list_stream_tool_call(dynamic raw);
@@ -921,6 +936,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchResult dco_decode_search_result(dynamic raw);
+
+  @protected
+  ServerToolBlock dco_decode_server_tool_block(dynamic raw);
 
   @protected
   SpecificFunction dco_decode_specific_function(dynamic raw);
@@ -1472,6 +1490,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CircuitState sse_decode_circuit_state(SseDeserializer deserializer);
 
   @protected
+  CitationEntry sse_decode_citation_entry(SseDeserializer deserializer);
+
+  @protected
   ClientOptions sse_decode_client_options(SseDeserializer deserializer);
 
   @protected
@@ -1635,6 +1656,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Choice> sse_decode_list_choice(SseDeserializer deserializer);
 
   @protected
+  List<CitationEntry> sse_decode_list_citation_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ContentPart> sse_decode_list_content_part(SseDeserializer deserializer);
 
   @protected
@@ -1730,6 +1756,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SearchResult> sse_decode_list_search_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServerToolBlock> sse_decode_list_server_tool_block(
     SseDeserializer deserializer,
   );
 
@@ -2030,6 +2061,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CitationEntry>? sse_decode_opt_list_citation_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LlmProviderConfig>? sse_decode_opt_list_llm_provider_config(
     SseDeserializer deserializer,
   );
@@ -2045,6 +2081,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ResponseTool>? sse_decode_opt_list_response_tool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServerToolBlock>? sse_decode_opt_list_server_tool_block(
     SseDeserializer deserializer,
   );
 
@@ -2141,6 +2182,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchResult sse_decode_search_result(SseDeserializer deserializer);
+
+  @protected
+  ServerToolBlock sse_decode_server_tool_block(SseDeserializer deserializer);
 
   @protected
   SpecificFunction sse_decode_specific_function(SseDeserializer deserializer);
@@ -2822,6 +2866,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_circuit_state(CircuitState self, SseSerializer serializer);
 
   @protected
+  void sse_encode_citation_entry(CitationEntry self, SseSerializer serializer);
+
+  @protected
   void sse_encode_client_options(ClientOptions self, SseSerializer serializer);
 
   @protected
@@ -3041,6 +3088,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_choice(List<Choice> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_citation_entry(
+    List<CitationEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_content_part(
     List<ContentPart> self,
     SseSerializer serializer,
@@ -3169,6 +3222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_search_result(
     List<SearchResult> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_server_tool_block(
+    List<ServerToolBlock> self,
     SseSerializer serializer,
   );
 
@@ -3536,6 +3595,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_citation_entry(
+    List<CitationEntry>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_llm_provider_config(
     List<LlmProviderConfig>? self,
     SseSerializer serializer,
@@ -3562,6 +3627,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_response_tool(
     List<ResponseTool>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_server_tool_block(
+    List<ServerToolBlock>? self,
     SseSerializer serializer,
   );
 
@@ -3702,6 +3773,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_search_result(SearchResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_server_tool_block(
+    ServerToolBlock self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_specific_function(
