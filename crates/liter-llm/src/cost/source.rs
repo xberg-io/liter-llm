@@ -52,6 +52,15 @@ fn pricing_for(source: Option<&dyn PricingSource>, model: &str) -> Option<ModelP
         .or_else(|| CatalogPricingSource.price(model))
 }
 
+/// Whether pricing resolves for `model`, through `source` or the active
+/// catalog.
+///
+/// A row whose [`ModelPricing::price_known`] is `Some(false)` resolves to no
+/// price, the same unknown-cost result as a catalog miss.
+pub(crate) fn model_is_priced(source: Option<&dyn PricingSource>, model: &str) -> bool {
+    pricing_for(source, model).is_some_and(|pricing| pricing.price_known != Some(false))
+}
+
 /// [`completion_cost_with_cache_details`][super::completion_cost_with_cache_details],
 /// factored over an optional [`PricingSource`].
 pub(super) fn compute_cost_for(

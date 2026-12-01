@@ -122,7 +122,8 @@ pub use crate::vectorstore::{InMemoryVectorStore, VectorMatch, VectorMetadata, V
 pub use budget::{
     BudgetConfig, BudgetDimension, BudgetLayer, BudgetLedger, BudgetLedgerLayer, BudgetLedgerService,
     BudgetMetricsLabels, BudgetService, BudgetSnapshot, BudgetState, BudgetVerdict, CostCheckContext,
-    CostRecordContext, DimensionLimits, Enforcement, InMemoryBudgetLedger, Reservation, ReservationId, should_hedge,
+    CostRecordContext, DimensionLimits, Enforcement, InMemoryBudgetLedger, Reservation, ReservationId,
+    UnknownCostPolicy, should_hedge,
 };
 pub use cache::{
     CacheBackend, CacheConfig, CacheLayer, CacheMetadata, CacheService, CacheStateLayer, CacheStateService, CacheStore,

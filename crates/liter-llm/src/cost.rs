@@ -975,6 +975,7 @@ fn with_active_registry<T>(mut f: impl FnMut(&HashMap<String, ModelPricing>) -> 
 }
 
 mod source;
+pub(crate) use source::model_is_priced;
 pub use source::{PricingSource, usage_cost_with_source};
 
 pub mod refresh;
