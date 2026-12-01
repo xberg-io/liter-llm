@@ -1,11 +1,10 @@
 use std::borrow::Cow;
 
-use serde_json::Value;
-
 use crate::error::{LiterLlmError, Result};
 use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, StreamFormat};
 
 mod cache;
+mod content;
 mod embed;
 mod request;
 mod rerank;
@@ -13,6 +12,7 @@ mod response;
 mod stream;
 
 use cache::CachePoints;
+use content::{convert_content_to_bedrock_blocks, convert_tool_result_content_to_bedrock_blocks};
 use embed::{transform_bedrock_embed_request, transform_bedrock_embed_response};
 pub(crate) use stream::{exception_error, parse_bedrock_stream_event};
 
@@ -26,81 +26,6 @@ fn reasoning_effort_to_budget_tokens(effort: &str) -> u64 {
         "medium" => 4096,
         "high" => 16384,
         _ => 4096,
-    }
-}
-
-/// Extract a document format from a MIME type string.
-///
-/// E.g. `"application/pdf"` → `"pdf"`, `"text/csv"` → `"csv"`.
-fn format_from_media_type(media_type: &str) -> &str {
-    media_type.split('/').nth(1).unwrap_or("pdf")
-}
-
-/// Convert OpenAI-format message content (plain string or content-part array) to
-/// Bedrock Converse content blocks (`text` / `image` / `document`).
-///
-/// Shared by both user messages and tool results: Converse's `toolResult.content`
-/// accepts the same block shapes as a user turn's `content`, so this is reused
-/// rather than duplicated for the `"tool"` role. Tool results pass
-/// `CachePoints::default()`: a `cachePoint` nested in `toolResult.content` is
-/// invalid, so a marker there is promoted to the enclosing message instead. ~keep
-fn convert_content_to_bedrock_blocks(content: Option<&Value>, cache_points: CachePoints) -> Vec<Value> {
-    use serde_json::json;
-
-    if let Some(text) = content.and_then(|c| c.as_str()) {
-        vec![json!({"text": text})]
-    } else if let Some(array) = content.and_then(|c| c.as_array()) {
-        array
-            .iter()
-            .flat_map(|part| {
-                let part_type = part.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                let block = match part_type {
-                    "text" => {
-                        let text = part.get("text").and_then(|t| t.as_str()).unwrap_or("");
-                        Some(json!({"text": text}))
-                    }
-                    "image_url" => {
-                        let url = part.pointer("/image_url/url").and_then(|u| u.as_str()).unwrap_or("");
-                        if let Some(data_part) = url.strip_prefix("data:") {
-                            let mut iter = data_part.splitn(2, ';');
-                            let media_type = iter.next().unwrap_or("image/jpeg");
-                            let b64 = iter.next().and_then(|s| s.strip_prefix("base64,")).unwrap_or("");
-                            Some(json!({
-                                "image": {
-                                    "format": media_type.split('/').nth(1).unwrap_or("jpeg"),
-                                    "source": {"bytes": b64}
-                                }
-                            }))
-                        } else {
-                            Some(json!({"text": url}))
-                        }
-                    }
-                    "document" => {
-                        let data = part.pointer("/document/data").and_then(|d| d.as_str()).unwrap_or("");
-                        let media_type = part
-                            .pointer("/document/media_type")
-                            .and_then(|m| m.as_str())
-                            .unwrap_or("application/pdf");
-                        let format = format_from_media_type(media_type);
-                        Some(json!({
-                            "document": {
-                                "name": "doc",
-                                "format": format,
-                                "source": {"bytes": data}
-                            }
-                        }))
-                    }
-                    _ => None,
-                };
-                let mut blocks: Vec<Value> = block.into_iter().collect();
-                if let Some(cache_control) = part.get("cache_control") {
-                    blocks.extend(cache_points.block(cache_control));
-                }
-                blocks
-            })
-            .collect()
-    } else {
-        vec![json!({"text": ""})]
     }
 }
 
@@ -568,6 +493,11 @@ impl Provider for BedrockProvider {
     /// Key differences from the OpenAI format:
     /// - System messages are extracted to a top-level `system` array.
     /// - Messages use `content` arrays with typed blocks (`text`, `toolUse`, `toolResult`).
+    /// - A tool result forwards text, image and document parts as `toolResult.content`
+    ///   blocks, with an image or document sent as inline base64 bytes. A remote image
+    ///   URL and an audio part are rejected with a `BadRequest` naming the part, and a
+    ///   result with no blocks gets one empty text block because Converse rejects an
+    ///   empty `content` array.
     /// - Generation parameters live in `inferenceConfig`.
     /// - Tools are described in `toolConfig.tools[].toolSpec`.
     /// - `temperature` and `top_p` outside Bedrock's documented `[0.0, 1.0]` range are

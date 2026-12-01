@@ -284,6 +284,34 @@ mod tests {
     /// Shared with vertex.rs via `transform_gemini_request`; exercised here too since
     /// GoogleAiProvider is a distinct entry point a caller can hit directly.
     #[test]
+    fn transform_request_tool_result_image_uses_function_response_parts() {
+        let p = provider();
+        let mut body = json!({
+            "messages": [{
+                "role": "tool",
+                "tool_call_id": "call_shot",
+                "content": [
+                    {"type": "text", "text": "Screenshot"},
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}
+                ]
+            }]
+        });
+
+        p.transform_request(&mut body)
+            .expect("transform_request should not fail");
+
+        let function_response = &body["contents"][0]["parts"][0]["functionResponse"];
+        assert_eq!(
+            function_response["response"]["result"],
+            json!({"text": "Screenshot", "media": [{"$ref": "tool_result_1"}]})
+        );
+        assert_eq!(
+            function_response["parts"][0]["inlineData"],
+            json!({"mimeType": "image/png", "data": "abc123", "displayName": "tool_result_1"})
+        );
+    }
+
+    #[test]
     fn transform_request_logprobs_maps_to_response_logprobs() {
         let p = provider();
         let mut body = json!({

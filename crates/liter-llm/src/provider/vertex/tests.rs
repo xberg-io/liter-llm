@@ -410,6 +410,128 @@ fn transform_request_with_tool_calls() {
     assert_eq!(tool_turn["role"], "user");
     let fn_resp = &tool_turn["parts"][0]["functionResponse"];
     assert_eq!(fn_resp["name"], "get_weather");
+    assert_eq!(fn_resp["response"]["result"], "Sunny, 22°C");
+}
+
+/// The exact `functionResponse` for a tool result mixing text, a data-URL image,
+/// a remote image, a document and audio: text goes in `response.result.text`, and
+/// each media part is an `inlineData`/`fileData` entry referenced by `$ref`. Before
+/// the fix the whole OpenAI parts array was serialised into `response.result`.
+#[test]
+fn transform_request_tool_result_multimodal_parts_use_function_response_parts() {
+    let mut body = json!({
+        "messages": [
+            {"role": "user", "content": "Fetch the artifacts"},
+            {"role": "assistant", "content": null, "tool_calls": [tool_call("call_art", "get_artifacts")]},
+            {
+                "role": "tool",
+                "tool_call_id": "call_art",
+                "content": [
+                    {"type": "text", "text": "Chart and source:"},
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}},
+                    {"type": "image_url", "image_url": {"url": "https://example.com/photo.jpg"}},
+                    {"type": "document", "document": {
+                        "data": "JVBERi0xLjQ=",
+                        "media_type": "application/pdf"
+                    }},
+                    {"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}}
+                ]
+            }
+        ]
+    });
+
+    provider().transform_request(&mut body).expect("transform_request");
+
+    assert_eq!(
+        body["contents"][2],
+        json!({
+            "role": "user",
+            "parts": [{
+                "functionResponse": {
+                    "name": "get_artifacts",
+                    "response": {
+                        "result": {
+                            "text": "Chart and source:",
+                            "media": [
+                                {"$ref": "tool_result_1"},
+                                {"$ref": "tool_result_2"},
+                                {"$ref": "tool_result_3"},
+                                {"$ref": "tool_result_4"}
+                            ]
+                        }
+                    },
+                    "parts": [
+                        {"inlineData": {
+                            "mimeType": "image/png",
+                            "data": "abc123",
+                            "displayName": "tool_result_1"
+                        }},
+                        {"fileData": {
+                            "mimeType": "image/jpeg",
+                            "fileUri": "https://example.com/photo.jpg",
+                            "displayName": "tool_result_2"
+                        }},
+                        {"inlineData": {
+                            "mimeType": "application/pdf",
+                            "data": "JVBERi0xLjQ=",
+                            "displayName": "tool_result_3"
+                        }},
+                        {"inlineData": {
+                            "mimeType": "audio/wav",
+                            "data": "UklGRg==",
+                            "displayName": "tool_result_4"
+                        }}
+                    ]
+                }
+            }]
+        })
+    );
+}
+
+/// The image no longer reaches the API as OpenAI-shaped JSON or base64 text inside
+/// `response.result` (the issue's regression case).
+#[test]
+fn transform_request_tool_result_image_keeps_base64_out_of_response_result() {
+    let mut body = json!({
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_shot",
+            "content": [
+                {"type": "text", "text": "Screenshot"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,c2VjcmV0"}}
+            ]
+        }]
+    });
+
+    provider().transform_request(&mut body).expect("transform_request");
+
+    let function_response = &body["contents"][0]["parts"][0]["functionResponse"];
+    let result = function_response["response"]["result"].to_string();
+    assert!(!result.contains("image_url"), "got: {result}");
+    assert!(!result.contains("c2VjcmV0"), "got: {result}");
+    assert_eq!(
+        function_response["parts"][0]["inlineData"],
+        json!({"mimeType": "image/png", "data": "c2VjcmV0", "displayName": "tool_result_1"})
+    );
+}
+
+/// Revert line: make `gemini_tool_result` fall back to `content.clone()` for every
+/// array instead of rejecting an unknown part type.
+#[test]
+fn transform_request_tool_result_unknown_part_is_a_bad_request() {
+    let mut body = json!({
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_odd",
+            "content": [{"type": "video_url", "video_url": {"url": "https://example.com/a.mp4"}}]
+        }]
+    });
+
+    let err = provider()
+        .transform_request(&mut body)
+        .expect_err("Gemini tool results have no video part");
+    assert!(err.to_string().contains("Gemini"), "got: {err}");
+    assert!(err.to_string().contains("video_url"), "got: {err}");
 }
 
 fn tool_call(id: &str, name: &str) -> serde_json::Value {

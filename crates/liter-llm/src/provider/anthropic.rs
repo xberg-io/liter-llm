@@ -180,6 +180,9 @@ impl Provider for AnthropicProvider {
     /// - System messages extracted to top-level `system` field as content blocks.
     /// - User/assistant messages converted to Anthropic content block arrays.
     /// - Tool messages (role=tool) become user messages with `tool_result` blocks.
+    ///   Text, image and document parts of the result are forwarded as the matching
+    ///   blocks inside `tool_result.content`; an audio part is rejected with a
+    ///   `BadRequest` naming it, because Anthropic has no audio tool-result block.
     /// - Consecutive same-role messages are merged (Anthropic requires alternating roles).
     /// - `max_tokens` defaults to 4096 if not set (Anthropic requires it).
     /// - `stop` renamed to `stop_sequences` and normalised to an array.

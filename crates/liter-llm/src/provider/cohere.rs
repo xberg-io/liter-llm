@@ -108,6 +108,10 @@ impl Provider for CohereProvider {
     /// in Cohere's conceptual guides is guidance, not a schema constraint, and
     /// rejecting on it would fail requests Cohere accepts.
     ///
+    /// A `tool` result may carry text parts; Cohere's tool message has no image,
+    /// file-document or audio block, so such a part is a `BadRequest` naming it
+    /// rather than being forwarded.
+    ///
     /// `top_p` IS range-checked and renamed. Cohere's v2 `/chat` endpoint has no
     /// `top_p` field at all; its nucleus-sampling parameter is named `p` (default
     /// `0.75`, min `0.01`, max `0.99`, verified against Cohere's API reference) — so
@@ -121,6 +125,7 @@ impl Provider for CohereProvider {
     /// but must be rejected here rather than silently coerced to `0.01`.
     fn transform_request(&self, body: &mut Value) -> Result<()> {
         super::validate_sampling_param_range(body, "top_p", "Cohere", 0.01, 0.99)?;
+        super::tool_result::ensure_text_only_tool_results("Cohere", body)?;
 
         if let Some(obj) = body.as_object_mut() {
             obj.remove("stream_options");
@@ -817,6 +822,57 @@ mod tests {
         assert_eq!(body["stream"], true);
         assert!(body.get("stream_options").is_none());
         assert_eq!(body["model"], "command-r-plus");
+    }
+
+    #[test]
+    fn transform_request_tool_result_text_parts_and_string_pass_through() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [
+                {"role": "tool", "tool_call_id": "call_1", "content": "plain result"},
+                {"role": "tool", "tool_call_id": "call_2", "content": [
+                    {"type": "text", "text": "first "},
+                    {"type": "text", "text": "second"}
+                ]}
+            ]
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["messages"][0]["content"], "plain result");
+        assert_eq!(
+            body["messages"][1]["content"],
+            json!([
+                {"type": "text", "text": "first "},
+                {"type": "text", "text": "second"}
+            ])
+        );
+    }
+
+    /// Revert line: drop the `ensure_text_only_tool_results` call from
+    /// `CohereProvider::transform_request` to forward the image part.
+    #[test]
+    fn transform_request_tool_result_image_part_is_a_bad_request() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [{
+                "role": "tool",
+                "tool_call_id": "call_1",
+                "content": [
+                    {"type": "text", "text": "see"},
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}}
+                ]
+            }]
+        });
+        let err = provider
+            .transform_request(&mut body)
+            .expect_err("Cohere tool messages take text only");
+        assert!(
+            matches!(err, crate::error::LiterLlmError::BadRequest { status: 400, .. }),
+            "got: {err:?}"
+        );
+        assert!(err.to_string().contains("Cohere"), "got: {err}");
+        assert!(err.to_string().contains("image_url"), "got: {err}");
     }
 
     // ~keep Cohere's v2 `/chat` endpoint has no `top_p` field; its nucleus-sampling

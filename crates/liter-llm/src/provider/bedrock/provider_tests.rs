@@ -673,13 +673,15 @@ fn reasoning_effort_budget_tokens() {
 
 #[test]
 fn format_from_media_type_extraction() {
-    assert_eq!(super::format_from_media_type("application/pdf"), "pdf");
-    assert_eq!(super::format_from_media_type("text/csv"), "csv");
+    assert_eq!(super::content::format_from_media_type("application/pdf"), "pdf");
+    assert_eq!(super::content::format_from_media_type("text/csv"), "csv");
     assert_eq!(
-        super::format_from_media_type("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        super::content::format_from_media_type(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
         "vnd.openxmlformats-officedocument.wordprocessingml.document"
     );
-    assert_eq!(super::format_from_media_type("pdf"), "pdf");
+    assert_eq!(super::content::format_from_media_type("pdf"), "pdf");
 }
 
 #[test]

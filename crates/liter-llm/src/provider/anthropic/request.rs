@@ -703,8 +703,8 @@ fn convert_message_to_anthropic(msg: Value) -> Result<Value> {
     Ok(match role {
         "user" => convert_user_message(&msg),
         "assistant" => convert_assistant_message(&msg)?,
-        "tool" => convert_tool_message(&msg),
-        "function" => convert_function_message(&msg),
+        "tool" => convert_tool_message(&msg)?,
+        "function" => convert_function_message(&msg)?,
         _ => msg,
     })
 }
