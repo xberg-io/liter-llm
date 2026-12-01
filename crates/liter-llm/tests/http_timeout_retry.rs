@@ -517,6 +517,7 @@ fn a_zero_connect_timeout_is_an_error_in_the_llm_config() {
         ..Default::default()
     }
     .into_client_builder()
+    .expect("the config maps")
     .build();
     assert_zero_connect_timeout_error(DefaultClient::new(config, Some("openai/m")), "LlmConfig");
 }

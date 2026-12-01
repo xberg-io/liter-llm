@@ -47,6 +47,21 @@ pub enum AuthHeaderFormat {
     None,
 }
 
+/// The auth format a configuration's `auth_header` value names.
+///
+/// Unset, `"Bearer"` and `"Authorization"` send `Authorization: Bearer <key>`, `"none"` sends no
+/// auth header, and any other value names a custom header that carries the raw key.
+pub(crate) fn auth_header_from_name(name: Option<&str>) -> AuthHeaderFormat {
+    match name {
+        None => AuthHeaderFormat::Bearer,
+        Some(name) if name.eq_ignore_ascii_case("bearer") || name.eq_ignore_ascii_case("authorization") => {
+            AuthHeaderFormat::Bearer
+        }
+        Some(name) if name.eq_ignore_ascii_case("none") => AuthHeaderFormat::None,
+        Some(name) => AuthHeaderFormat::ApiKey(name.to_owned()),
+    }
+}
+
 impl CustomProviderConfig {
     /// A provider with `name` and `base_url`, bearer auth and no model prefixes.
     ///
