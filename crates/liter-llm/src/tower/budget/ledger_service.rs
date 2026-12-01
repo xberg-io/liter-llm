@@ -29,6 +29,9 @@ struct LedgerCallMeta {
     provider: String,
     tenant_id: Option<String>,
     user_id: Option<String>,
+    /// The context's key id: a stable, non-secret handle for the API key.
+    api_key_id: Option<String>,
+    budget_limit_usd: Option<f64>,
 }
 
 impl LedgerCallMeta {
@@ -38,6 +41,11 @@ impl LedgerCallMeta {
         Self {
             tenant_id: req.tenant_id().map(|t| t.as_ref().to_owned()),
             user_id: user_id_of(req).map(str::to_owned),
+            api_key_id: req.context().and_then(|ctx| ctx.key_id.clone()),
+            budget_limit_usd: req
+                .context()
+                .and_then(|ctx| ctx.limits)
+                .and_then(|limits| limits.budget_usd),
             model,
             provider,
         }
@@ -49,7 +57,8 @@ impl LedgerCallMeta {
             provider: &self.provider,
             tenant_id: self.tenant_id.as_deref(),
             user_id: self.user_id.as_deref(),
-            api_key_id: None,
+            api_key_id: self.api_key_id.as_deref(),
+            budget_limit_usd: self.budget_limit_usd,
             timestamp: SystemTime::now(),
         }
     }
@@ -60,7 +69,7 @@ impl LedgerCallMeta {
             provider: &self.provider,
             tenant_id: self.tenant_id.as_deref(),
             user_id: self.user_id.as_deref(),
-            api_key_id: None,
+            api_key_id: self.api_key_id.as_deref(),
             cost_usd: usd,
             tokens_in: usage.prompt_tokens,
             tokens_out: usage.completion_tokens,
@@ -86,7 +95,7 @@ impl LedgerCallMeta {
             provider: &self.provider,
             tenant_id: self.tenant_id.as_deref(),
             user_id: self.user_id.as_deref(),
-            api_key_id: None,
+            api_key_id: self.api_key_id.as_deref(),
             cost_usd: usd,
             tokens_in: 0,
             tokens_out: 0,

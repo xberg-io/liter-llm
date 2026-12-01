@@ -23,9 +23,12 @@ use liter_llm::tower::{
 };
 use liter_llm::types::Usage;
 
+use crate::auth::KeyContext;
 use crate::config::{ClassifierConfig, KeywordRuleConfig, ModelEntry, ProxyConfig, RoutingConfig, VirtualKeyConfig};
 use crate::error::ProxyError;
-use crate::tenant_limit::{CALENDAR_MONTH_APPROXIMATION, KeyLimitLayer, PerKeyBudgetLedger, build_key_limits};
+use crate::tenant_limit::{
+    CALENDAR_MONTH_APPROXIMATION, KeyLimitLayer, KeyLimits, PerKeyBudgetLedger, build_key_limits,
+};
 
 pub(crate) type Bcs = tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>;
 
@@ -457,6 +460,11 @@ impl ServicePool {
     /// so budget enforcement here is a pre-flight gate against already
     /// recorded spend, not continuous metering of the live session.
     ///
+    /// This variant only knows the tenant, so it enforces configured `[[keys]]`
+    /// limits. Use [`Self::check_realtime_session_start_for_key`] when the
+    /// authenticated [`KeyContext`] is available: it also applies the limits an
+    /// injected `KeyResolver` supplied for the key.
+    ///
     /// # Errors
     ///
     /// Returns [`LiterLlmError::RateLimited`] (converted to a 429 `ProxyError`
@@ -468,13 +476,58 @@ impl ServicePool {
     /// call.
     pub async fn check_realtime_session_start(&self, tenant_id: &TenantId, model: &str) -> Result<(), ProxyError> {
         self.key_limit_layer.check_and_reserve_shared(tenant_id).await?;
+        self.check_realtime_budget(tenant_id, None, None, model).await
+    }
 
+    /// Enforce per-key rpm and budget limits at realtime session establishment
+    /// for an authenticated key, including the limits its resolver supplied.
+    ///
+    /// This is the gate `routes::realtime` calls. It passes the key's
+    /// resolver-supplied rpm/tpm to the same rate-limit store unary traffic
+    /// uses, and its `monthly_budget` and key id to the same budget ledger, so
+    /// a resolver-backed key is held to its own budget instead of bypassing
+    /// enforcement. The API-key dimension is used when the tenant has no
+    /// configured `[[keys]]` budget, matching the unary path.
+    ///
+    /// # Errors
+    ///
+    /// Same errors as [`Self::check_realtime_session_start`].
+    pub async fn check_realtime_session_start_for_key(
+        &self,
+        key_ctx: &KeyContext,
+        model: &str,
+    ) -> Result<(), ProxyError> {
+        let limits = key_ctx.limits;
+        let request_limits = KeyLimits {
+            rpm: limits.rpm,
+            tpm: limits.tpm,
+        };
+        let request_limits = (request_limits.rpm.is_some() || request_limits.tpm.is_some()).then_some(request_limits);
+
+        self.key_limit_layer
+            .check_and_reserve_shared_with_limits(&key_ctx.tenant_id, request_limits)
+            .await?;
+
+        let api_key_id = key_ctx.api_key_id.clone().unwrap_or_else(|| key_ctx.redacted_id());
+        self.check_realtime_budget(&key_ctx.tenant_id, Some(&api_key_id), limits.budget_usd, model)
+            .await
+    }
+
+    /// Pre-flight budget gate shared by both realtime entry points.
+    async fn check_realtime_budget(
+        &self,
+        tenant_id: &TenantId,
+        api_key_id: Option<&str>,
+        budget_limit_usd: Option<f64>,
+        model: &str,
+    ) -> Result<(), ProxyError> {
         let check_ctx = CostCheckContext {
             model,
             provider: "openai",
             tenant_id: Some(tenant_id.as_ref()),
             user_id: None,
-            api_key_id: None,
+            api_key_id,
+            budget_limit_usd,
             timestamp: std::time::SystemTime::now(),
         };
 
@@ -1658,6 +1711,80 @@ models = ["test-model"]
         assert_eq!(result.unwrap_err().error_type(), "BudgetExceeded");
     }
 
+    /// A resolver-backed key must be held to the rpm it resolved at when it
+    /// opens a realtime session, even though `[[keys]]` lists no such tenant.
+    #[tokio::test]
+    async fn check_realtime_session_start_for_key_rejects_resolved_rpm() {
+        let config = config_with_keyed_model("");
+        let pool = ServicePool::from_config(&config, None).expect("should build");
+        let key_ctx = resolver_key_context(
+            "acme",
+            liter_llm::tenant::RequestLimits {
+                rpm: Some(1),
+                ..Default::default()
+            },
+        );
+
+        let first = pool.check_realtime_session_start_for_key(&key_ctx, "test-model").await;
+        assert!(first.is_ok(), "first session should be allowed, got: {first:?}");
+
+        let second = pool.check_realtime_session_start_for_key(&key_ctx, "test-model").await;
+        assert_eq!(
+            second.expect_err("rpm=1 must reject the second session").error_type(),
+            "RateLimited"
+        );
+    }
+
+    /// A resolver-backed key's own budget must gate a realtime session through
+    /// the same ledger unary calls record into. Without the key-aware gate the
+    /// check carried no cap and admitted the session.
+    #[tokio::test]
+    async fn check_realtime_session_start_for_key_rejects_resolved_budget() {
+        let config = config_with_keyed_model("");
+        let pool = ServicePool::from_config(&config, None).expect("should build");
+        let key_ctx = resolver_key_context(
+            "acme",
+            liter_llm::tenant::RequestLimits {
+                budget_usd: Some(1.0),
+                ..Default::default()
+            },
+        );
+
+        pool.budget_ledger
+            .record(&CostRecordContext {
+                model: "test-model",
+                provider: "openai",
+                tenant_id: Some("acme"),
+                user_id: None,
+                api_key_id: Some("key-a"),
+                cost_usd: 5.0,
+                tokens_in: 0,
+                tokens_out: 0,
+                timestamp: std::time::SystemTime::now(),
+            })
+            .await;
+
+        let result = pool.check_realtime_session_start_for_key(&key_ctx, "test-model").await;
+        assert_eq!(
+            result
+                .expect_err("spend above the resolved budget must reject")
+                .error_type(),
+            "BudgetExceeded"
+        );
+    }
+
+    /// A key resolved outside `[[keys]]`, with an explicit stable key id.
+    fn resolver_key_context(tenant: &str, limits: liter_llm::tenant::RequestLimits) -> KeyContext {
+        KeyContext {
+            key_id: "sk-resolved".into(),
+            api_key_id: Some("key-a".into()),
+            allowed_models: None,
+            is_master: false,
+            tenant_id: TenantId::from(tenant),
+            limits,
+        }
+    }
+
     // ~keep Guardrail wiring for the unary Tower path. `[[guardrails]]` had no
     // ~keep effect on any request before this layer was added to build_service_stack.
 
@@ -2445,6 +2572,7 @@ models = ["gpt-4o"]
             tenant_id: Some(tenant.as_ref()),
             user_id: None,
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp,
         };
 

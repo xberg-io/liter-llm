@@ -18,7 +18,21 @@ pub struct ResolvedKey {
     pub key_id: Option<String>,
     /// Model names this key may access.  Empty means unrestricted.
     pub allowed_models: Vec<String>,
+    /// Maximum requests per minute for this key.  `None` means unlimited.
+    ///
+    /// The proxy applies this only when the key is not already configured in
+    /// its own `[[keys]]` list, so an injected resolver's keys get the same
+    /// rate enforcement as configured ones.
+    #[serde(default)]
+    pub rpm: Option<u32>,
+    /// Maximum tokens per minute for this key.  `None` means unlimited.
+    #[serde(default)]
+    pub tpm: Option<u64>,
     /// Optional per-period spending cap.
+    ///
+    /// The proxy enforces it as USD against its per-key budget window, a
+    /// sliding 30-day approximation by default (see
+    /// `ProxyServer::with_budget_window`). `currency` is informational.
     pub monthly_budget: Option<rust_decimal::Decimal>,
     /// ISO-4217 currency code for `monthly_budget`, e.g. `"EUR"`.
     pub currency: Option<String>,

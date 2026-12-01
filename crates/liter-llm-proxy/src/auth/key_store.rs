@@ -3,7 +3,8 @@ use std::pin::Pin;
 use std::sync::RwLock;
 
 use dashmap::DashMap;
-use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantContext, TenantId};
+use liter_llm::tenant::{KeyResolver, KeyResolverError, RequestLimits, ResolvedKey, TenantContext, TenantId};
+use rust_decimal::prelude::ToPrimitive;
 use secrecy::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;
 
@@ -48,6 +49,13 @@ pub struct KeyContext {
     /// [`MASTER_TENANT_ID`]).  For virtual-key auth this is the `tenant_id`
     /// returned by [`KeyResolver::resolve`].
     pub tenant_id: TenantId,
+    /// Per-key rpm/tpm and budget limits for this key.
+    ///
+    /// Populated from `[[keys]]` or from the [`ResolvedKey`] an injected
+    /// resolver returned, and attached to every outbound
+    /// [`liter_llm::tower::types::LlmRequest`] so the enforcement layers apply
+    /// the same limits to resolver-backed keys as to configured ones.
+    pub limits: RequestLimits,
 }
 
 /// The ahash digest of `key`, shared by [`KeyContext::redacted_id`] and
@@ -138,6 +146,7 @@ impl KeyContext {
             allowed_models: None,
             is_master: true,
             tenant_id: TenantId::from(MASTER_TENANT_ID),
+            limits: RequestLimits::default(),
         }
     }
 
@@ -162,6 +171,11 @@ impl KeyContext {
             allowed_models,
             is_master: false,
             tenant_id: resolved_tenant_id(config),
+            limits: RequestLimits {
+                rpm: config.rpm,
+                tpm: config.tpm,
+                budget_usd: config.budget_limit,
+            },
         }
     }
 
@@ -187,6 +201,11 @@ impl KeyContext {
             allowed_models,
             is_master: false,
             tenant_id: resolved.tenant_id.clone(),
+            limits: RequestLimits {
+                rpm: resolved.rpm,
+                tpm: resolved.tpm,
+                budget_usd: resolved.monthly_budget.and_then(|budget| budget.to_f64()),
+            },
         }
     }
 
@@ -197,6 +216,7 @@ impl KeyContext {
     pub fn tenant_context(&self) -> TenantContext {
         TenantContext::new(self.tenant_id.clone())
             .with_key_id(self.api_key_id.clone().unwrap_or_else(|| self.redacted_id()))
+            .with_limits(self.limits)
     }
 
     /// A stable correlation identifier for this key, safe to log and to return
@@ -400,6 +420,8 @@ impl KeyResolver for KeyStore {
                 tenant_id: resolved_tenant_id(&cfg),
                 key_id: Some(KeyContext::from_config(&cfg).redacted_id()),
                 allowed_models: cfg.models.clone(),
+                rpm: cfg.rpm,
+                tpm: cfg.tpm,
                 monthly_budget: cfg
                     .budget_limit
                     .map(|b| rust_decimal::Decimal::from_f64_retain(b).unwrap_or(rust_decimal::Decimal::ZERO)),
@@ -472,6 +494,8 @@ mod tests {
             tenant_id: TenantId::from("acme"),
             key_id: key_id.map(str::to_owned),
             allowed_models: vec![],
+            rpm: None,
+            tpm: None,
             monthly_budget: None,
             currency: None,
             metadata: std::collections::HashMap::new(),

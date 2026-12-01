@@ -185,6 +185,9 @@ pub struct CostCheckContext<'a> {
     pub user_id: Option<&'a str>,
     /// Optional API-key identifier (not the raw secret — an opaque handle).
     pub api_key_id: Option<&'a str>,
+    /// Per-request spending cap in USD from the request's key resolver, applied
+    /// to `api_key_id` when present, else the tenant. Configured limits win.
+    pub budget_limit_usd: Option<f64>,
     /// Wall-clock time at which the pre-flight check is performed.
     pub timestamp: SystemTime,
 }

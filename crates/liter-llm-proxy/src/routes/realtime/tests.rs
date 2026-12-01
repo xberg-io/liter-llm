@@ -509,6 +509,7 @@ fn realtime_master_key_not_leaked_to_upstream() {
         allowed_models: Some(vec!["gpt-4o-realtime".into()]),
         is_master: false,
         tenant_id: liter_llm::tenant::TenantId::from("vk-team-a"),
+        limits: liter_llm::tenant::RequestLimits::default(),
     };
     let resolved_a = resolve_upstream_credential(&ctx_a, &vk_configs, "gpt-4o-realtime");
     assert_eq!(
@@ -523,6 +524,7 @@ fn realtime_master_key_not_leaked_to_upstream() {
         allowed_models: Some(vec!["gpt-4o-realtime".into()]),
         is_master: false,
         tenant_id: liter_llm::tenant::TenantId::from("vk-team-b"),
+        limits: liter_llm::tenant::RequestLimits::default(),
     };
     let resolved_b = resolve_upstream_credential(&ctx_b, &vk_configs, "gpt-4o-realtime");
     assert_eq!(
@@ -560,6 +562,7 @@ fn realtime_credential_model_allowlist_respected() {
         allowed_models: None,
         is_master: false,
         tenant_id: liter_llm::tenant::TenantId::from("vk-1"),
+        limits: liter_llm::tenant::RequestLimits::default(),
     };
 
     let matched = resolve_upstream_credential(&ctx, &vk_configs, "gpt-4o-realtime-preview");
@@ -582,6 +585,7 @@ fn realtime_websocket_denies_unallowed_model_with_403() {
         allowed_models: Some(vec!["gpt-4o".into()]),
         is_master: false,
         tenant_id: liter_llm::tenant::TenantId::from("vk-restricted"),
+        limits: liter_llm::tenant::RequestLimits::default(),
     };
 
     assert!(

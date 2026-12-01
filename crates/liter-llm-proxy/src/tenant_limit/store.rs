@@ -147,7 +147,8 @@ where
         if tenant_id.as_ref() == MASTER_TENANT_ID {
             return Box::pin(self.inner.call(req));
         }
-        let Some(limits) = self.limits.load().get(&tenant_id).copied() else {
+        let request_limits = super::request_limits_of(&req);
+        let Some(limits) = self.limits.load().get(&tenant_id).copied().or(request_limits) else {
             return Box::pin(self.inner.call(req));
         };
 

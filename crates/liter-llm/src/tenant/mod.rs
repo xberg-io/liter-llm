@@ -25,7 +25,7 @@ pub mod in_memory;
 /// `KeyResolver` trait + error type defining the per-tenant credential lookup contract.
 pub mod resolver;
 
-pub use context::{TenantContext, TenantId};
+pub use context::{RequestLimits, TenantContext, TenantId};
 #[cfg(feature = "etcd-key-resolver")]
 pub use etcd::{EtcdKeyResolver, EtcdKeyResolverConfig};
 pub use in_memory::InMemoryKeyResolver;

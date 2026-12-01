@@ -70,6 +70,8 @@ impl KeyResolver for MockKeyResolver {
                     tenant_id: TenantId::from(api_key),
                     key_id: None,
                     allowed_models: vec![],
+                    rpm: None,
+                    tpm: None,
                     monthly_budget: None,
                     currency: None,
                     metadata: std::collections::HashMap::new(),
