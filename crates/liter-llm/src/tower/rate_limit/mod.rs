@@ -628,6 +628,7 @@ fn rate_limited_error(
     LiterLlmError::RateLimited {
         message,
         retry_after: Some(retry_after),
+        upstream: None,
     }
 }
 
@@ -736,6 +737,7 @@ async fn check_cost(store: &dyn RateLimitStore, config: &CostRateLimitConfig) ->
             return Err(LiterLlmError::RateLimited {
                 message: format!("cost rate limit exceeded: ${spend:.6} >= ${limit:.6} per {label}"),
                 retry_after: Some(*window),
+                upstream: None,
             });
         }
     }
