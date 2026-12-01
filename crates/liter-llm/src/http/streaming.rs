@@ -94,7 +94,7 @@ pub use tokio_util::sync::CancellationToken;
 /// other SSE-based endpoints.
 #[allow(dead_code, reason = "retain the unconfigured raw request entry point")]
 pub async fn post_stream<P, T>(
-    client: &reqwest::Client,
+    transport: &dyn crate::http::transport::HttpTransport,
     request: StreamingPost<'_>,
     max_retries: u32,
     parse_event: P,
@@ -104,7 +104,7 @@ where
     T: Send + 'static,
 {
     post_stream_bounded(
-        client,
+        transport,
         request,
         parse_event,
         None,
@@ -114,6 +114,8 @@ where
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await
@@ -137,7 +139,7 @@ where
     )
 )]
 pub(crate) async fn post_stream_bounded<P, T>(
-    client: &reqwest::Client,
+    transport: &dyn crate::http::transport::HttpTransport,
     request: StreamingPost<'_>,
     parse_event: P,
     is_final: Option<fn(&T) -> bool>,
@@ -147,13 +149,13 @@ where
     P: Fn(&str) -> Result<Option<T>> + Send + 'static,
     T: Send + 'static,
 {
-    post_stream_framed(client, request, parse_event, is_final, options, Framing::Sse).await
+    post_stream_framed(transport, request, parse_event, is_final, options, Framing::Sse).await
 }
 
 /// Like [`post_stream_bounded`], with the line framing chosen by the caller:
 /// [`Framing::Ndjson`] reads one JSON object per line, with no `data:` prefix and no `[DONE]` line.
 pub(crate) async fn post_stream_framed<P, T>(
-    client: &reqwest::Client,
+    transport: &dyn crate::http::transport::HttpTransport,
     request: StreamingPost<'_>,
     parse_event: P,
     is_final: Option<fn(&T) -> bool>,
@@ -164,8 +166,8 @@ where
     P: Fn(&str) -> Result<Option<T>> + Send + 'static,
     T: Send + 'static,
 {
-    let resp = request.send(client, options).await?;
-    let byte_stream = crate::http::deadline::idle_timeout(resp.bytes_stream(), options.timeout);
+    let resp = request.send(transport, options).await?;
+    let byte_stream = crate::http::deadline::idle_timeout(resp.into_body(), options.timeout);
     let stream = SseParser::new_with_framing(byte_stream, parse_event, is_final, None, framing);
     Ok(Box::pin(stream))
 }
@@ -178,7 +180,7 @@ where
 #[cfg(feature = "native-http")]
 #[allow(dead_code)]
 pub async fn post_stream_with_cancel<P, T>(
-    client: &reqwest::Client,
+    transport: &dyn crate::http::transport::HttpTransport,
     request: StreamingPost<'_>,
     max_retries: u32,
     parse_event: P,
@@ -189,7 +191,7 @@ where
     T: Send + 'static,
 {
     post_stream_with_cancel_bounded(
-        client,
+        transport,
         request,
         parse_event,
         None,
@@ -200,6 +202,8 @@ where
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await
@@ -225,7 +229,7 @@ where
 #[cfg(feature = "native-http")]
 #[allow(dead_code)]
 pub(crate) async fn post_stream_with_cancel_bounded<P, T>(
-    client: &reqwest::Client,
+    transport: &dyn crate::http::transport::HttpTransport,
     request: StreamingPost<'_>,
     parse_event: P,
     is_final: Option<fn(&T) -> bool>,
@@ -236,8 +240,8 @@ where
     P: Fn(&str) -> Result<Option<T>> + Send + 'static,
     T: Send + 'static,
 {
-    let resp = request.send(client, options).await?;
-    let byte_stream = resp.bytes_stream();
+    let resp = request.send(transport, options).await?;
+    let byte_stream = resp.into_body();
     let stream = SseParser::new(byte_stream, parse_event, is_final, Some(cancel));
     Ok(Box::pin(stream))
 }

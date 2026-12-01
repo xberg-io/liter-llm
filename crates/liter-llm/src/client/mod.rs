@@ -1118,9 +1118,10 @@ pub trait ResponseClient {
 #[derive(Clone)]
 pub struct DefaultClient {
     config: ClientConfig,
-    http: reqwest::Client,
-    /// Client for streaming calls: no whole-request deadline, `timeout` limits the gap between reads.
-    http_stream: reqwest::Client,
+    /// Carries unary calls; the crate's reqwest client unless the caller supplied a transport.
+    http: Arc<dyn http::transport::HttpTransport>,
+    /// Carries streaming calls: no whole-request deadline, `timeout` limits the gap between reads.
+    http_stream: Arc<dyn http::transport::HttpTransport>,
     /// Provider resolved at construction; shared via Arc so streaming closures
     /// can capture an owned reference without requiring `unsafe`.
     provider: Arc<dyn Provider>,
@@ -1137,6 +1138,9 @@ pub struct DefaultClient {
     /// prefix, on a client whose hint named Ollama. `None` for every other client.
     prefixed_model_provider: Option<Arc<dyn Provider>>,
     /// The networks this client never connects to, from `config.blocked_networks`.
+    ///
+    /// Enforced by the DNS resolver of the client this crate builds, so `config` cannot also
+    /// name a caller-supplied transport: such a pair is refused at construction.
     network_rule: Option<Arc<provider::NetworkRule>>,
     /// Tower middleware stack installed by [`create_client_from_json`](crate::create_client_from_json).
     ///
@@ -1193,6 +1197,8 @@ impl DefaultClient {
             timeout: Some(self.config.timeout),
             invalid_key_as_400: provider.reports_invalid_key_as_400(),
             network_rule: self.network_rule.as_deref(),
+            retry_policy: self.config.retry_policy(),
+            default_headers: self.config.headers(),
         }
     }
 
@@ -1338,8 +1344,33 @@ impl DefaultClient {
             let builder = config.transport.apply_to_builder(builder);
             builder.build().map_err(LiterLlmError::from)
         };
-        let http = build_http(false)?;
-        let http_stream = build_http(true)?;
+        // ~keep A supplied transport replaces the built client. A supplied unary transport carries
+        // ~keep streams too unless a stream transport of its own is given, so one call can replace
+        // ~keep the pair.
+        let unary_transport = config.http_transport.clone();
+        let stream_transport = config.http_stream_transport.clone();
+        // ~keep The built client enforces `blocked_networks` for a hostname in its DNS resolver,
+        // ~keep which a supplied transport has no way to consult; refusing the pair keeps the rule
+        // ~keep binding instead of silently dropping it.
+        if network_rule.is_some() && (unary_transport.is_some() || stream_transport.is_some()) {
+            return Err(LiterLlmError::BadRequest {
+                message: "blocked_networks cannot be enforced through a caller-supplied HTTP transport: \
+                          the crate checks DNS answers only for the client it builds"
+                    .into(),
+                status: 400,
+            });
+        }
+        let http: Arc<dyn http::transport::HttpTransport> = match unary_transport.clone() {
+            Some(transport) => transport,
+            None => Arc::new(http::transport::ReqwestTransport::new(build_http(false)?)),
+        };
+        let http_stream: Arc<dyn http::transport::HttpTransport> = match stream_transport {
+            Some(transport) => transport,
+            None => match unary_transport {
+                Some(transport) => transport,
+                None => Arc::new(http::transport::ReqwestTransport::new(build_http(true)?)),
+            },
+        };
 
         let cached_auth_header = provider_auth_header(provider.as_ref(), config.api_key.expose_secret());
         let cached_extra_headers = provider
@@ -1720,7 +1751,7 @@ impl DefaultClient {
                 });
                 let parse_event = move |data: &str| parse_chat_stream_event(provider.as_ref(), &state, data);
                 http::streaming::post_stream_framed(
-                    &self.http_stream,
+                    self.http_stream.as_ref(),
                     http::request::StreamingPost {
                         url: &url,
                         auth_header: auth,
@@ -1737,7 +1768,7 @@ impl DefaultClient {
             }
             provider::StreamFormat::AwsEventStream => {
                 http::eventstream::post_eventstream_bounded(
-                    &self.http_stream,
+                    self.http_stream.as_ref(),
                     http::request::StreamingPost {
                         url: &url,
                         auth_header: auth,
@@ -2046,7 +2077,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2108,7 +2139,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2138,7 +2169,7 @@ impl LlmClient for DefaultClient {
                 let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
                 let mut raw = http::request::get_json_raw_bounded(
-                    &self.http,
+                    self.http.as_ref(),
                     &url,
                     auth,
                     &extra,
@@ -2194,7 +2225,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2236,7 +2267,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             http::request::post_binary_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2276,7 +2307,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2319,7 +2350,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2362,7 +2393,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2399,7 +2430,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2435,7 +2466,7 @@ impl LlmClient for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2477,7 +2508,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2539,7 +2570,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2588,7 +2619,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2638,7 +2669,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2686,7 +2717,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2734,7 +2765,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2776,7 +2807,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2817,7 +2848,7 @@ impl LlmClientRaw for DefaultClient {
 
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &prepared.url,
                 auth,
                 &extra,
@@ -2859,21 +2890,29 @@ impl FileClient for DefaultClient {
                 })?;
 
             let filename = req.filename.unwrap_or_else(|| "upload".to_owned());
-            let file_part = reqwest::multipart::Part::bytes(file_bytes).file_name(filename);
             let purpose_str = serde_json::to_value(&req.purpose)?
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
-            let form = reqwest::multipart::Form::new()
-                .part("file", file_part)
-                .text("purpose", purpose_str);
+            let parts = [
+                http::request::MultipartPart {
+                    field: "file",
+                    filename: Some(&filename),
+                    bytes: bytes::Bytes::from(file_bytes),
+                },
+                http::request::MultipartPart {
+                    field: "purpose",
+                    filename: None,
+                    bytes: bytes::Bytes::from(purpose_str),
+                },
+            ];
 
             let raw = http::request::post_multipart_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
-                form,
+                &parts,
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
@@ -2896,7 +2935,7 @@ impl FileClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::get_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -2922,7 +2961,7 @@ impl FileClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::delete_json_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -2962,7 +3001,7 @@ impl FileClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::get_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -2988,7 +3027,7 @@ impl FileClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             http::request::get_binary_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3014,7 +3053,7 @@ impl BatchClient for DefaultClient {
             let auth = auth_header.as_ref().map(str_pair);
 
             let raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3041,7 +3080,7 @@ impl BatchClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::get_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3078,7 +3117,7 @@ impl BatchClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::get_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3106,7 +3145,7 @@ impl BatchClient for DefaultClient {
             let auth = auth_header.as_ref().map(str_pair);
 
             let raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3293,7 +3332,7 @@ impl ResponseClient for DefaultClient {
             let auth = auth_header.as_ref().map(str_pair);
 
             let raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3324,7 +3363,7 @@ impl ResponseClient for DefaultClient {
             let auth = auth_header.as_ref().map(str_pair);
 
             http::streaming::post_stream_bounded(
-                &self.http_stream,
+                self.http_stream.as_ref(),
                 http::request::StreamingPost {
                     url: &url,
                     auth_header: auth,
@@ -3352,7 +3391,7 @@ impl ResponseClient for DefaultClient {
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
             let raw = http::request::get_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3378,7 +3417,7 @@ impl ResponseClient for DefaultClient {
             let auth = auth_header.as_ref().map(str_pair);
 
             let raw = http::request::post_json_raw_bounded(
-                &self.http,
+                self.http.as_ref(),
                 &url,
                 auth,
                 &extra,
@@ -3396,6 +3435,9 @@ mod anthropic_beta_tests;
 
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod per_client_rule_tests;
+
+#[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
+mod transport_tests;
 
 #[cfg(all(test, any(feature = "native-http", feature = "wasm-http")))]
 mod stream_termination_tests {

@@ -2968,6 +2968,7 @@ dependencies = [
  "opendal",
  "opendal-http-transport-reqwest",
  "opentelemetry",
+ "percent-encoding",
  "pin-project-lite",
  "rand 0.10.4",
  "regex",

@@ -172,6 +172,7 @@ jsonwebtoken = { workspace = true, optional = true }
 memchr = { workspace = true, optional = true }
 opendal = { workspace = true, optional = true }
 opentelemetry = { workspace = true, optional = true }
+percent-encoding = { workspace = true }
 pin-project-lite = { workspace = true }
 # ~keep Only for RoutingStrategy::WeightedRandom's per-router PRNG (tower/router.rs);
 # ~keep sys_rng seeds it once at Router::new; SmallRng itself is unconditionally
