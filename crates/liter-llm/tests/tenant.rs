@@ -121,6 +121,29 @@ fn with_tenant_id_preserves_existing_context() {
     assert_eq!(context.user_id.as_deref(), Some("alice"));
 }
 
+/// `tenant_id()` and `context().tenant_id` are one value read two ways, so no
+/// setter can make them disagree.
+#[cfg(feature = "tower")]
+#[test]
+fn tenant_id_and_context_cannot_disagree() {
+    use liter_llm::types::ChatCompletionRequest;
+
+    let req = LlmRequest::Chat(ChatCompletionRequest {
+        model: "gpt-4".into(),
+        ..Default::default()
+    })
+    .with_tenant_id("acme");
+    assert_eq!(req.context().map(|c| &c.tenant_id), req.tenant_id());
+
+    let req = req.with_context(TenantContext::new("beta").with_user_id("alice"));
+    assert_eq!(req.tenant_id(), Some(&TenantId::from("beta")));
+    assert_eq!(req.context().map(|c| &c.tenant_id), req.tenant_id());
+
+    let req = req.with_tenant_id("gamma");
+    assert_eq!(req.tenant_id(), Some(&TenantId::from("gamma")));
+    assert_eq!(req.context().map(|c| &c.tenant_id), req.tenant_id());
+}
+
 /// A custom tower layer can read an attribute an outer layer attached to the
 /// request context.
 #[cfg(feature = "tower")]

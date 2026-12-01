@@ -612,7 +612,7 @@ impl UsageEventIdentity {
         let model = req.model().unwrap_or("").to_owned();
         let context = req.context();
         Self {
-            tenant_id: req.tenant_id.clone(),
+            tenant_id: req.tenant_id().cloned(),
             user_id: context.and_then(|c| c.user_id.clone()),
             api_key_id: context.and_then(|c| c.key_id.clone()),
             request_id: request_id(req),

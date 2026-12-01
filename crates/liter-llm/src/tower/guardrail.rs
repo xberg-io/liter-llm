@@ -74,7 +74,7 @@ fn request_to_guardrail_json(request: &LlmRequest) -> Result<serde_json::Value> 
 ///
 /// ~keep Part of the guardrail public contract: `AllowListGuardrail` /
 /// ~keep `DenyListGuardrail` configured on this field name rely on it being
-/// ~keep populated whenever `LlmRequest::tenant_id` is set. Renaming this
+/// ~keep populated whenever `LlmRequest::tenant_id()` is set. Renaming this
 /// ~keep constant is a breaking change for any deployed guardrail expression.
 /// ~keep Exported so a caller that assembles the context itself — the proxy's realtime
 /// ~keep relay proxies raw frames and has no `LlmRequest` to derive one from — uses this
@@ -542,7 +542,7 @@ impl GuardrailLayer {
     ///
     /// `metadata` is merged into the [`GuardrailContext`] for every request,
     /// alongside per-call facts this layer derives automatically from the
-    /// [`LlmRequest`] being served (currently `tenant_id`). This constructor
+    /// [`LlmRequest`] being served (currently `tenant_id()`). This constructor
     /// accepts the layer-level static tags only; static keys take precedence
     /// over same-named per-call facts.
     #[must_use]

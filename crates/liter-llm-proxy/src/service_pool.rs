@@ -796,7 +796,7 @@ mod tests {
                 expected,
                 "{variant}"
             );
-            assert_eq!(mapped.tenant_id, original.tenant_id, "{variant}");
+            assert_eq!(mapped.tenant_id(), original.tenant_id(), "{variant}");
             assert_eq!(mapped.idempotency_key, original.idempotency_key, "{variant}");
             assert_eq!(mapped.model(), Some("openai/configured-model"), "{variant}");
         }
@@ -809,8 +809,8 @@ mod tests {
             .with_idempotency_key("synthetic-idempotency");
         let mapped = with_configured_model(original.clone(), "openai/configured-model");
         assert_eq!(mapped.model(), None);
-        assert_eq!(serde_json::to_value(mapped.kind).expect("mapped JSON"), "ListModels");
-        assert_eq!(mapped.tenant_id, original.tenant_id);
+        assert_eq!(serde_json::to_value(&mapped.kind).expect("mapped JSON"), "ListModels");
+        assert_eq!(mapped.tenant_id(), original.tenant_id());
         assert_eq!(mapped.idempotency_key, original.idempotency_key);
     }
 

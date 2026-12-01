@@ -577,7 +577,7 @@ where
             };
 
             // ~keep Tenant-scope idempotency keys so guessable keys cannot leak responses across tenants.
-            let tenant_prefix = request.tenant_id.as_ref().map(|t| t.as_ref()).unwrap_or("_");
+            let tenant_prefix = request.tenant_id().map(|t| t.as_ref()).unwrap_or("_");
             let key = format!("{tenant_prefix}:{raw_key}");
 
             let body_hash = match compute_body_hash(&request) {
