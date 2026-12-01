@@ -41,20 +41,32 @@ pub(super) enum StoreWrite {
 
 impl StoreWrite {
     /// Submit `write` on `runtime`, completing inline when it is already ready.
-    fn start(write: BoxFuture<'static, ()>, runtime: Option<&tokio::runtime::Handle>) -> Self {
-        let Some(runtime) = runtime else {
-            return Self::Pending(DetachedWrite(Some(write)));
-        };
-        // ~keep Poll inside the originating runtime: a store that arms a timer or
-        // ~keep starts reactor I/O on its first poll panics outside one.
-        let _entered = runtime.enter();
+    pub(super) fn start(write: BoxFuture<'static, ()>, runtime: Option<&tokio::runtime::Handle>) -> Self {
+        let mut write = write;
         let waker = futures_util::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
-        let mut write = write;
-        if write.as_mut().poll(&mut cx).is_ready() {
-            return Self::Done;
+        match runtime {
+            // ~keep Enter the originating runtime before the first poll: a store that
+            // ~keep arms a timer or starts reactor I/O on that poll panics outside one.
+            Some(runtime) => {
+                let _entered = runtime.enter();
+                if write.as_mut().poll(&mut cx).is_ready() {
+                    return Self::Done;
+                }
+                Self::Spawned(runtime.spawn(write))
+            }
+            // ~keep Without a runtime the store cannot need one — the same futures are
+            // ~keep polled by whatever executor drives the layers — so this single poll
+            // ~keep lets a store that resolves immediately record before the callback
+            // ~keep returns, and a write that suspends waits for a runtime to hand it to.
+            None => {
+                if write.as_mut().poll(&mut cx).is_ready() {
+                    Self::Done
+                } else {
+                    Self::Pending(DetachedWrite(Some(write)))
+                }
+            }
         }
-        Self::Spawned(runtime.spawn(write))
     }
 
     /// Wait for the write to finish.
@@ -62,29 +74,50 @@ impl StoreWrite {
         match self {
             Self::Done => {}
             Self::Spawned(task) => warn_on_join_error(task.await),
-            Self::Pending(mut write) => {
-                if let Some(write) = write.0.take() {
-                    write.await;
-                }
+            Self::Pending(mut detached) => {
+                // ~keep Keep the write in the guard while polling: a caller cancelled
+                // ~keep mid-wait drops `detached`, whose `Drop` hands the unfinished
+                // ~keep future to the runtime that is current then, so the windows the
+                // ~keep write has not reached yet are not lost.
+                std::future::poll_fn(|cx| {
+                    let Some(write) = detached.0.as_mut() else {
+                        return Poll::Ready(());
+                    };
+                    let ready = write.as_mut().poll(cx).is_ready();
+                    if ready {
+                        detached.0 = None;
+                        Poll::Ready(())
+                    } else {
+                        Poll::Pending
+                    }
+                })
+                .await;
             }
         }
     }
 
     /// Poll the write to completion, registering `cx` for the wakeup.
-    fn poll_commit(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+    pub(super) fn poll_commit(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         let finished = match self {
             Self::Done => return Poll::Ready(()),
             Self::Spawned(task) => match Pin::new(task).poll(cx) {
                 Poll::Ready(result) => Some(result),
                 Poll::Pending => None,
             },
-            Self::Pending(write) => match write.0.as_mut() {
-                Some(write) => match write.as_mut().poll(cx) {
-                    Poll::Ready(()) => Some(Ok(())),
-                    Poll::Pending => None,
-                },
-                None => Some(Ok(())),
-            },
+            Self::Pending(detached) => {
+                // ~keep A completed write is cleared here so dropping the wrapper does
+                // ~keep not hand a finished future to a runtime or log it as uncounted.
+                let ready = match detached.0.as_mut() {
+                    Some(write) => write.as_mut().poll(cx).is_ready(),
+                    None => true,
+                };
+                if ready {
+                    detached.0 = None;
+                    Some(Ok(()))
+                } else {
+                    None
+                }
+            }
         };
         match finished {
             None => Poll::Pending,

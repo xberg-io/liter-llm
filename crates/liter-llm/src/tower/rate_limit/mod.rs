@@ -175,8 +175,8 @@ pub enum RateLimitStoreError {
 ///
 /// # Contract
 ///
-/// [`assert_rate_limit_store_contract`] asserts these rules; run it against
-/// every implementation.
+/// [`assert_rate_limit_store_contract`] asserts most of these rules; run it
+/// against every implementation.
 ///
 /// - [`acquire`](Self::acquire) atomically rolls over an elapsed window,
 ///   checks `limits.requests` and then `limits.tokens`, and counts the request
@@ -189,7 +189,8 @@ pub enum RateLimitStoreError {
 ///   `usd == 0.0` reads the total without adding.
 /// - Concurrent callers — service clones, or separate replicas for an external
 ///   store — must observe limits consistently.  An implementation that is not
-///   atomic can admit more than the configured cap.
+///   atomic can admit more than the configured cap; the contract checker only
+///   runs sequentially, so test atomic admission and rollover separately.
 /// - A backend failure is reported as [`RateLimitStoreError`], never as a
 ///   decision or a spend total.
 ///

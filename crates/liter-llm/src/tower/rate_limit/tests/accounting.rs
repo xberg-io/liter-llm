@@ -649,3 +649,106 @@ async fn failed_token_write_leaves_the_response_intact() {
         .await
         .expect("a failed accounting write must not fail the call");
 }
+
+use super::super::accounting::StoreWrite;
+
+/// A store that resolves immediately must still record when the layer ran
+/// without a Tokio runtime: the write is the caller's only chance to count
+/// usage the provider already billed.
+#[test]
+fn a_ready_store_write_completes_without_a_runtime() {
+    let ran = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&ran);
+    let write: BoxFuture<'static, ()> = Box::pin(async move {
+        flag.store(true, Ordering::Release);
+    });
+
+    let state = StoreWrite::start(write, None);
+
+    assert!(
+        matches!(state, StoreWrite::Done),
+        "an immediately ready write must complete inline without a runtime"
+    );
+    assert!(ran.load(Ordering::Acquire), "the write must have run");
+}
+
+/// A write that completes while its stream polls it must be cleared: handing a
+/// finished future to the runtime polls it again, and dropping it outside Tokio
+/// reports it as uncounted after it committed.
+#[tokio::test]
+async fn a_committed_detached_write_is_not_polled_again() {
+    /// Reports `Pending` once, then completes, counting every poll.
+    struct DelayedWrite {
+        polls: Arc<std::sync::atomic::AtomicU64>,
+    }
+
+    impl std::future::Future for DelayedWrite {
+        type Output = ();
+
+        fn poll(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+            let poll = self.polls.fetch_add(1, Ordering::AcqRel);
+            if poll == 0 {
+                std::task::Poll::Pending
+            } else {
+                std::task::Poll::Ready(())
+            }
+        }
+    }
+
+    let polls = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let write: BoxFuture<'static, ()> = Box::pin(DelayedWrite {
+        polls: Arc::clone(&polls),
+    });
+
+    let mut state = StoreWrite::start(write, None);
+    assert!(
+        matches!(state, StoreWrite::Pending(_)),
+        "the first poll must leave the write pending"
+    );
+
+    let waker = futures_util::task::noop_waker();
+    let mut cx = std::task::Context::from_waker(&waker);
+    assert_eq!(state.poll_commit(&mut cx), std::task::Poll::Ready(()));
+    drop(state);
+
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        polls.load(Ordering::Acquire),
+        2,
+        "a committed write must not be polled again"
+    );
+}
+
+/// Dropping a caller that waits on a detached write must hand the rest of it to
+/// the runtime: the windows it has not reached yet are otherwise lost.
+#[tokio::test]
+async fn a_cancelled_detached_commit_finishes_the_rest_of_the_write() {
+    let completed = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let progress = Arc::clone(&completed);
+    let write: BoxFuture<'static, ()> = Box::pin(async move {
+        for step in 1..=3 {
+            tokio::task::yield_now().await;
+            progress.store(step, Ordering::Release);
+        }
+    });
+
+    // No captured runtime, so the write starts detached; cancelling the commit
+    // must leave it for the runtime that is current at drop.
+    let mut commit = Box::pin(commit_write(write, None));
+    assert!(
+        matches!(futures_util::poll!(commit.as_mut()), std::task::Poll::Pending),
+        "the write must not finish before the caller is cancelled"
+    );
+    drop(commit);
+
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        completed.load(Ordering::Acquire),
+        3,
+        "the cancelled caller's unfinished write must reach every window"
+    );
+}

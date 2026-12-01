@@ -7,19 +7,36 @@ use super::{RateLimitDecision, RateLimitExceeded, RateLimitLimits, RateLimitStor
 /// Window the request and token checks use.
 const CONTRACT_WINDOW: Duration = Duration::from_secs(3600);
 
-/// Run the conformance checks every [`RateLimitStore`] implementation must
-/// satisfy.
+/// Run the sequential conformance checks every [`RateLimitStore`]
+/// implementation must satisfy.
 ///
-/// Pass a fresh, empty store — an [`InMemoryRateLimitStore`] directly, or
-/// `store.as_ref()` for an `Arc<dyn RateLimitStore>`.  The checks use dedicated
-/// keys, so running them against a store already in use is safe but
-/// unnecessary.
+/// Pass a fresh, empty store, or one whose `contract/*` keys hold nothing yet:
+/// the checks leave counted requests, tokens, and spend behind, so a second run
+/// against the same untouched store fails its first assertions.
+///
+/// The checks run one call at a time.  They pin the counter semantics — window
+/// keys, rejection not consuming capacity, token and spend accounting — and say
+/// nothing about concurrency: a store whose read-check-write is not atomic can
+/// pass them and still admit two simultaneous requests under a cap of one.
+/// Test atomic admission and window rollover with concurrent callers yourself.
 ///
 /// # Panics
 ///
 /// Panics with the violated rule when `store` does not conform, or when it
 /// reports a backend error — the checks require a reachable backend.  Suitable
 /// for a test that pins a custom store's behavior.
+///
+/// # Example
+///
+/// ```rust
+/// use liter_llm::tower::{InMemoryRateLimitStore, assert_rate_limit_store_contract};
+///
+/// #[tokio::test]
+/// async fn my_store_conforms() {
+///     let store = InMemoryRateLimitStore::new();
+///     assert_rate_limit_store_contract(&store).await;
+/// }
+/// ```
 #[cfg_attr(alef, alef(skip))]
 pub async fn assert_rate_limit_store_contract(store: &dyn RateLimitStore) {
     assert_request_windows(store).await;
