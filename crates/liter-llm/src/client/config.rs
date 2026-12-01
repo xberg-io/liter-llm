@@ -7,7 +7,8 @@ use crate::auth::CredentialProvider;
 use crate::cost::PricingSource;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::error::{LiterLlmError, Result};
-use crate::http::transport::TransportConfig;
+use crate::http::retry::HttpRetryPolicy;
+use crate::http::transport::{HttpTransport, TransportConfig};
 #[cfg(feature = "tower")]
 use crate::tower::{BudgetConfig, CacheConfig, CacheStore, InFlightLimitConfig, LlmHook, RateLimitConfig};
 
@@ -70,6 +71,10 @@ pub struct ClientConfig {
     /// an IP-literal host before it sends the request. An IPv6 address that carries an IPv4 address
     /// is checked as that IPv4 address too, and an ISATAP address is always refused. A list turns
     /// proxies off. `None` or an empty list sets no rule. `wasm32` refuses a list that is not empty.
+    ///
+    /// Only the client this crate builds checks a host name's addresses: a caller-supplied
+    /// transport has no guarded resolver, so setting a list together with one is refused at
+    /// construction.
     pub blocked_networks: Option<Vec<String>>,
     /// Extra headers sent on every request.
     ///
@@ -182,6 +187,31 @@ pub struct ClientConfig {
     /// HTTP transport configuration for connection pooling, DNS caching, and protocol selection.
     pub transport: TransportConfig,
 
+    /// The transport that carries unary calls, when the caller supplied one.
+    ///
+    /// `None` builds the reqwest client this crate has always built. Set through
+    /// [`ClientConfigBuilder::http_client`] or [`ClientConfigBuilder::http_transport`].
+    ///
+    /// A supplied transport bypasses the guarded DNS resolver and the no-redirect policy the
+    /// built client carries. URL validation still runs on every request, against the process-wide
+    /// [`OutboundPolicy`](crate::provider::OutboundPolicy). A non-empty
+    /// [`ClientConfig::blocked_networks`] needs that resolver, so a client that sets both a
+    /// supplied transport and blocked networks is refused at construction.
+    pub(crate) http_transport: Option<Arc<dyn HttpTransport>>,
+
+    /// The transport that carries streaming calls, when the caller supplied one.
+    ///
+    /// `None` reuses [`ClientConfig::http_transport`] when that is set, and builds the streaming
+    /// reqwest client (a read timeout rather than a whole-request deadline) otherwise.
+    pub(crate) http_stream_transport: Option<Arc<dyn HttpTransport>>,
+
+    /// The HTTP-level retry and back-off policy for every request.
+    ///
+    /// Set through [`ClientConfigBuilder::http_retry_policy`]. The default keeps the crate's
+    /// historical behavior: exponential from 1 s, capped at 30 s, jittered, retrying
+    /// 429, 500, 502, 503, 504 and 529.
+    pub(crate) http_retry_policy: HttpRetryPolicy,
+
     /// AWS region for the Bedrock provider (`bedrock/` model prefix).
     ///
     /// When unset, resolution falls back to `AWS_DEFAULT_REGION`, then
@@ -231,6 +261,9 @@ impl ClientConfig {
             pricing: None,
             load_env: true,
             transport: TransportConfig::default(),
+            http_transport: None,
+            http_stream_transport: None,
+            http_retry_policy: HttpRetryPolicy::default(),
             bedrock_region: None,
             bedrock_cross_region_prefix: None,
             bedrock_access_key_id: None,
@@ -270,6 +303,25 @@ impl ClientConfig {
     pub fn pricing_source(&self) -> Option<&Arc<dyn PricingSource>> {
         self.pricing.as_ref()
     }
+
+    /// The caller-supplied unary transport, or `None` when the crate builds its own client.
+    #[must_use]
+    pub fn http_transport(&self) -> Option<&Arc<dyn HttpTransport>> {
+        self.http_transport.as_ref()
+    }
+
+    /// The caller-supplied streaming transport, or `None` when streaming reuses the unary
+    /// transport or the crate builds its own client.
+    #[must_use]
+    pub fn http_stream_transport(&self) -> Option<&Arc<dyn HttpTransport>> {
+        self.http_stream_transport.as_ref()
+    }
+
+    /// The HTTP-level retry and back-off policy.
+    #[must_use]
+    pub fn retry_policy(&self) -> &HttpRetryPolicy {
+        &self.http_retry_policy
+    }
 }
 
 /// Note: intentionally does *not* implement `Debug` so the secret key is never
@@ -297,6 +349,12 @@ impl std::fmt::Debug for ClientConfig {
             )
             .field("reasoning", &self.reasoning)
             .field("pricing", &self.pricing.as_ref().map(|_| "[configured]"))
+            .field("http_transport", &self.http_transport.as_ref().map(|_| "[configured]"))
+            .field(
+                "http_stream_transport",
+                &self.http_stream_transport.as_ref().map(|_| "[configured]"),
+            )
+            .field("http_retry_policy", &self.http_retry_policy)
             .field("bedrock_region", &self.bedrock_region)
             .field("bedrock_cross_region_prefix", &self.bedrock_cross_region_prefix)
             .field(
@@ -604,6 +662,69 @@ impl ClientConfigBuilder {
     /// and protocol selection.
     pub fn transport(mut self, config: TransportConfig) -> Self {
         self.config.transport = config;
+        self
+    }
+
+    /// Send unary calls through `client` instead of the client the crate builds.
+    ///
+    /// The crate's TLS, proxy, redirect and DNS policy does not apply to a supplied client, so
+    /// configure those on `client` yourself. URL validation still runs on every request.
+    ///
+    /// A supplied unary client also carries streaming calls unless
+    /// [`http_stream_client`](Self::http_stream_client) supplies another one, so a single call
+    /// covers both.
+    ///
+    /// Taking a `reqwest::Client` makes reqwest's major version part of this crate's public API:
+    /// a major reqwest upgrade can require a change here.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    pub fn http_client(mut self, client: reqwest::Client) -> Self {
+        self.config.http_transport = Some(Arc::new(crate::http::transport::ReqwestTransport::new(client)));
+        self
+    }
+
+    /// Send streaming calls through `client` instead of the client the crate builds.
+    ///
+    /// Streaming calls need a read timeout rather than a whole-request deadline, which is why
+    /// the crate builds a second client; supply one here to keep that behavior with your own
+    /// client. See [`http_client`](Self::http_client) for what a supplied client bypasses.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    pub fn http_stream_client(mut self, client: reqwest::Client) -> Self {
+        self.config.http_stream_transport = Some(Arc::new(crate::http::transport::ReqwestTransport::new(client)));
+        self
+    }
+
+    /// Send unary calls through a custom [`HttpTransport`].
+    ///
+    /// Use this for a transport that is not a `reqwest::Client`: a tower stack, an application's
+    /// own HTTP client, or a test double that answers without a socket. The transport carries
+    /// only the wire exchange; retries, response size limits and URL validation stay in the crate.
+    ///
+    /// The crate's no-redirect policy and its guarded DNS resolver belong to the client it
+    /// builds, so they do not apply here: the transport must enforce any redirect or DNS limit
+    /// itself. A non-empty [`blocked_networks`](Self::blocked_networks) needs that resolver, so
+    /// setting one here is refused at construction.
+    ///
+    /// A supplied transport also carries streaming calls unless
+    /// [`http_stream_transport`](Self::http_stream_transport) supplies another one.
+    pub fn http_transport(mut self, transport: Arc<dyn HttpTransport>) -> Self {
+        self.config.http_transport = Some(transport);
+        self
+    }
+
+    /// Send streaming calls through a custom [`HttpTransport`].
+    ///
+    /// The crate's no-redirect policy and its guarded DNS resolver belong to the client it
+    /// builds, so they do not apply here: the transport must enforce any redirect or DNS limit
+    /// itself. A non-empty [`blocked_networks`](Self::blocked_networks) is refused at
+    /// construction when a supplied transport would bypass it.
+    pub fn http_stream_transport(mut self, transport: Arc<dyn HttpTransport>) -> Self {
+        self.config.http_stream_transport = Some(transport);
+        self
+    }
+
+    /// Replace the HTTP-level retry and back-off policy.
+    pub fn http_retry_policy(mut self, policy: HttpRetryPolicy) -> Self {
+        self.config.http_retry_policy = policy;
         self
     }
 

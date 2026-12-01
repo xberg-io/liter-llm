@@ -79,7 +79,10 @@ pub use client::{
 // ~keep Batch polling helpers are binding-public and used by every language binding.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub use client::{BatchWaitError, WaitForBatchConfig};
-pub use http::transport::TransportConfig;
+pub use http::retry::HttpRetryPolicy;
+pub use http::transport::{
+    HttpTransport, TransportBody, TransportConfig, TransportError, TransportFuture, TransportResponse,
+};
 // ~keep DefaultClient requires an HTTP stack: reqwest on native or browser fetch on WASM.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub use client::DefaultClient;

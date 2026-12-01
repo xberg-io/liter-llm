@@ -1,12 +1,30 @@
 use super::tests::one_shot_server;
 use super::*;
 use crate::provider::{OutboundPolicy, set_outbound_policy};
+use base64::Engine;
 use serial_test::serial;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 /// The fixtures listen on loopback, so ambient proxy variables must not route around them.
-fn local_client() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().build().expect("local client")
+fn local_client() -> ReqwestTransport {
+    ReqwestTransport::new(reqwest::Client::builder().no_proxy().build().expect("local client"))
+}
+
+async fn get_response(url: &str) -> TransportResponse {
+    let transport = local_client();
+    let request = build_request(
+        http::Method::GET,
+        url,
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+    transport.execute(request).await.expect("HTTP response")
 }
 
 fn read_request_headers(stream: &mut std::net::TcpStream) {
@@ -41,6 +59,8 @@ async fn should_reject_binary_response_above_configured_limit() {
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -80,6 +100,8 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                     timeout: None,
                     invalid_key_as_400: false,
                     network_rule: None,
+                    retry_policy: crate::http::retry::default_retry_policy(),
+                    default_headers: &[],
                 },
             )
             .await
@@ -96,6 +118,8 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                     timeout: None,
                     invalid_key_as_400: false,
                     network_rule: None,
+                    retry_policy: crate::http::retry::default_retry_policy(),
+                    default_headers: &[],
                 },
             )
             .await
@@ -115,6 +139,8 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             timeout: None,
                             invalid_key_as_400: false,
                             network_rule: None,
+                            retry_policy: crate::http::retry::default_retry_policy(),
+                            default_headers: &[],
                         },
                     )
                     .await
@@ -125,13 +151,15 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                         url,
                         None,
                         &[],
-                        reqwest::multipart::Form::new(),
+                        &[],
                         ResponseReadOptions {
                             max_retries: 0,
                             max_response_bytes: limit,
                             timeout: None,
                             invalid_key_as_400: false,
                             network_rule: None,
+                            retry_policy: crate::http::retry::default_retry_policy(),
+                            default_headers: &[],
                         },
                     )
                     .await
@@ -148,6 +176,8 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             timeout: None,
                             invalid_key_as_400: false,
                             network_rule: None,
+                            retry_policy: crate::http::retry::default_retry_policy(),
+                            default_headers: &[],
                         },
                     )
                     .await
@@ -164,6 +194,8 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             timeout: None,
                             invalid_key_as_400: false,
                             network_rule: None,
+                            retry_policy: crate::http::retry::default_retry_policy(),
+                            default_headers: &[],
                         },
                     )
                     .await
@@ -200,6 +232,8 @@ async fn successful_non_json_response_is_a_serialization_error() {
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -261,12 +295,8 @@ async fn should_bound_chunked_and_close_delimited_bodies_without_content_length(
     ];
     for (response, accepted) in responses {
         let (address, server) = one_shot_server(response.into());
-        let response = local_client()
-            .get(format!("http://{address}/"))
-            .send()
-            .await
-            .expect("HTTP response");
-        assert_eq!(response.content_length(), None);
+        let response = get_response(&format!("http://{address}/")).await;
+        assert!(response.headers().get(http::header::CONTENT_LENGTH).is_none());
         let result = read_response_body(response, Some(BODY_LIMIT)).await;
         server.join().expect("join framing server");
         if accepted {
@@ -291,7 +321,20 @@ async fn should_reject_oversized_headers_before_waiting_for_body() {
         held.recv_timeout(std::time::Duration::from_secs(2))
             .expect("release held body");
     });
-    let response = local_client().get(format!("http://{address}/")).send().await;
+    let transport = local_client();
+    let request = build_request(
+        http::Method::GET,
+        &format!("http://{address}/"),
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+    let response = transport.execute(request).await;
     let result = match response {
         Ok(response) => {
             tokio::time::timeout(
@@ -338,6 +381,8 @@ async fn should_bound_final_stream_errors_without_limiting_successful_streams() 
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -360,6 +405,8 @@ async fn should_bound_final_stream_errors_without_limiting_successful_streams() 
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -449,6 +496,8 @@ async fn should_discard_oversized_retry_body_before_reading_bounded_final_succes
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -484,6 +533,8 @@ async fn should_keep_successful_stream_traffic_above_retained_body_limit() {
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            retry_policy: crate::http::retry::default_retry_policy(),
+            default_headers: &[],
         },
     )
     .await;
@@ -518,16 +569,30 @@ async fn should_bound_decoded_gzip_expansion_and_preserve_unconfigured_payload()
             .expect("gzip headers");
             stream.write_all(GZIP_BODY).expect("gzip body");
         });
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .gzip(true)
-            .build()
-            .expect("decompression client")
-            .get(format!("http://{address}/"))
-            .send()
-            .await
-            .expect("gzip response");
-        assert_eq!(response.content_length(), None);
+        let transport = ReqwestTransport::new(
+            reqwest::Client::builder()
+                .no_proxy()
+                .gzip(true)
+                .build()
+                .expect("decompression client"),
+        );
+        let request = build_request(
+            http::Method::GET,
+            &format!("http://{address}/"),
+            RequestHeaders {
+                auth: None,
+                extra: &[],
+                defaults: &[],
+            },
+            None,
+            Bytes::new(),
+        )
+        .expect("build the request");
+        let response = transport.execute(request).await.expect("gzip response");
+        assert!(
+            response.headers().get(http::header::CONTENT_LENGTH).is_none(),
+            "the fixture must exercise a body whose decoded length is unknown"
+        );
         let result = read_response_body(response, limit).await;
         server.join().expect("join gzip server");
         if limit.is_some() {
@@ -539,4 +604,252 @@ async fn should_bound_decoded_gzip_expansion_and_preserve_unconfigured_payload()
             );
         }
     }
+}
+
+#[test]
+fn a_multipart_filename_cannot_inject_part_headers() {
+    let parts = [MultipartPart {
+        field: "file",
+        filename: Some("upload.txt\r\nX-Injected: yes\r\n\r\ncontent"),
+        bytes: Bytes::from_static(b"content"),
+    }];
+    let (_, body) = multipart_body(&parts);
+    let body = String::from_utf8(body.to_vec()).expect("the multipart body is text");
+
+    assert!(
+        !body.contains("\r\nX-Injected"),
+        "a line break in the filename must not start a header: {body}"
+    );
+    assert!(
+        body.contains("filename=\"upload.txt%0D%0AX-Injected: yes%0D%0A%0D%0Acontent\""),
+        "the line breaks must be encoded in place: {body}"
+    );
+    assert_eq!(
+        body.matches("\r\n\r\n").count(),
+        1,
+        "only the part separator may be a blank line: {body}"
+    );
+}
+
+#[test]
+fn a_multipart_filename_escapes_quotes_and_backslashes() {
+    let parts = [MultipartPart {
+        field: "file",
+        filename: Some(r#"a"b\c.txt"#),
+        bytes: Bytes::new(),
+    }];
+    let (_, body) = multipart_body(&parts);
+    let body = String::from_utf8(body.to_vec()).expect("the multipart body is text");
+
+    assert!(
+        body.contains("filename=\"a\\\"b\\\\c.txt\""),
+        "quotes and backslashes must be escaped inside the quoted parameter: {body}"
+    );
+}
+
+#[test]
+fn a_configured_default_header_does_not_replace_a_request_header() {
+    let defaults = [
+        ("x-test".to_owned(), "default".to_owned()),
+        ("x-only-default".to_owned(), "kept".to_owned()),
+    ];
+    let request = build_request(
+        http::Method::GET,
+        "https://example.test/",
+        RequestHeaders {
+            auth: None,
+            extra: &[("x-test", "explicit")],
+            defaults: &defaults,
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+
+    assert_eq!(
+        request.headers().get_all("x-test").iter().count(),
+        1,
+        "a configured default must not add a second value next to the request's own"
+    );
+    assert_eq!(
+        request.headers().get("x-test").and_then(|value| value.to_str().ok()),
+        Some("explicit")
+    );
+    assert_eq!(
+        request
+            .headers()
+            .get("x-only-default")
+            .and_then(|value| value.to_str().ok()),
+        Some("kept"),
+        "a configured default the request does not set must be applied"
+    );
+}
+
+#[test]
+fn a_repeated_configured_default_header_uses_its_last_value() {
+    let defaults = [
+        ("x-test".to_owned(), "first".to_owned()),
+        ("x-test".to_owned(), "last".to_owned()),
+    ];
+    let request = build_request(
+        http::Method::GET,
+        "https://example.test/",
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &defaults,
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+
+    assert_eq!(
+        request.headers().get_all("x-test").iter().count(),
+        1,
+        "the last configured value replaces earlier ones, as client defaults do"
+    );
+    assert_eq!(
+        request.headers().get("x-test").and_then(|value| value.to_str().ok()),
+        Some("last")
+    );
+}
+
+#[test]
+fn a_caller_supplied_url_value_is_percent_encoded_not_rejected() {
+    let request = build_request(
+        http::Method::GET,
+        "https://example.test/files/a b\u{00e9}.txt",
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("a value reqwest used to encode must still build");
+
+    assert_eq!(
+        request.uri().to_string(),
+        "https://example.test/files/a%20b%C3%A9.txt",
+        "the value must reach the transport percent-encoded, as reqwest sent it"
+    );
+}
+
+#[test]
+fn an_invalid_url_is_still_a_bad_request() {
+    let result = build_request(
+        http::Method::GET,
+        "not a url",
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    );
+
+    assert!(
+        matches!(result, Err(LiterLlmError::BadRequest { status: 400, .. })),
+        "an unparseable URL stays a BadRequest: {result:?}"
+    );
+}
+
+#[test]
+fn url_credentials_become_a_basic_authorization_header() {
+    let request = build_request(
+        http::Method::GET,
+        "https://alice:open%20sesame@example.test/v1/models",
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+
+    assert_eq!(
+        request.uri().to_string(),
+        "https://example.test/v1/models",
+        "the credentials must not stay in the request URL"
+    );
+    let expected = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode("alice:open sesame")
+    );
+    assert_eq!(
+        request
+            .headers()
+            .get(http::header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+        Some(expected.as_str()),
+        "the percent-decoded credentials must become the Basic header reqwest sent"
+    );
+}
+
+#[test]
+fn an_explicit_authorization_header_wins_over_url_credentials() {
+    let request = build_request(
+        http::Method::GET,
+        "https://alice:secret@example.test/v1/models",
+        RequestHeaders {
+            auth: Some(("Authorization", "Bearer provider-token")),
+            extra: &[],
+            defaults: &[],
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+
+    assert_eq!(
+        request.uri().to_string(),
+        "https://example.test/v1/models",
+        "the credentials must not stay in the request URL even when they lose"
+    );
+    let values: Vec<&str> = request
+        .headers()
+        .get_all(http::header::AUTHORIZATION)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    assert_eq!(
+        values,
+        vec!["Bearer provider-token"],
+        "an explicit Authorization header must take precedence over URL credentials"
+    );
+}
+
+#[test]
+fn url_credentials_beat_a_configured_default_authorization_header() {
+    let defaults = [("authorization".to_owned(), "Bearer configured".to_owned())];
+    let request = build_request(
+        http::Method::GET,
+        "https://alice:secret@example.test/v1/models",
+        RequestHeaders {
+            auth: None,
+            extra: &[],
+            defaults: &defaults,
+        },
+        None,
+        Bytes::new(),
+    )
+    .expect("build the request");
+
+    let expected = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode("alice:secret")
+    );
+    assert_eq!(
+        request
+            .headers()
+            .get(http::header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+        Some(expected.as_str()),
+        "the URL's own credentials are a request header, so a configured default must not win"
+    );
 }

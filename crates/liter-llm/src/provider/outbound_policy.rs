@@ -1662,25 +1662,26 @@ mod tests {
             .redirect(outbound_redirect_policy(false))
             .build()
             .expect("redirect test client");
-        let mut attempts = 0_u32;
-
-        let result = crate::http::request::with_retry(&source_url, 3, || {
-            attempts += 1;
-            client
-                .post(&source_url)
-                .header("authorization", "Bearer secret-token")
-                .header("x-api-key", "secret-api-key")
-                .body("secret request body")
-                .send()
-        })
-        .await;
+        let transport = crate::http::transport::ReqwestTransport::new(client);
+        let request = crate::http::request::build_request(
+            http::Method::POST,
+            &source_url,
+            crate::http::request::RequestHeaders {
+                auth: Some(("authorization", "Bearer secret-token")),
+                extra: &[("x-api-key", "secret-api-key")],
+                defaults: &[],
+            },
+            None,
+            bytes::Bytes::from_static(b"secret request body"),
+        )
+        .expect("build the redirect request");
+        let result = crate::http::request::with_retry(&transport, request, 3).await;
         set_outbound_policy(OutboundPolicy::Off);
 
         assert!(
             matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
             "redirect policy errors must preserve their classification: {result:?}"
         );
-        assert_eq!(attempts, 1, "policy failures are deterministic and must not be retried");
         assert!(
             source.finish(),
             "allowed source must receive exactly the initial request"
