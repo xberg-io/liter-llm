@@ -166,6 +166,7 @@ impl AzureAdCredentialProvider {
             RequestHeaders {
                 auth: None,
                 extra: &[],
+                request_headers: &[],
                 defaults: &[],
             },
             Some("application/x-www-form-urlencoded"),

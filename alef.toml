@@ -662,6 +662,7 @@ types = [
   "BoxStream",
   "ClientConfig",
   "ClientConfigBuilder",
+  "CallOptions",
   "ClientBuilder",
   "NoApiKey",
   "WithApiKey",
@@ -839,6 +840,10 @@ types = [
 methods = [
   "DefaultClient.chat_raw",
   "DefaultClient.chat_stream_raw",
+  # ~keep `CallOptions` is Rust-only (excluded above), so the per-request variants stay core-crate-only.
+  "DefaultClient.chat_with",
+  "DefaultClient.chat_stream_with",
+  "DefaultClient.embed_with",
   # ~keep streaming return type (BoxStream) is not auto-bindable, so this stays core-crate-only for now (like chat_stream_raw)
   "DefaultClient.create_response_stream",
   "DefaultClient.embed_raw",

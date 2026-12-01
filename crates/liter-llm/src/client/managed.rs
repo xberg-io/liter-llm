@@ -36,7 +36,7 @@ use tower::util::BoxCloneSyncService;
 use tower::{Layer, Service};
 
 use super::config::ClientConfig;
-use super::{BatchClient, BoxFuture, BoxStream, DefaultClient, FileClient, LlmClient, ResponseClient};
+use super::{BatchClient, BoxFuture, BoxStream, CallOptions, DefaultClient, FileClient, LlmClient, ResponseClient};
 use crate::error::{LiterLlmError, Result};
 #[cfg(feature = "opendal-cache")]
 use crate::tower::OpenDalCacheStore;
@@ -394,10 +394,18 @@ fn build_service_stack(
 
 impl LlmClient for ManagedClient {
     fn chat(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        self.chat_with(req, CallOptions::new())
+    }
+
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
         if self.service.is_none() {
-            return self.inner.chat(req);
+            return self.inner.chat_with(req, options);
         }
-        let fut = self.call_service(LlmRequest::Chat(req));
+        let fut = self.call_service(LlmRequest::Chat(req).with_options(options));
         Box::pin(async move {
             match fut.await? {
                 LlmResponse::Chat(r) => Ok(r),
@@ -412,10 +420,18 @@ impl LlmClient for ManagedClient {
         &self,
         req: ChatCompletionRequest,
     ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        self.chat_stream_with(req, CallOptions::new())
+    }
+
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
         if self.service.is_none() {
-            return self.inner.chat_stream(req);
+            return self.inner.chat_stream_with(req, options);
         }
-        let fut = self.call_service(LlmRequest::ChatStream(req));
+        let fut = self.call_service(LlmRequest::ChatStream(req).with_options(options));
         Box::pin(async move {
             match fut.await? {
                 LlmResponse::ChatStream(s) => Ok(s),
@@ -427,10 +443,14 @@ impl LlmClient for ManagedClient {
     }
 
     fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        self.embed_with(req, CallOptions::new())
+    }
+
+    fn embed_with(&self, req: EmbeddingRequest, options: CallOptions) -> BoxFuture<'_, Result<EmbeddingResponse>> {
         if self.service.is_none() {
-            return self.inner.embed(req);
+            return self.inner.embed_with(req, options);
         }
-        let fut = self.call_service(LlmRequest::Embed(req));
+        let fut = self.call_service(LlmRequest::Embed(req).with_options(options));
         Box::pin(async move {
             match fut.await? {
                 LlmResponse::Embed(r) => Ok(r),

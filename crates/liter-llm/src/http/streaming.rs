@@ -116,6 +116,7 @@ where
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await
@@ -204,6 +205,7 @@ where
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await

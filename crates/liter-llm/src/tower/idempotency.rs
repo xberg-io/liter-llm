@@ -738,6 +738,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_idempotency_key_set_through_options_is_deduplicated() {
+        use crate::CallOptions;
+        use crate::tower::tests_common::MockClient;
+
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let mut service = make_layer().layer(LlmService::new(client));
+        let request = || {
+            LlmRequest::Chat(chat_req("gpt-4")).with_options(CallOptions::new().with_idempotency_key("from-options"))
+        };
+
+        let first = service.call(request()).await.expect("the first call succeeds");
+        assert!(matches!(first, LlmResponse::Chat(_)));
+        let replay = service
+            .call(request())
+            .await
+            .expect("the replay is served from the store");
+        assert!(matches!(replay, LlmResponse::Chat(_)));
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            1,
+            "the options key must be the key the layer deduplicates"
+        );
+    }
+
+    #[tokio::test]
     async fn store_get_returns_none_on_miss() {
         let store = InMemoryIdempotencyStore::new();
         let result = store.get("missing-key").await.unwrap();

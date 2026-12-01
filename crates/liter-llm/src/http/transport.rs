@@ -230,14 +230,14 @@ pub type TransportResponse = http::Response<TransportBody>;
 /// [`ClientConfigBuilder::http_transport`](crate::ClientConfigBuilder::http_transport).
 ///
 /// The transport owns only the wire exchange. Response size limits, `Retry-After`
-/// handling, retries and URL validation stay in the crate, above the transport, so
-/// every transport gets them.
+/// handling, retries, URL validation and the per-attempt timeout all stay in the crate,
+/// above the transport, so every transport gets them.
 ///
-/// A transport also owns the timeout it applies to one attempt: on native targets the
-/// crate's [`ClientConfig::timeout`](crate::ClientConfig::timeout) reaches only the
-/// reqwest client it builds. A custom transport must enforce its own limit and report a
-/// timeout with [`TransportError::timeout`] or [`TransportError::connect_timeout`], so
-/// the retry loop does not send a request that may already be running twice.
+/// The crate bounds one attempt with [`ClientConfig::timeout`](crate::ClientConfig::timeout)
+/// (or [`CallOptions::timeout`](crate::CallOptions::timeout) for a call that sets one) around
+/// the future this method returns. A custom transport may still apply a limit of its own, but
+/// does not have to: a future that outlives the crate's deadline is dropped and the call
+/// reports [`LiterLlmError::Timeout`].
 ///
 /// Use [`http::Request`] and [`http::Response`] types from the `http` crate, which
 /// `reqwest` also uses: implementing this trait does not require `reqwest`.

@@ -1051,7 +1051,14 @@ where
             stream,
             metadata: empty_meta,
         };
-        let decision: CacheDecision = self.cache_policy.decide(&ctx);
+        let mut decision: CacheDecision = self.cache_policy.decide(&ctx);
+        // ~keep Per-call headers can change what the provider returns (a scope or routing
+        // ~keep header, for example) and they are not part of the cache key, so a request
+        // ~keep that carries any must not share a stored response. Chat and embedding calls
+        // ~keep reach this service through the same path.
+        if req.options().is_some_and(|options| !options.headers().is_empty()) {
+            decision.bypass = true;
+        }
 
         let key_and_body = if decision.bypass {
             None
@@ -1196,6 +1203,50 @@ mod tests {
             .await
             .expect("service call should not fail");
         assert_eq!(call_count.load(Ordering::SeqCst), 1, "second call should hit cache");
+    }
+
+    #[tokio::test]
+    async fn a_request_with_per_call_headers_bypasses_the_cache() {
+        use crate::CallOptions;
+
+        let config = CacheConfig {
+            backend: CacheBackend::default(),
+            max_entries: 10,
+            ttl: Duration::from_secs(60),
+        };
+        let layer = CacheLayer::new(config);
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let mut svc = layer.layer(LlmService::new(client));
+
+        let with_header = |value: &str| {
+            LlmRequest::Chat(chat_req("gpt-4")).with_options(CallOptions::new().with_header("x-scope", value))
+        };
+
+        svc.call(with_header("a")).await.expect("first header call");
+        assert_eq!(call_count.load(Ordering::SeqCst), 1);
+        svc.call(with_header("a")).await.expect("repeated header call");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            2,
+            "a repeated per-call header must not share a stored response"
+        );
+        svc.call(with_header("b")).await.expect("different header call");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            3,
+            "a different per-call header must not share a stored response"
+        );
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4"))).await.expect("plain call");
+        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect("plain repeat");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            4,
+            "requests without per-call headers keep the existing caching policy"
+        );
     }
 
     #[tokio::test]
