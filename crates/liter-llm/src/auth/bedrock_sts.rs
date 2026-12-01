@@ -21,12 +21,13 @@
 //! | `AWS_REGION` or `AWS_DEFAULT_REGION` | AWS region (defaults to `us-east-1`) |
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use secrecy::SecretString;
 use tokio::sync::RwLock;
 
-use super::{Credential, CredentialProvider};
+use super::{Credential, CredentialContext, CredentialProvider};
 use crate::client::BoxFuture;
 use crate::error::LiterLlmError;
 
@@ -151,9 +152,27 @@ impl WebIdentityCredentialProvider {
         self
     }
 
+    /// The form body of the `AssumeRoleWithWebIdentity` exchange.
+    fn web_identity_form(&self, token: &str) -> Vec<(&'static str, String)> {
+        let mut form = vec![
+            ("Action", "AssumeRoleWithWebIdentity".to_owned()),
+            ("Version", "2011-06-15".to_owned()),
+            ("RoleArn", self.role_arn.clone()),
+            ("RoleSessionName", self.session_name.clone()),
+            ("WebIdentityToken", token.to_owned()),
+        ];
+        if let Some(duration) = self.duration_seconds {
+            form.push(("DurationSeconds", duration.to_string()));
+        }
+        form
+    }
+
     /// Read the web identity token from the token file and exchange it for
     /// temporary AWS credentials.
-    pub(crate) async fn fetch_credentials(&self) -> Result<CachedCredentials, LiterLlmError> {
+    pub(crate) async fn fetch_credentials(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedCredentials, LiterLlmError> {
         let token = tokio::fs::read_to_string(&self.token_file)
             .await
             .map_err(|e| LiterLlmError::Authentication {
@@ -171,22 +190,13 @@ impl WebIdentityCredentialProvider {
             .endpoint
             .clone()
             .unwrap_or_else(|| format!("https://sts.{}.amazonaws.com/", self.region));
-        crate::provider::validate_outbound_url(&url).await?;
+        crate::provider::validate_outbound_url_for(&url, policy.map(|policy| policy.as_ref())).await?;
         let http_client = match &self.http_client {
             Some(client) => client.clone(),
-            None => crate::provider::authenticated_outbound_client()?,
+            None => crate::provider::authenticated_outbound_client_for(policy)?,
         };
 
-        let mut form = vec![
-            ("Action", "AssumeRoleWithWebIdentity".to_owned()),
-            ("Version", "2011-06-15".to_owned()),
-            ("RoleArn", self.role_arn.clone()),
-            ("RoleSessionName", self.session_name.clone()),
-            ("WebIdentityToken", token.to_owned()),
-        ];
-        if let Some(duration) = self.duration_seconds {
-            form.push(("DurationSeconds", duration.to_string()));
-        }
+        let form = self.web_identity_form(token);
 
         let resp = http_client
             .post(&url)
@@ -253,22 +263,21 @@ fn validate_region(region: &str) -> Result<(), LiterLlmError> {
 
 impl CredentialProvider for WebIdentityCredentialProvider {
     fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(async move {
-            {
-                let guard = self.cached.read().await;
-                if let Some(ref cached) = *guard
-                    && cached.is_valid()
-                {
-                    return Ok(Credential::AwsCredentials {
-                        access_key_id: cached.access_key_id.clone(),
-                        secret_access_key: cached.secret_access_key.clone(),
-                        session_token: Some(cached.session_token.clone()),
-                    });
-                }
-            }
+        Box::pin(self.resolve_with(None))
+    }
 
-            let mut guard = self.cached.write().await;
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
+        Box::pin(async move { self.resolve_with(context.outbound_policy()).await })
+    }
+}
 
+impl WebIdentityCredentialProvider {
+    async fn resolve_with(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Credential, LiterLlmError> {
+        {
+            let guard = self.cached.read().await;
             if let Some(ref cached) = *guard
                 && cached.is_valid()
             {
@@ -278,17 +287,29 @@ impl CredentialProvider for WebIdentityCredentialProvider {
                     session_token: Some(cached.session_token.clone()),
                 });
             }
+        }
 
-            let fresh = self.fetch_credentials().await?;
-            let credential = Credential::AwsCredentials {
-                access_key_id: fresh.access_key_id.clone(),
-                secret_access_key: fresh.secret_access_key.clone(),
-                session_token: Some(fresh.session_token.clone()),
-            };
-            *guard = Some(fresh);
+        let mut guard = self.cached.write().await;
 
-            Ok(credential)
-        })
+        if let Some(ref cached) = *guard
+            && cached.is_valid()
+        {
+            return Ok(Credential::AwsCredentials {
+                access_key_id: cached.access_key_id.clone(),
+                secret_access_key: cached.secret_access_key.clone(),
+                session_token: Some(cached.session_token.clone()),
+            });
+        }
+
+        let fresh = self.fetch_credentials(policy).await?;
+        let credential = Credential::AwsCredentials {
+            access_key_id: fresh.access_key_id.clone(),
+            secret_access_key: fresh.secret_access_key.clone(),
+            session_token: Some(fresh.session_token.clone()),
+        };
+        *guard = Some(fresh);
+
+        Ok(credential)
     }
 }
 

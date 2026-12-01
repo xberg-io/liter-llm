@@ -180,7 +180,7 @@ impl GithubCopilotCredentialProvider {
             std::env::var("GITHUB_COPILOT_API_KEY_URL").unwrap_or_else(|_| DEFAULT_API_KEY_URL.to_owned());
 
         validate_copilot_urls(&device_code_url, &access_token_url, &api_key_url)?;
-        let http_client = crate::provider::authenticated_outbound_client()?;
+        let http_client = crate::provider::authenticated_outbound_client_for(None)?;
 
         let token_dir = std::env::var("GITHUB_COPILOT_TOKEN_DIR")
             .map(PathBuf::from)

@@ -1481,6 +1481,7 @@ impl DefaultClient {
             timeout: Some(options.timeout().unwrap_or(self.config.timeout)),
             invalid_key_as_400: provider.reports_invalid_key_as_400(),
             network_rule: self.network_rule.as_deref(),
+            outbound_policy: self.config.outbound_policy.as_deref(),
             retry_policy: self.config.retry_policy(),
             default_headers: self.config.headers(),
             request_headers,
@@ -1639,6 +1640,7 @@ impl DefaultClient {
                 config.transport.dns_cache_ttl,
                 network_rule.clone(),
                 lookup.clone(),
+                config.outbound_policy.clone(),
             );
             #[cfg(not(target_arch = "wasm32"))]
             let builder = builder.connect_timeout(config.connect_timeout);
@@ -1808,11 +1810,12 @@ impl DefaultClient {
     }
 
     /// The context a credential provider uses to keep its fetch on this client's
-    /// networks and proxy route.
+    /// networks, proxy route and outbound policy.
     fn credential_context(&self) -> CredentialContext<'_> {
         CredentialContext {
             blocked_networks: self.network_rule.as_ref(),
             proxies_disabled: self.config.transport.disable_proxies,
+            outbound_policy: self.config.outbound_policy.as_ref(),
         }
     }
 
@@ -3810,6 +3813,9 @@ mod anthropic_beta_tests;
 
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod per_client_rule_tests;
+
+#[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
+mod per_client_policy_tests;
 
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod transport_tests;

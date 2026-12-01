@@ -181,6 +181,7 @@ pub(crate) async fn with_retry(
             timeout: None,
             invalid_key_as_400: false,
             network_rule: None,
+            outbound_policy: None,
             retry_policy: retry::default_retry_policy(),
             default_headers: &[],
             request_headers: &[],
@@ -388,6 +389,9 @@ fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Resu
 /// `network_rule` is the client's blocked networks, checked against an IP-literal host before
 /// the request is sent. It borrows the rule so the options stay `Copy`.
 ///
+/// `outbound_policy` is the client's own outbound policy, or `None` to read the process-wide
+/// one. It borrows the policy so the options stay `Copy`.
+///
 /// `retry_policy` is the client's HTTP retry policy. It borrows the policy so the options
 /// stay `Copy`; [`retry::default_retry_policy`] is the policy of a call that sets none.
 ///
@@ -406,6 +410,7 @@ pub(crate) struct ResponseReadOptions<'a> {
     pub timeout: Option<std::time::Duration>,
     pub invalid_key_as_400: bool,
     pub network_rule: Option<&'a crate::provider::NetworkRule>,
+    pub outbound_policy: Option<&'a crate::provider::OutboundPolicy>,
     pub retry_policy: &'a retry::HttpRetryPolicy,
     pub default_headers: &'a [(String, String)],
     pub request_headers: &'a [(String, String)],
@@ -718,11 +723,12 @@ where
         timeout,
         invalid_key_as_400,
         network_rule,
+        outbound_policy,
         retry_policy,
         provider,
         ..
     } = options;
-    crate::provider::validate_outbound_url(url).await?;
+    crate::provider::validate_outbound_url_for(url, outbound_policy).await?;
     crate::provider::validate_literal_host_for(url, network_rule)?;
     let mut attempt = 0u32;
 
@@ -797,6 +803,7 @@ fn default_options(max_retries: u32) -> ResponseReadOptions<'static> {
         timeout: None,
         invalid_key_as_400: false,
         network_rule: None,
+        outbound_policy: None,
         retry_policy: retry::default_retry_policy(),
         default_headers: &[],
         request_headers: &[],
@@ -1070,10 +1077,11 @@ pub(crate) async fn post_multipart_bounded(
         timeout,
         invalid_key_as_400,
         network_rule,
+        outbound_policy,
         provider,
         ..
     } = options;
-    crate::provider::validate_outbound_url(url).await?;
+    crate::provider::validate_outbound_url_for(url, outbound_policy).await?;
     crate::provider::validate_literal_host_for(url, network_rule)?;
     let deadline = Deadline::after(timeout);
     let (content_type, body) = multipart_body(parts);

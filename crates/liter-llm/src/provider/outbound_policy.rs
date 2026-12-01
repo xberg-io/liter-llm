@@ -14,6 +14,9 @@ use std::error::Error as _;
 use std::net::IpAddr;
 use std::sync::{OnceLock, RwLock};
 
+#[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
+use std::sync::Arc;
+
 use url::Url;
 
 use crate::error::LiterLlmError;
@@ -175,6 +178,18 @@ pub fn current_policy() -> OutboundPolicy {
         .clone()
 }
 
+/// The policy a call applies: its own when it has one, the process-wide policy otherwise.
+pub(crate) fn resolve_policy(policy: Option<&OutboundPolicy>) -> OutboundPolicy {
+    policy.cloned().unwrap_or_else(current_policy)
+}
+
+fn policy_is_active(policy: Option<&OutboundPolicy>) -> bool {
+    match policy {
+        Some(policy) => !matches!(policy, OutboundPolicy::Off),
+        None => !matches!(current_policy(), OutboundPolicy::Off),
+    }
+}
+
 /// Validate `raw_url` against the current outbound policy.
 ///
 /// Under [`OutboundPolicy::DenyPrivate`] the host is resolved via DNS; if
@@ -194,6 +209,14 @@ pub async fn validate_outbound_url(raw_url: &str) -> Result<(), LiterLlmError> {
     validate_outbound_url_with_trusted(raw_url, &[]).await
 }
 
+/// Validate `raw_url` against `policy`, or the process-wide policy when it is `None`.
+pub(crate) async fn validate_outbound_url_for(
+    raw_url: &str,
+    policy: Option<&OutboundPolicy>,
+) -> Result<(), LiterLlmError> {
+    validate_outbound_url_with_trusted_for(raw_url, &[], policy).await
+}
+
 /// Validate `raw_url` against the current outbound policy, allowing the exact
 /// origins in `trusted`.
 ///
@@ -206,7 +229,18 @@ pub async fn validate_outbound_url_with_trusted(
     raw_url: &str,
     trusted: &[TrustedCredentialEndpoint],
 ) -> Result<(), LiterLlmError> {
-    let policy = current_policy();
+    validate_outbound_url_with_trusted_for(raw_url, trusted, None).await
+}
+
+/// Validate `raw_url` against `policy`, allowing the exact origins in `trusted`.
+///
+/// `None` uses the process-wide policy.
+pub(crate) async fn validate_outbound_url_with_trusted_for(
+    raw_url: &str,
+    trusted: &[TrustedCredentialEndpoint],
+    policy: Option<&OutboundPolicy>,
+) -> Result<(), LiterLlmError> {
+    let policy = resolve_policy(policy);
     if matches!(policy, OutboundPolicy::Off) {
         return Ok(());
     }
@@ -275,7 +309,15 @@ async fn check_deny_private(_url: &Url, _raw: &str) -> Result<(), LiterLlmError>
 /// [`GuardedResolver`].
 #[cfg_attr(alef, alef(skip))]
 pub fn validate_outbound_url_sync(raw_url: &str) -> Result<(), LiterLlmError> {
-    let policy = current_policy();
+    validate_outbound_url_sync_for(raw_url, None)
+}
+
+/// Validate `raw_url` synchronously against `policy`, or the process-wide policy when it is `None`.
+pub(crate) fn validate_outbound_url_sync_for(
+    raw_url: &str,
+    policy: Option<&OutboundPolicy>,
+) -> Result<(), LiterLlmError> {
+    let policy = resolve_policy(policy);
     if matches!(policy, OutboundPolicy::Off) {
         return Ok(());
     }
@@ -377,10 +419,18 @@ pub(crate) fn validate_literal_host_for(
 }
 
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
-fn outbound_redirect_policy(allow_cross_origin: bool) -> reqwest::redirect::Policy {
+fn outbound_redirect_policy(
+    allow_cross_origin: bool,
+    policy: Option<Arc<OutboundPolicy>>,
+) -> reqwest::redirect::Policy {
     let default_policy = reqwest::redirect::Policy::default();
     reqwest::redirect::Policy::custom(move |attempt| {
-        match validate_redirect(attempt.previous().last(), attempt.url(), allow_cross_origin) {
+        match validate_redirect(
+            attempt.previous().last(),
+            attempt.url(),
+            allow_cross_origin,
+            policy.as_deref(),
+        ) {
             Ok(()) => default_policy.redirect(attempt),
             Err(error) => attempt.error(error),
         }
@@ -388,7 +438,12 @@ fn outbound_redirect_policy(allow_cross_origin: bool) -> reqwest::redirect::Poli
 }
 
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
-fn validate_redirect(previous: Option<&Url>, next: &Url, allow_cross_origin: bool) -> Result<(), LiterLlmError> {
+fn validate_redirect(
+    previous: Option<&Url>,
+    next: &Url,
+    allow_cross_origin: bool,
+    policy: Option<&OutboundPolicy>,
+) -> Result<(), LiterLlmError> {
     if let Some(previous) = previous
         && previous.scheme() == "https"
         && next.scheme() == "http"
@@ -399,7 +454,7 @@ fn validate_redirect(previous: Option<&Url>, next: &Url, allow_cross_origin: boo
         });
     }
 
-    if matches!(current_policy(), OutboundPolicy::Off) {
+    if !policy_is_active(policy) {
         return Ok(());
     }
 
@@ -413,7 +468,7 @@ fn validate_redirect(previous: Option<&Url>, next: &Url, allow_cross_origin: boo
         });
     }
 
-    validate_outbound_url_sync(next.as_str())
+    validate_outbound_url_sync_for(next.as_str(), policy)
 }
 
 fn same_origin(left: &Url, right: &Url) -> bool {
@@ -548,6 +603,9 @@ fn is_forbidden_v6(ip: std::net::Ipv6Addr) -> bool {
 /// Only active when the policy is not [`OutboundPolicy::Off`].  When the
 /// policy is `Off` the resolver skips filtering entirely, falling back to
 /// standard system behaviour.
+///
+/// A client with its own policy pins it with [`GuardedResolver::with_policy`]
+/// instead of reading the process-wide value on every lookup.
 #[cfg_attr(alef, alef(skip))]
 pub struct GuardedResolver;
 
@@ -578,6 +636,8 @@ mod resolver_impl {
         lookup: Arc<dyn Resolve>,
         /// Exact host names of provider-owned credential endpoints.
         trusted_hosts: Vec<String>,
+        /// The client's own policy, or `None` to read the process-wide policy per lookup.
+        policy: Option<Arc<OutboundPolicy>>,
     }
 
     impl CachedGuardedResolver {
@@ -586,16 +646,26 @@ mod resolver_impl {
         }
 
         fn with_lookup(cache_ttl: Option<Duration>, lookup: Arc<dyn Resolve>) -> Self {
-            Self::with_trusted(cache_ttl, lookup, Vec::new())
+            Self::with_trusted(cache_ttl, lookup, Vec::new(), None)
         }
 
-        fn with_trusted(cache_ttl: Option<Duration>, lookup: Arc<dyn Resolve>, trusted_hosts: Vec<String>) -> Self {
+        fn with_trusted(
+            cache_ttl: Option<Duration>,
+            lookup: Arc<dyn Resolve>,
+            trusted_hosts: Vec<String>,
+            policy: Option<Arc<OutboundPolicy>>,
+        ) -> Self {
             Self {
                 cache_ttl,
                 cache: Arc::new(Mutex::new(HashMap::new())),
                 lookup,
                 trusted_hosts,
+                policy,
             }
+        }
+
+        fn policy(&self) -> OutboundPolicy {
+            super::resolve_policy(self.policy.as_deref())
         }
     }
 
@@ -650,9 +720,9 @@ mod resolver_impl {
         rule: Option<Arc<NetworkRule>>,
         lookup: Option<Arc<dyn Resolve>>,
         trusted: &[TrustedCredentialEndpoint],
+        policy: Option<Arc<OutboundPolicy>>,
     ) -> Option<Arc<dyn Resolve>> {
-        let inner: Option<Arc<dyn Resolve>> = if !matches!(current_policy(), OutboundPolicy::Off) || cache_ttl.is_some()
-        {
+        let inner: Option<Arc<dyn Resolve>> = if super::policy_is_active(policy.as_deref()) || cache_ttl.is_some() {
             let lookup = lookup.unwrap_or_else(|| Arc::new(SystemLookup));
             let trusted_hosts = trusted
                 .iter()
@@ -663,6 +733,7 @@ mod resolver_impl {
                 cache_ttl,
                 lookup,
                 trusted_hosts,
+                policy,
             )))
         } else {
             lookup
@@ -723,7 +794,7 @@ mod resolver_impl {
     }
 
     pub(super) fn validate_addrs(
-        policy: OutboundPolicy,
+        policy: &OutboundPolicy,
         host: &str,
         addrs: &[SocketAddr],
         trusted_hosts: &[String],
@@ -778,7 +849,7 @@ mod resolver_impl {
                 let host = name.as_str().to_string();
 
                 let addrs = resolve_system(&host).await?;
-                validate_addrs(policy, &host, &addrs, &[])?;
+                validate_addrs(&policy, &host, &addrs, &[])?;
 
                 let iter: Addrs = Box::new(addrs.into_iter());
                 Ok(iter)
@@ -788,7 +859,7 @@ mod resolver_impl {
 
     impl Resolve for CachedGuardedResolver {
         fn resolve(&self, name: Name) -> Resolving {
-            let policy = current_policy();
+            let policy = self.policy();
             let host = name.as_str().to_string();
             let cache_ttl = self.cache_ttl;
             let cache = Arc::clone(&self.cache);
@@ -797,18 +868,47 @@ mod resolver_impl {
 
             Box::pin(async move {
                 if let Some(addrs) = cached_addrs(&cache, cache_ttl, &host) {
-                    validate_addrs(policy, &host, &addrs, &trusted_hosts)?;
+                    validate_addrs(&policy, &host, &addrs, &trusted_hosts)?;
                     let iter: Addrs = Box::new(addrs.into_iter());
                     return Ok(iter);
                 }
 
                 let addrs: Vec<SocketAddr> = lookup.resolve(host.parse::<Name>()?).await?.collect();
-                validate_addrs(policy, &host, &addrs, &trusted_hosts)?;
+                validate_addrs(&policy, &host, &addrs, &trusted_hosts)?;
                 store_addrs(&cache, cache_ttl, host, addrs.clone());
 
                 let iter: Addrs = Box::new(addrs.into_iter());
                 Ok(iter)
             })
+        }
+    }
+
+    /// A resolver that applies one fixed [`OutboundPolicy`] rather than the process-wide one.
+    ///
+    /// Install via `reqwest::Client::builder().dns_resolver(Arc::new(resolver))`,
+    /// or build one with [`GuardedResolver::with_policy`].
+    #[cfg_attr(alef, alef(skip))]
+    pub struct PolicyGuardedResolver {
+        inner: CachedGuardedResolver,
+    }
+
+    #[cfg_attr(alef, alef(skip))]
+    impl GuardedResolver {
+        /// Build a resolver that applies `policy` to every DNS answer.
+        ///
+        /// [`GuardedResolver`] itself reads the process-wide policy on each lookup;
+        /// this constructor pins the policy to one client.
+        #[must_use]
+        pub fn with_policy(policy: Arc<OutboundPolicy>) -> PolicyGuardedResolver {
+            PolicyGuardedResolver {
+                inner: CachedGuardedResolver::with_trusted(None, Arc::new(SystemLookup), Vec::new(), Some(policy)),
+            }
+        }
+    }
+
+    impl Resolve for PolicyGuardedResolver {
+        fn resolve(&self, name: Name) -> Resolving {
+            self.inner.resolve(name)
         }
     }
 
@@ -889,7 +989,7 @@ mod resolver_impl {
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub(crate) use resolver_impl::outbound_resolver;
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
-pub use resolver_impl::{cached_guarded_resolver, guarded_resolver};
+pub use resolver_impl::{PolicyGuardedResolver, cached_guarded_resolver, guarded_resolver};
 
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 /// Apply authenticated outbound-request protections to a native HTTP client.
@@ -908,25 +1008,27 @@ pub fn configure_outbound_client_builder(
     builder: reqwest::ClientBuilder,
     dns_cache_ttl: Option<std::time::Duration>,
 ) -> reqwest::ClientBuilder {
-    configure_rule_client_builder(builder, dns_cache_ttl, None, None)
+    configure_rule_client_builder(builder, dns_cache_ttl, None, None, None)
 }
 
-/// [`configure_outbound_client_builder`] for a client with its own blocked networks.
+/// [`configure_outbound_client_builder`] for a client with its own blocked networks and policy.
 ///
 /// `rule` is checked on every address the client connects to, and turns proxies off.
-/// `lookup` replaces the system DNS lookup; `None` keeps it.
+/// `lookup` replaces the system DNS lookup; `None` keeps it. `policy` is the client's own
+/// outbound policy; `None` reads the process-wide policy.
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub(crate) fn configure_rule_client_builder(
     mut builder: reqwest::ClientBuilder,
     dns_cache_ttl: Option<std::time::Duration>,
     rule: Option<std::sync::Arc<crate::provider::network_rule::NetworkRule>>,
     lookup: Option<std::sync::Arc<dyn reqwest::dns::Resolve>>,
+    policy: Option<std::sync::Arc<OutboundPolicy>>,
 ) -> reqwest::ClientBuilder {
     builder = builder.redirect(reqwest::redirect::Policy::none());
-    if rule.is_some() || !matches!(current_policy(), OutboundPolicy::Off) {
+    if rule.is_some() || policy_is_active(policy.as_deref()) {
         builder = builder.no_proxy();
     }
-    if let Some(resolver) = outbound_resolver(dns_cache_ttl, rule, lookup, &[]) {
+    if let Some(resolver) = outbound_resolver(dns_cache_ttl, rule, lookup, &[], policy) {
         builder = builder.dns_resolver(resolver);
     }
     builder
@@ -936,18 +1038,21 @@ pub(crate) fn configure_rule_client_builder(
 pub(crate) fn configure_credential_free_outbound_client_builder(
     mut builder: reqwest::ClientBuilder,
 ) -> reqwest::ClientBuilder {
-    builder = builder.redirect(outbound_redirect_policy(true));
-    if !matches!(current_policy(), OutboundPolicy::Off) {
+    builder = builder.redirect(outbound_redirect_policy(true, None));
+    if policy_is_active(None) {
         builder = builder.no_proxy();
         builder = builder.dns_resolver(cached_guarded_resolver(None));
     }
     builder
 }
 
+/// An authenticated outbound client that applies `policy`, or the process-wide policy when it is `None`.
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
-pub(crate) fn authenticated_outbound_client() -> Result<reqwest::Client, LiterLlmError> {
+pub(crate) fn authenticated_outbound_client_for(
+    policy: Option<&std::sync::Arc<OutboundPolicy>>,
+) -> Result<reqwest::Client, LiterLlmError> {
     crate::ensure_crypto_provider();
-    configure_outbound_client_builder(reqwest::Client::builder(), None)
+    configure_rule_client_builder(reqwest::Client::builder(), None, None, None, policy.cloned())
         .build()
         .map_err(LiterLlmError::from)
 }
@@ -973,14 +1078,15 @@ pub(crate) fn credential_outbound_client(
     rule: Option<&crate::provider::NetworkRule>,
     timeout: Option<std::time::Duration>,
     direct: bool,
+    policy: Option<&std::sync::Arc<OutboundPolicy>>,
 ) -> Result<reqwest::Client, LiterLlmError> {
     crate::ensure_crypto_provider();
     let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
-    if direct || rule.is_some() || !matches!(current_policy(), OutboundPolicy::Off) {
+    if direct || rule.is_some() || policy_is_active(policy.map(|policy| policy.as_ref())) {
         builder = builder.no_proxy();
     }
     let rule = rule.map(|rule| std::sync::Arc::new(rule.clone()));
-    if let Some(resolver) = resolver_impl::outbound_resolver(None, rule, None, trusted) {
+    if let Some(resolver) = resolver_impl::outbound_resolver(None, rule, None, trusted, policy.cloned()) {
         builder = builder.dns_resolver(resolver);
     }
     if let Some(timeout) = timeout {
@@ -1029,6 +1135,19 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
+
+    #[tokio::test]
+    #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
+    async fn policy_resolver_applies_its_own_policy_not_the_process_wide_one() {
+        use reqwest::dns::Resolve as _;
+
+        let resolver = GuardedResolver::with_policy(Arc::new(OutboundPolicy::DenyPrivate));
+        let result = resolver.resolve("localhost".parse().expect("DNS name")).await;
+        assert!(
+            result.is_err(),
+            "the pinned policy must refuse a loopback answer whatever the process-wide policy is"
+        );
+    }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     struct OneShotServer {
@@ -1477,7 +1596,7 @@ mod tests {
         let private = ["127.0.0.1:42356".parse().expect("loopback")];
         assert!(
             resolver_impl::validate_addrs(
-                OutboundPolicy::DenyPrivate,
+                &OutboundPolicy::DenyPrivate,
                 "localhost",
                 &private,
                 &["localhost".to_owned()],
@@ -1486,7 +1605,7 @@ mod tests {
         );
         assert!(
             resolver_impl::validate_addrs(
-                OutboundPolicy::DenyPrivate,
+                &OutboundPolicy::DenyPrivate,
                 "other-service",
                 &private,
                 &["localhost".to_owned()],
@@ -1602,7 +1721,7 @@ mod tests {
         with_policy(OutboundPolicy::DenyPrivate, || {
             let previous = Url::parse("https://api.example.com/v1/chat").expect("previous URL");
             let next = Url::parse("https://cdn.example.net/v1/chat").expect("next URL");
-            let result = validate_redirect(Some(&previous), &next, false);
+            let result = validate_redirect(Some(&previous), &next, false, None);
             assert!(
                 matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
                 "active policies must reject cross-origin redirects that could leak custom auth headers"
@@ -1617,7 +1736,7 @@ mod tests {
         with_policy(OutboundPolicy::DenyPrivate, || {
             let previous = Url::parse("https://api.example.com/v1/chat").expect("previous URL");
             let next = Url::parse("https://api.example.com/v2/chat").expect("next URL");
-            assert!(validate_redirect(Some(&previous), &next, false).is_ok());
+            assert!(validate_redirect(Some(&previous), &next, false, None).is_ok());
         });
     }
 
@@ -1628,7 +1747,7 @@ mod tests {
         with_policy(OutboundPolicy::DenyPrivate, || {
             let previous = Url::parse("https://github.com/example/catalog.json").expect("previous URL");
             let next = Url::parse("http://169.254.169.254/catalog.json").expect("next URL");
-            let result = validate_redirect(Some(&previous), &next, true);
+            let result = validate_redirect(Some(&previous), &next, true, None);
             assert!(
                 matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
                 "credential-free redirects must still validate the target policy"
@@ -1643,7 +1762,7 @@ mod tests {
         with_policy(OutboundPolicy::Off, || {
             let previous = Url::parse("https://github.com/example/catalog.json").expect("previous URL");
             let next = Url::parse("http://release-assets.example.com/catalog.json").expect("next URL");
-            let result = validate_redirect(Some(&previous), &next, true);
+            let result = validate_redirect(Some(&previous), &next, true, None);
             assert!(
                 matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
                 "catalog redirects must never downgrade transport security"
@@ -1675,7 +1794,7 @@ mod tests {
                 "[::1]:8000".parse().expect("loopback IPv6"),
                 "[fe80::2]:8000".parse().expect("link-local IPv6"),
             ];
-            assert!(resolver_impl::validate_addrs(policy, "internal-llm", &addrs, &[]).is_ok());
+            assert!(resolver_impl::validate_addrs(&policy, "internal-llm", &addrs, &[]).is_ok());
         });
     }
 
@@ -1685,9 +1804,8 @@ mod tests {
         let policy = OutboundPolicy::Allowlist(vec![Url::parse("http://internal-llm:8000").expect("origin")]);
         for host in ["other-service", "internal-llm.attacker.invalid", "internal-llm."] {
             for address in ["172.18.0.2:0", "[fd00::2]:0", "[::1]:0", "169.254.169.254:0"] {
-                let error =
-                    resolver_impl::validate_addrs(policy.clone(), host, &[address.parse().expect("address")], &[])
-                        .expect_err("unlisted hostname must not bypass private-address filtering");
+                let error = resolver_impl::validate_addrs(&policy, host, &[address.parse().expect("address")], &[])
+                    .expect_err("unlisted hostname must not bypass private-address filtering");
                 assert!(matches!(
                     error.downcast_ref::<LiterLlmError>(),
                     Some(LiterLlmError::OutboundForbidden { .. })
@@ -1705,8 +1823,8 @@ mod tests {
             "192.0.2.1:0".parse().expect("reserved address"),
             "[64:ff9b::a9fe:a9fe]:0".parse().expect("NAT64 metadata"),
         ];
-        assert!(resolver_impl::validate_addrs(policy.clone(), "gpu.models.internal", &private, &[]).is_ok());
-        assert!(resolver_impl::validate_addrs(policy, "models.internal.attacker.invalid", &private, &[]).is_err());
+        assert!(resolver_impl::validate_addrs(&policy, "gpu.models.internal", &private, &[]).is_ok());
+        assert!(resolver_impl::validate_addrs(&policy, "models.internal.attacker.invalid", &private, &[]).is_err());
     }
 
     #[test]
@@ -1723,7 +1841,7 @@ mod tests {
             "[2002:a9fe:a9fe::1]:8000".parse().expect("6to4 metadata"),
         ];
         for address in addrs {
-            let error = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "private-service", &[address], &[])
+            let error = resolver_impl::validate_addrs(&OutboundPolicy::DenyPrivate, "private-service", &[address], &[])
                 .expect_err("DenyPrivate must reject private DNS results");
             assert!(matches!(
                 error.downcast_ref::<LiterLlmError>(),
@@ -1844,7 +1962,7 @@ mod tests {
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     fn guarded_resolver_rejects_private_connection_address() {
         let addresses = [SocketAddr::from(([127, 0, 0, 1], 443))];
-        let result = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "api.example.com", &addresses, &[]);
+        let result = resolver_impl::validate_addrs(&OutboundPolicy::DenyPrivate, "api.example.com", &addresses, &[]);
         assert!(
             result.is_err(),
             "connection-time DNS results must reject private addresses"
@@ -1894,7 +2012,7 @@ mod tests {
         let client = reqwest::Client::builder()
             .resolve("catalog-origin.test", source.address)
             .resolve("catalog-assets.test", target.address)
-            .redirect(outbound_redirect_policy(true))
+            .redirect(outbound_redirect_policy(true, None))
             .build()
             .expect("credential-free redirect client");
 
@@ -1927,7 +2045,7 @@ mod tests {
         let client = reqwest::Client::builder()
             .resolve("allowed.test", source.address)
             .resolve("blocked.test", target.address)
-            .redirect(outbound_redirect_policy(false))
+            .redirect(outbound_redirect_policy(false, None))
             .build()
             .expect("redirect test client");
         let transport = crate::http::transport::ReqwestTransport::new(client);
@@ -2009,7 +2127,7 @@ mod tests {
         let client = reqwest::Client::builder()
             .resolve("allowed.test", source.address)
             .resolve("unallowed.test", target.address)
-            .redirect(outbound_redirect_policy(false))
+            .redirect(outbound_redirect_policy(false, None))
             .build()
             .expect("redirect test client");
 
@@ -2038,7 +2156,7 @@ mod tests {
         ]));
         let client = reqwest::Client::builder()
             .resolve("allowed.test", source.address)
-            .redirect(outbound_redirect_policy(false))
+            .redirect(outbound_redirect_policy(false, None))
             .build()
             .expect("redirect test client");
 

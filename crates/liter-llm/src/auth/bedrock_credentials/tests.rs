@@ -600,7 +600,7 @@ async fn blocked_metadata_address_is_refused_by_the_outbound_policy() {
     crate::provider::set_outbound_policy(crate::provider::OutboundPolicy::DenyPrivate);
     let result = AwsCredentialChain::new("us-east-1")
         .with_imds_endpoint("http://10.0.0.1")
-        .imds_session()
+        .imds_session(None)
         .await;
     crate::provider::set_outbound_policy(crate::provider::OutboundPolicy::Off);
 

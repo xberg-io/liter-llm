@@ -60,6 +60,13 @@ pub struct CredentialContext<'a> {
     )]
     #[cfg(any(feature = "native-http", feature = "wasm-http"))]
     pub(crate) blocked_networks: Option<&'a Arc<crate::provider::NetworkRule>>,
+    /// The calling client's outbound policy, when it sets its own.
+    #[cfg_attr(
+        not(feature = "native-http"),
+        allow(dead_code, reason = "the credential providers that read it need native HTTP")
+    )]
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    pub(crate) outbound_policy: Option<&'a Arc<crate::provider::OutboundPolicy>>,
     /// The calling client does not route its own requests through a proxy.
     #[cfg_attr(
         not(feature = "azure-auth"),
@@ -96,6 +103,16 @@ impl CredentialContext<'_> {
     #[must_use]
     pub(crate) fn blocked_networks(&self) -> Option<&crate::provider::NetworkRule> {
         self.blocked_networks.map(|rule| rule.as_ref())
+    }
+
+    /// The calling client's outbound policy, when it sets its own.
+    #[cfg_attr(
+        not(feature = "native-http"),
+        allow(dead_code, reason = "the credential providers that read it need native HTTP")
+    )]
+    #[must_use]
+    pub(crate) fn outbound_policy(&self) -> Option<&Arc<crate::provider::OutboundPolicy>> {
+        self.outbound_policy
     }
 }
 
