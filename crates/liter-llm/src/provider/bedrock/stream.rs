@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::cache::cache_token_counts;
 use super::converse_finish_reason;
 use crate::error::{LiterLlmError, Result};
 use crate::types::{ChatCompletionChunk, ThinkingBlock};
@@ -228,6 +229,10 @@ fn message_stop_chunk(v: &Value) -> Result<Option<ChatCompletionChunk>> {
 fn metadata_chunk(v: &Value) -> Result<Option<ChatCompletionChunk>> {
     let input_tokens = v.pointer("/usage/inputTokens").and_then(|t| t.as_u64()).unwrap_or(0);
     let output_tokens = v.pointer("/usage/outputTokens").and_then(|t| t.as_u64()).unwrap_or(0);
+    // ~keep Converse's `inputTokens` excludes cached tokens, so the prompt count is the
+    // ~keep three fields together, matching what the Anthropic provider reports.
+    let (cached_tokens, cache_creation_tokens) = cache_token_counts(v.get("usage"));
+    let prompt_tokens = input_tokens + cached_tokens + cache_creation_tokens;
     chunk_from_json(json!({
         "id": "bedrock-stream",
         "object": "chat.completion.chunk",
@@ -235,9 +240,14 @@ fn metadata_chunk(v: &Value) -> Result<Option<ChatCompletionChunk>> {
         "model": "",
         "choices": [],
         "usage": {
-            "prompt_tokens": input_tokens,
+            "prompt_tokens": prompt_tokens,
             "completion_tokens": output_tokens,
-            "total_tokens": input_tokens + output_tokens
+            "total_tokens": prompt_tokens + output_tokens,
+            "prompt_tokens_details": {
+                "cached_tokens": cached_tokens,
+                "cache_creation_tokens": cache_creation_tokens,
+                "audio_tokens": 0
+            }
         }
     }))
     .map(Some)
