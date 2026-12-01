@@ -1,6 +1,5 @@
 //! Conformance checks every [`RateLimitStore`] implementation must satisfy.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use super::{RateLimitDecision, RateLimitExceeded, RateLimitLimits, RateLimitStore};
@@ -11,8 +10,10 @@ const CONTRACT_WINDOW: Duration = Duration::from_secs(3600);
 /// Run the conformance checks every [`RateLimitStore`] implementation must
 /// satisfy.
 ///
-/// Pass a fresh, empty store; the checks use dedicated keys, so running them
-/// against a store already in use is safe but unnecessary.
+/// Pass a fresh, empty store — an [`InMemoryRateLimitStore`] directly, or
+/// `store.as_ref()` for an `Arc<dyn RateLimitStore>`.  The checks use dedicated
+/// keys, so running them against a store already in use is safe but
+/// unnecessary.
 ///
 /// # Panics
 ///
@@ -20,8 +21,7 @@ const CONTRACT_WINDOW: Duration = Duration::from_secs(3600);
 /// reports a backend error — the checks require a reachable backend.  Suitable
 /// for a test that pins a custom store's behavior.
 #[cfg_attr(alef, alef(skip))]
-pub async fn assert_rate_limit_store_contract(store: Arc<dyn RateLimitStore>) {
-    let store = store.as_ref();
+pub async fn assert_rate_limit_store_contract(store: &dyn RateLimitStore) {
     assert_request_windows(store).await;
     assert_token_window(store).await;
     assert_spend_windows(store).await;

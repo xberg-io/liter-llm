@@ -152,7 +152,7 @@ impl RateLimitStore for FailingStore {
 
 #[tokio::test]
 async fn in_memory_store_satisfies_the_store_contract() {
-    assert_rate_limit_store_contract(Arc::new(InMemoryRateLimitStore::new())).await;
+    assert_rate_limit_store_contract(&InMemoryRateLimitStore::new()).await;
 }
 
 /// Delegates to an in-memory store but reports what is left of the window,
@@ -202,7 +202,7 @@ impl RateLimitStore for RemainingWindowStore {
 /// the contract checker must not require the full original duration.
 #[tokio::test]
 async fn contract_checker_accepts_a_remaining_window_retry_delay() {
-    assert_rate_limit_store_contract(Arc::new(RemainingWindowStore::default())).await;
+    assert_rate_limit_store_contract(&RemainingWindowStore::default()).await;
 }
 
 /// Two layers — what two replicas of a service would be — given one store
