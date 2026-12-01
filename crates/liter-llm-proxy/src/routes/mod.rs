@@ -68,8 +68,10 @@ async fn request_timeout_middleware(State(timeout): State<Duration>, request: Re
 /// The identity travels as a `TenantContext` via
 /// [`LlmRequest::with_context`] so that every Tower layer downstream —
 /// budget ledgers, [`TenantScopedStrategy`], the cache and [`UsageEvent`] —
-/// reads the tenant, user and API key id from one place without each handler
-/// wiring them independently.
+/// reads the tenant from one place and usage events record the context's user
+/// and API key id, without each handler wiring them independently. Per-user
+/// and per-key budget enforcement still reads the request body; it is not yet
+/// sourced from the context.
 pub(crate) async fn dispatch(
     state: &AppState,
     key_ctx: &KeyContext,
