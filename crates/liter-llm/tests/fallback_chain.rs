@@ -48,6 +48,8 @@ fn ok_response(tag: &str) -> LlmResponse {
                 reasoning_content: None,
                 thinking_blocks: None,
                 thought_signatures: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason: Some(FinishReason::Stop),
             logprobs: None,

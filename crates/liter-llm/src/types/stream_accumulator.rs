@@ -30,13 +30,14 @@
 //!
 //! Rust only: binding users merge chunks themselves.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use futures_core::Stream;
 
 use super::{
-    AssistantContent, AssistantMessage, ChatCompletionChunk, ChatCompletionResponse, Choice, FinishReason,
-    FunctionCall, StreamChoice, StreamToolCall, ThinkingBlockAccumulator, ToolCall, ToolType, Usage,
+    AssistantContent, AssistantMessage, ChatCompletionChunk, ChatCompletionResponse, Choice, CitationEntry,
+    FinishReason, FunctionCall, ServerToolBlock, StreamChoice, StreamToolCall, ThinkingBlockAccumulator, ToolCall,
+    ToolType, Usage,
 };
 use crate::error::{LiterLlmError, Result};
 
@@ -215,12 +216,29 @@ struct ChoiceAccumulator {
     has_refusal: bool,
     tool_calls: Vec<ToolCallBuilder>,
     thinking_blocks: ThinkingBlockAccumulator,
+    server_tool_blocks: Vec<ServerToolBlock>,
+    hosted_blocks: HashSet<u32>,
+    citations: Vec<CitationEntry>,
     finish_reason: Option<FinishReason>,
 }
 
 impl ChoiceAccumulator {
     fn push(&mut self, stream_choice: &StreamChoice) {
+        // ~keep A caller may feed a provider parser straight in, without the client's
+        // ~keep renumbering: move a hosted tool's argument deltas off the tool calls here.
+        let normalized = self.normalized_choice(stream_choice);
+        let stream_choice = normalized.as_ref().unwrap_or(stream_choice);
         let delta = &stream_choice.delta;
+        for fragment in delta.server_tool_blocks.iter().flatten() {
+            self.push_server_tool_block(fragment);
+        }
+        let text_offset = u32::try_from(self.content.len()).ok();
+        for citation in delta.citations.iter().flatten().cloned() {
+            self.citations.push(CitationEntry {
+                text_offset: citation.text_offset.or(text_offset),
+                ..citation
+            });
+        }
         if let Some(content) = delta.content.as_deref() {
             self.content.push_str(content);
             self.has_content = true;
@@ -249,6 +267,57 @@ impl ChoiceAccumulator {
         self.thinking_blocks.push(&single_choice);
     }
 
+    /// A copy of `stream_choice` with the argument deltas of its hosted tool blocks moved
+    /// to those blocks, or `None` when the choice carries no such fragment. Records every
+    /// hosted block index the stream started.
+    fn normalized_choice(&mut self, stream_choice: &StreamChoice) -> Option<StreamChoice> {
+        for fragment in stream_choice.delta.server_tool_blocks.iter().flatten() {
+            if let Some(index) = fragment.index {
+                self.hosted_blocks.insert(index);
+            }
+        }
+        let calls = stream_choice.delta.tool_calls.as_ref()?;
+        // ~keep A client call's number can equal a hosted block's raw index in an
+        // ~keep already-renumbered stream, so only an argument-only fragment that did not
+        // ~keep start a client call is hosted input.
+        let hosted_input = |call: &StreamToolCall| {
+            self.hosted_blocks.contains(&call.index)
+                && call.id.is_none()
+                && call.function.as_ref().is_none_or(|function| function.name.is_none())
+                && !self
+                    .tool_calls
+                    .iter()
+                    .any(|started| started.index == call.index && started.id.is_some())
+        };
+        if !calls.iter().any(hosted_input) {
+            return None;
+        }
+        let mut choice = stream_choice.clone();
+        let mut moved = Vec::new();
+        if let Some(calls) = choice.delta.tool_calls.as_mut() {
+            calls.retain(|call| {
+                if !hosted_input(call) {
+                    return true;
+                }
+                moved.push(ServerToolBlock {
+                    partial_json: call.function.as_ref().and_then(|function| function.arguments.clone()),
+                    index: Some(call.index),
+                    ..Default::default()
+                });
+                false
+            });
+            if calls.is_empty() {
+                choice.delta.tool_calls = None;
+            }
+        }
+        choice
+            .delta
+            .server_tool_blocks
+            .get_or_insert_with(Vec::new)
+            .extend(moved);
+        Some(choice)
+    }
+
     fn push_tool_call(&mut self, fragment: &StreamToolCall) {
         let existing = self.tool_calls.iter_mut().rev().find(|call| {
             call.index == fragment.index && !(fragment.id.is_some() && call.id.is_some() && call.id != fragment.id)
@@ -265,6 +334,30 @@ impl ChoiceAccumulator {
         merge_tool_call(call, fragment);
     }
 
+    /// Merge a hosted tool block fragment by its block index, recording where the block
+    /// started as a reply without streaming does.
+    fn push_server_tool_block(&mut self, fragment: &ServerToolBlock) {
+        let existing = fragment.index.and_then(|index| {
+            self.server_tool_blocks
+                .iter_mut()
+                .find(|block| block.index == Some(index))
+        });
+        let Some(block) = existing else {
+            self.server_tool_blocks.push(ServerToolBlock {
+                text_offset: u32::try_from(self.content.len()).ok(),
+                tool_call_offset: u32::try_from(self.tool_calls.len()).ok(),
+                ..fragment.clone()
+            });
+            return;
+        };
+        if let Some(partial) = &fragment.partial_json {
+            block.partial_json.get_or_insert_with(String::new).push_str(partial);
+        }
+        if block.block.is_none() {
+            block.block.clone_from(&fragment.block);
+        }
+    }
+
     fn finish(self, index: u32, policy: InvalidToolArguments) -> Result<Choice> {
         let (tool_calls, thought_signatures) = if self.tool_calls.is_empty() {
             (None, None)
@@ -273,6 +366,7 @@ impl ChoiceAccumulator {
             (Some(tool_calls), thought_signatures)
         };
         let thinking_blocks = self.thinking_blocks.finish();
+        let server_tool_blocks = finish_server_tool_blocks(self.server_tool_blocks)?;
         Ok(Choice {
             index,
             message: AssistantMessage {
@@ -282,12 +376,50 @@ impl ChoiceAccumulator {
                 reasoning_content: self.has_reasoning_content.then_some(self.reasoning_content),
                 thinking_blocks: (!thinking_blocks.is_empty()).then_some(thinking_blocks),
                 thought_signatures,
+                server_tool_blocks: (!server_tool_blocks.is_empty()).then_some(server_tool_blocks),
+                citations: (!self.citations.is_empty()).then_some(self.citations),
                 ..Default::default()
             },
             finish_reason: self.finish_reason,
             logprobs: None,
         })
     }
+}
+
+/// The hosted tool blocks of a streamed turn, each with the input its fragments built.
+/// A fragment that never carried its block is dropped.
+///
+/// A hosted tool's input that is not valid JSON means the stream was cut inside it (for
+/// example at `max_tokens`): the turn cannot be replayed, so it is a streaming error
+/// rather than the opening `{}`.
+fn finish_server_tool_blocks(blocks: Vec<ServerToolBlock>) -> Result<Vec<ServerToolBlock>> {
+    let mut finished = Vec::with_capacity(blocks.len());
+    for mut replayed in blocks {
+        let Some(encoded) = replayed.block.take() else {
+            continue;
+        };
+        let mut block: serde_json::Value =
+            serde_json::from_str(&encoded).map_err(|error| LiterLlmError::Streaming {
+                message: format!(
+                    "hosted tool block {} is not valid JSON: {error}",
+                    replayed.index.map_or_else(|| "?".to_owned(), |index| index.to_string())
+                ),
+            })?;
+        if let Some(partial_json) = replayed.partial_json.take()
+            && !partial_json.trim().is_empty()
+        {
+            let input = serde_json::from_str(&partial_json).map_err(|error| LiterLlmError::Streaming {
+                message: format!(
+                    "hosted tool block {} input is not valid JSON: {error}",
+                    replayed.index.map_or_else(|| "?".to_owned(), |index| index.to_string())
+                ),
+            })?;
+            block["input"] = input;
+        }
+        replayed.block = Some(block.to_string());
+        finished.push(replayed);
+    }
+    Ok(finished)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -680,6 +812,95 @@ mod tests {
             chunk(json!({}), Some(FinishReason::ToolCalls)),
         ]);
         assert_eq!(response.choices[0].message.thought_signatures, None);
+    }
+
+    #[test]
+    fn a_numbered_client_call_is_not_mistaken_for_hosted_input() {
+        let mut accumulator = ChatStreamAccumulator::new();
+        accumulator.push(&chunk(
+            json!({"server_tool_blocks": [{
+                "block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}},
+                "index": 0
+            }]}),
+            None,
+        ));
+        accumulator.push(&chunk(
+            json!({"server_tool_blocks": [{"partial_json": "{\"query\":\"rust\"}", "index": 0}]}),
+            None,
+        ));
+        // ~keep The client renumbered this call from content block 2 to tool-call index 0,
+        // ~keep which collides with the hosted block's raw index 0.
+        accumulator.push(&chunk(
+            json!({"tool_calls": [{
+                "index": 0, "id": "call_1", "type": "function",
+                "function": {"name": "get_weather", "arguments": ""}
+            }]}),
+            None,
+        ));
+        accumulator.push(&chunk(
+            json!({"tool_calls": [{"index": 0, "function": {"arguments": "{\"city\":\"Paris\"}"}}]}),
+            None,
+        ));
+        accumulator.push(&chunk(json!({}), Some(FinishReason::ToolCalls)));
+
+        let response = accumulator.finish().expect("stream completes");
+        let message = &response.choices[0].message;
+        let calls = message.tool_calls.as_deref().expect("client call");
+        assert_eq!(calls.len(), 1, "got: {message:?}");
+        assert_eq!(calls[0].function.name, "get_weather");
+        assert_eq!(calls[0].function.arguments, "{\"city\":\"Paris\"}");
+        let blocks = message.server_tool_blocks.as_deref().expect("hosted block");
+        let block: serde_json::Value =
+            serde_json::from_str(blocks[0].block.as_deref().expect("block")).expect("block is JSON");
+        assert_eq!(block["input"]["query"], "rust");
+    }
+
+    #[test]
+    fn a_cut_hosted_tool_input_is_a_streaming_error() {
+        let mut accumulator = ChatStreamAccumulator::new();
+        accumulator.push(&chunk(
+            json!({"server_tool_blocks": [{
+                "block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}},
+                "index": 1
+            }]}),
+            None,
+        ));
+        accumulator.push(&chunk(
+            json!({"tool_calls": [{"index": 1, "function": {"arguments": "{\"query\":\"rus"}}]}),
+            None,
+        ));
+        accumulator.push(&chunk(json!({}), Some(FinishReason::Length)));
+
+        let error = accumulator
+            .finish()
+            .expect_err("an incomplete hosted tool input must not be replayed");
+        assert!(
+            matches!(error, LiterLlmError::Streaming { ref message } if message.contains("hosted tool block 1")),
+            "got: {error:?}"
+        );
+    }
+
+    #[test]
+    fn a_hosted_tool_block_with_empty_input_stays_empty() {
+        let mut accumulator = ChatStreamAccumulator::new();
+        accumulator.push(&chunk(
+            json!({"server_tool_blocks": [{
+                "block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}},
+                "index": 1
+            }]}),
+            None,
+        ));
+        accumulator.push(&chunk(json!({}), Some(FinishReason::ToolCalls)));
+
+        let response = accumulator.finish().expect("stream completes");
+        let blocks = response.choices[0]
+            .message
+            .server_tool_blocks
+            .as_deref()
+            .expect("hosted blocks");
+        let block: serde_json::Value =
+            serde_json::from_str(blocks[0].block.as_deref().expect("block")).expect("block is JSON");
+        assert_eq!(block["input"], json!({}));
     }
 
     #[test]

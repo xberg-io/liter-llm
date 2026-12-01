@@ -1023,12 +1023,14 @@ pub mod outbound_policy;
 pub(crate) mod rebased;
 mod registry;
 pub(crate) mod rerank_shape;
-#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+// ~keep The stream tests exercise the numbering without an HTTP feature.
+#[cfg(any(feature = "native-http", feature = "wasm-http", test))]
 mod tool_call_numbering;
 pub(crate) mod vertex;
 pub(crate) mod voyage;
 
-#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+// ~keep The stream tests exercise the numbering without an HTTP feature.
+#[cfg(any(feature = "native-http", feature = "wasm-http", test))]
 pub(crate) use tool_call_numbering::ToolCallNumbering;
 
 pub(crate) use adapter::AdapterProvider;

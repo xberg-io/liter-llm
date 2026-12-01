@@ -879,6 +879,9 @@ public func chatCompletionToolFromJson<GenericIntoRustString: IntoRustString>(_ 
 public func choiceFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> Choice {
     try { let val = __swift_bridge__$choice_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return Choice(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func citationFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> Citation {
+    try { let val = __swift_bridge__$citation_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return Citation(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func clientOptionsFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ClientOptions {
     try { let val = __swift_bridge__$client_options_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ClientOptions(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -1043,6 +1046,9 @@ public func searchResponseFromJson<GenericIntoRustString: IntoRustString>(_ json
 }
 public func searchResultFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SearchResult {
     try { let val = __swift_bridge__$search_result_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SearchResult(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func serverToolBlockFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ServerToolBlock {
+    try { let val = __swift_bridge__$server_tool_block_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ServerToolBlock(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
 public func specificFunctionFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> SpecificFunction {
     try { let val = __swift_bridge__$specific_function_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return SpecificFunction(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
@@ -1257,6 +1263,9 @@ public func __alef_phantom_vec_chat_completion_tool() -> RustVec<ChatCompletionT
 public func __alef_phantom_vec_choice() -> RustVec<Choice> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_choice())
 }
+public func __alef_phantom_vec_citation() -> RustVec<Citation> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_citation())
+}
 public func __alef_phantom_vec_completion_tokens_details() -> RustVec<CompletionTokensDetails> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_completion_tokens_details())
 }
@@ -1433,6 +1442,9 @@ public func __alef_phantom_vec_search_response() -> RustVec<SearchResponse> {
 }
 public func __alef_phantom_vec_search_result() -> RustVec<SearchResult> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_search_result())
+}
+public func __alef_phantom_vec_server_tool_block() -> RustVec<ServerToolBlock> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_server_tool_block())
 }
 public func __alef_phantom_vec_specific_function() -> RustVec<SpecificFunction> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_specific_function())
@@ -1760,6 +1772,14 @@ extension AssistantMessageRef {
 
     public func thoughtSignatures() -> RustString {
         RustString(ptr: __swift_bridge__$AssistantMessage$thought_signatures(ptr))
+    }
+
+    public func serverToolBlocks() -> RustString {
+        RustString(ptr: __swift_bridge__$AssistantMessage$server_tool_blocks(ptr))
+    }
+
+    public func citations() -> RustString {
+        RustString(ptr: __swift_bridge__$AssistantMessage$citations(ptr))
     }
 }
 extension AssistantMessage: Vectorizable {
@@ -3714,6 +3734,95 @@ extension Choice: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_Choice$len(vecPtr)
+    }
+}
+
+
+public class Citation: CitationRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$Citation$_free(ptr)
+        }
+    }
+}
+extension Citation {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ citation: Optional<GenericIntoRustString>, _ text_offset: Optional<UInt32>) {
+        self.init(ptr: __swift_bridge__$Citation$new({ if let rustString = optionalStringIntoRustString(citation) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), text_offset.intoFfiRepr()))
+    }
+}
+public class CitationRefMut: CitationRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class CitationRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension CitationRef {
+    public func citation() -> Optional<RustString> {
+        { let val = __swift_bridge__$Citation$citation(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func textOffset() -> Optional<UInt32> {
+        __swift_bridge__$Citation$text_offset(ptr).intoSwiftRepr()
+    }
+}
+extension Citation: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_Citation$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_Citation$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: Citation) {
+        __swift_bridge__$Vec_Citation$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_Citation$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (Citation(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CitationRef> {
+        let pointer = __swift_bridge__$Vec_Citation$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CitationRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CitationRefMut> {
+        let pointer = __swift_bridge__$Vec_Citation$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CitationRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<CitationRef> {
+        UnsafePointer<CitationRef>(OpaquePointer(__swift_bridge__$Vec_Citation$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_Citation$len(vecPtr)
     }
 }
 
@@ -9924,6 +10033,107 @@ extension SearchResult: Vectorizable {
 }
 
 
+public class ServerToolBlock: ServerToolBlockRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$ServerToolBlock$_free(ptr)
+        }
+    }
+}
+extension ServerToolBlock {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ block: Optional<GenericIntoRustString>, _ partial_json: Optional<GenericIntoRustString>, _ index: Optional<UInt32>, _ text_offset: Optional<UInt32>, _ tool_call_offset: Optional<UInt32>) {
+        self.init(ptr: __swift_bridge__$ServerToolBlock$new({ if let rustString = optionalStringIntoRustString(block) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(partial_json) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), index.intoFfiRepr(), text_offset.intoFfiRepr(), tool_call_offset.intoFfiRepr()))
+    }
+}
+public class ServerToolBlockRefMut: ServerToolBlockRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class ServerToolBlockRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension ServerToolBlockRef {
+    public func block() -> Optional<RustString> {
+        { let val = __swift_bridge__$ServerToolBlock$block(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func partialJson() -> Optional<RustString> {
+        { let val = __swift_bridge__$ServerToolBlock$partial_json(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func index() -> Optional<UInt32> {
+        __swift_bridge__$ServerToolBlock$index(ptr).intoSwiftRepr()
+    }
+
+    public func textOffset() -> Optional<UInt32> {
+        __swift_bridge__$ServerToolBlock$text_offset(ptr).intoSwiftRepr()
+    }
+
+    public func toolCallOffset() -> Optional<UInt32> {
+        __swift_bridge__$ServerToolBlock$tool_call_offset(ptr).intoSwiftRepr()
+    }
+}
+extension ServerToolBlock: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_ServerToolBlock$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_ServerToolBlock$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: ServerToolBlock) {
+        __swift_bridge__$Vec_ServerToolBlock$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_ServerToolBlock$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (ServerToolBlock(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ServerToolBlockRef> {
+        let pointer = __swift_bridge__$Vec_ServerToolBlock$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ServerToolBlockRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<ServerToolBlockRefMut> {
+        let pointer = __swift_bridge__$Vec_ServerToolBlock$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return ServerToolBlockRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<ServerToolBlockRef> {
+        UnsafePointer<ServerToolBlockRef>(OpaquePointer(__swift_bridge__$Vec_ServerToolBlock$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_ServerToolBlock$len(vecPtr)
+    }
+}
+
+
 public class SingleflightResult: SingleflightResultRefMut {
     public var isOwned: Bool = true
 
@@ -10318,6 +10528,14 @@ extension StreamDeltaRef {
 
     public func thinkingBlocks() -> RustString {
         RustString(ptr: __swift_bridge__$StreamDelta$thinking_blocks(ptr))
+    }
+
+    public func serverToolBlocks() -> RustString {
+        RustString(ptr: __swift_bridge__$StreamDelta$server_tool_blocks(ptr))
+    }
+
+    public func citations() -> RustString {
+        RustString(ptr: __swift_bridge__$StreamDelta$citations(ptr))
     }
 }
 extension StreamDelta: Vectorizable {

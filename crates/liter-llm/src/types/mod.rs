@@ -20,6 +20,7 @@ pub mod moderation;
 pub mod ocr;
 #[allow(missing_docs)]
 pub mod raw;
+pub(crate) mod raw_json;
 #[allow(missing_docs)]
 pub mod rerank;
 #[allow(missing_docs)]

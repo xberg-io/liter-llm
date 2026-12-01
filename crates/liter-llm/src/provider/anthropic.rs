@@ -222,9 +222,13 @@ impl Provider for AnthropicProvider {
     /// - `content_block_start`: emits empty delta (tool_use: emits tool_call header chunk).
     ///   The tool call `index` is the Anthropic block number. The client renumbers it while it
     ///   reads the stream, so the first tool call of a stream has `index` 0. A `thinking` or
-    ///   `redacted_thinking` block emits its opening `thinking_blocks` fragment.
-    /// - `content_block_delta`: emits text, thinking, or tool input JSON delta. Thinking text
-    ///   and `signature_delta` also emit `thinking_blocks` fragments keyed by block index.
+    ///   `redacted_thinking` block emits its opening `thinking_blocks` fragment. A hosted
+    ///   tool's `server_tool_use` or result block emits a `server_tool_blocks` fragment, not a
+    ///   tool call: the caller never runs it (#535).
+    /// - `content_block_delta`: emits text, thinking, tool input JSON or citation delta.
+    ///   Thinking text and `signature_delta` also emit `thinking_blocks` fragments keyed by
+    ///   block index, and `citations_delta` emits the citation. A hosted tool's input travels
+    ///   as tool argument deltas, which the client moves to its `server_tool_blocks` fragment.
     /// - `message_delta`: emits final chunk with finish_reason and usage.
     /// - `message_stop`: signals end of stream, returns `Ok(None)`.
     /// - `content_block_stop`, `ping`: skipped (returns `Ok(None)` — no content to emit).
@@ -251,6 +255,17 @@ fn is_thinking_block(block: &Value) -> bool {
         block.get("type").and_then(Value::as_str),
         Some("thinking" | "redacted_thinking")
     )
+}
+
+/// Whether `block` came from a hosted tool: a `server_tool_use` block, or one of its
+/// results (`web_search_tool_result`, `code_execution_tool_result`, ...).
+///
+/// Such a block is not a client tool call and must go back to Anthropic unchanged.
+fn is_server_tool_block(block: &Value) -> bool {
+    block
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|block_type| block_type == "server_tool_use" || block_type.ends_with("_tool_result"))
 }
 
 /// The [`ThinkingBlock`](crate::types::ThinkingBlock) fields of an Anthropic content block
@@ -328,6 +343,8 @@ mod effort_tests;
 mod feature_tests;
 #[cfg(test)]
 mod request_field_tests;
+#[cfg(test)]
+mod server_tool_tests;
 #[cfg(test)]
 mod stop_reason_tests;
 #[cfg(test)]

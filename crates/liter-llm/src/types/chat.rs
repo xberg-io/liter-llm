@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::common::{
-    AssistantMessage, ChatCompletionTool, Message, ResponseFormat, StopSequence, ThinkingBlock, ToolChoice, ToolType,
-    Usage,
+    AssistantMessage, ChatCompletionTool, CitationEntry, Message, ResponseFormat, ServerToolBlock, StopSequence,
+    ThinkingBlock, ToolChoice, ToolType, Usage,
 };
 use crate::cost;
 
@@ -375,6 +375,10 @@ pub struct StreamChoice {
     /// Index of this choice in the choices array.
     pub index: u32,
     /// Incremental update to the message (content, tool calls, etc.).
+    ///
+    // ~keep A chunk without a `delta` (an index-only event) decodes to an empty delta, as
+    // ~keep the previous RustBridge-backed Swift value did, instead of failing the stream.
+    #[serde(default)]
     pub delta: StreamDelta,
     /// Why the stream ended (present only in final chunk).
     pub finish_reason: Option<FinishReason>,
@@ -408,10 +412,28 @@ pub struct StreamDelta {
     /// [`crate::types::AssistantMessage::thinking_blocks`] of the turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_blocks: Option<Vec<ThinkingBlock>>,
+    /// Fragments of blocks a provider ran on its own side (Anthropic `server_tool_use`
+    /// and its results). Merge them by `index` as [`crate::types::ServerToolBlock`]
+    /// describes (in Rust, with [`crate::types::ChatStreamAccumulator`]), and set the merged
+    /// blocks as [the turn's server tool blocks](crate::types::AssistantMessage::server_tool_blocks).
+    /// When merging by hand, parse the fragment strings into the block's `input` once the
+    /// stream ends, as the accumulator does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_tool_blocks: Option<Vec<ServerToolBlock>>,
+    /// Citations returned in this chunk, in order. Each entry carries the citation as
+    /// compact JSON text; [`crate::types::ChatStreamAccumulator`] records its text block
+    /// offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citations: Option<Vec<CitationEntry>>,
 }
 
 /// A streaming tool call being built incrementally.
+///
+/// Deserialized through [`StreamToolCallWire`] so a fragment without an `index` decodes as
+/// zero without a field-level `#[serde(default)]`: alef reads that attribute as an optional
+/// binding field, which would turn the Java `int` into a nullable `Integer`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "StreamToolCallWire")]
 pub struct StreamToolCall {
     /// Index of this tool call in the tool_calls array.
     pub index: u32,
@@ -429,6 +451,33 @@ pub struct StreamToolCall {
     /// message's thought-signature list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_signature: Option<String>,
+}
+
+/// The wire form of [`StreamToolCall`]: a fragment without an `index` starts at zero.
+#[derive(Deserialize)]
+struct StreamToolCallWire {
+    #[serde(default)]
+    index: u32,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default, rename = "type")]
+    call_type: Option<ToolType>,
+    #[serde(default)]
+    function: Option<StreamFunctionCall>,
+    #[serde(default)]
+    thought_signature: Option<String>,
+}
+
+impl From<StreamToolCallWire> for StreamToolCall {
+    fn from(wire: StreamToolCallWire) -> Self {
+        Self {
+            index: wire.index,
+            id: wire.id,
+            call_type: wire.call_type,
+            function: wire.function,
+            thought_signature: wire.thought_signature,
+        }
+    }
 }
 
 /// Partial function call details in a stream.
@@ -777,6 +826,19 @@ mod tests {
     /// Absent optional fields must stay absent from the wire body — emitting
     /// them as explicit nulls makes providers that validate strictly reject
     /// an otherwise ordinary request.
+    #[test]
+    fn a_stream_choice_without_a_delta_decodes_to_an_empty_delta() {
+        let choice: StreamChoice = serde_json::from_str(r#"{"index":0}"#).expect("choice decodes");
+        assert_eq!(choice.delta, StreamDelta::default());
+    }
+
+    #[test]
+    fn a_streamed_tool_call_without_an_index_starts_at_zero() {
+        let delta: StreamDelta =
+            serde_json::from_str(r#"{"tool_calls":[{"function":{"arguments":"{}"}}]}"#).expect("delta decodes");
+        assert_eq!(delta.tool_calls.expect("tool calls")[0].index, 0);
+    }
+
     #[test]
     fn chat_request_omits_absent_optional_fields() {
         let req = ChatCompletionRequest {

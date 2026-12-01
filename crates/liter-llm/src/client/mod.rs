@@ -515,8 +515,9 @@ impl Stream for RequireTerminalChunk {
 
 /// Remove provider-specific assistant-message fields from a chat body bound for a
 /// provider whose transform does not consume them: `thinking_blocks`
-/// ([`Provider::accepts_thinking_blocks`]) and `thought_signatures`
-/// ([`Provider::accepts_thought_signatures`]).
+/// ([`Provider::accepts_thinking_blocks`]), `thought_signatures`
+/// ([`Provider::accepts_thought_signatures`]), the hosted tool blocks of
+/// `server_tool_blocks`, and the response-only `citations`.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn strip_unaccepted_message_fields(prov: &dyn Provider, body: &mut serde_json::Value) {
     let keep_thinking_blocks = prov.accepts_thinking_blocks();
@@ -533,6 +534,8 @@ fn strip_unaccepted_message_fields(prov: &dyn Provider, body: &mut serde_json::V
         };
         if !keep_thinking_blocks {
             fields.remove("thinking_blocks");
+            fields.remove("server_tool_blocks");
+            fields.remove("citations");
         }
         if !keep_thought_signatures {
             fields.remove("thought_signatures");
@@ -5549,6 +5552,64 @@ mod build_provider_tests {
         assert_eq!(part["functionCall"]["name"], "get_weather");
         assert_eq!(part["thoughtSignature"], "sig");
         assert!(body.get("messages").is_none(), "Gemini body was: {body}");
+    }
+
+    fn hosted_tool_turn_request(model: &str) -> ChatCompletionRequest {
+        let block = serde_json::json!({
+            "type": "server_tool_use",
+            "id": "srvtoolu_01",
+            "name": "web_search",
+            "input": {"query": "rust"}
+        });
+        ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![
+                crate::types::Message::User(crate::types::UserMessage {
+                    content: crate::types::UserContent::Text("Hi".into()),
+                    name: None,
+                }),
+                crate::types::Message::Assistant(crate::types::AssistantMessage {
+                    content: Some(crate::types::AssistantContent::Text("Hello".into())),
+                    server_tool_blocks: Some(vec![crate::types::ServerToolBlock {
+                        block: Some(block.to_string()),
+                        index: Some(0),
+                        ..Default::default()
+                    }]),
+                    citations: Some(vec![crate::types::CitationEntry {
+                        citation: Some(serde_json::json!({"type": "web_search_result_location"}).to_string()),
+                        text_offset: Some(0),
+                    }]),
+                    ..Default::default()
+                }),
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hosted_tool_blocks_never_reach_a_provider_other_than_anthropic() {
+        for model in [
+            "gpt-4o-mini",
+            "mistral/mistral-large-latest",
+            "groq/llama-3.3-70b-versatile",
+        ] {
+            let body = prepare_chat_body(&hosted_tool_turn_request(model));
+            let message = &body["messages"][1];
+            assert!(message.get("server_tool_blocks").is_none(), "{model}: {body}");
+            assert!(message.get("citations").is_none(), "{model}: {body}");
+        }
+    }
+
+    #[test]
+    fn hosted_tool_blocks_reach_anthropic_verbatim() {
+        let body = prepare_chat_body(&hosted_tool_turn_request("claude-haiku-5-5"));
+        assert_eq!(
+            body["messages"][1]["content"],
+            serde_json::json!([
+                {"type": "server_tool_use", "id": "srvtoolu_01", "name": "web_search", "input": {"query": "rust"}},
+                {"type": "text", "text": "Hello", "citations": [{"type": "web_search_result_location"}]}
+            ])
+        );
     }
 
     #[test]

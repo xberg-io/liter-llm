@@ -91,6 +91,8 @@ pub(crate) fn parse_gemini_stream_event(event_data: &str) -> Result<Option<ChatC
                 refusal: None,
                 reasoning_content,
                 thinking_blocks: None,
+                server_tool_blocks: None,
+                citations: None,
             },
             finish_reason,
         }],
