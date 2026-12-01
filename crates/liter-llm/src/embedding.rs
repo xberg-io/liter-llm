@@ -39,6 +39,15 @@ pub trait EmbeddingProvider: Send + Sync + 'static {
     /// This value must match the [`VectorStore::dim`][crate::vectorstore::VectorStore::dim]
     /// of any store used alongside this provider.
     fn dim(&self) -> usize;
+
+    /// Whether calling [`embed`][Self::embed] can incur a provider charge.
+    ///
+    /// Defaults to `true`. A local provider overrides it with `false` so the
+    /// cache can still run a semantic lookup for a budget-denied request
+    /// without spending money on an embedding call.
+    fn incurs_provider_charge(&self) -> bool {
+        true
+    }
 }
 
 /// Embedding provider that calls back into the liter-llm [`LlmClient::embed`]
@@ -131,6 +140,10 @@ impl EmbeddingProvider for NoOpEmbeddingProvider {
 
     fn dim(&self) -> usize {
         self.dim
+    }
+
+    fn incurs_provider_charge(&self) -> bool {
+        false
     }
 }
 

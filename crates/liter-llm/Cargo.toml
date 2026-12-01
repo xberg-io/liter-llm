@@ -70,6 +70,11 @@ otel = ["tower", "dep:tracing-opentelemetry", "dep:opentelemetry"]
 # ~keep Relying on `native-http` to enable it made `--features tower` alone fail to compile.
 tower = ["dep:tower", "dep:futures-util", "dep:rand", "dep:tokio"]
 
+# ~keep Exposes `budget::contract`, a reusable suite a third-party ledger runs from its own
+# ~keep tests. Off by default so the assertion helpers and their `tokio::spawn` use stay out
+# ~keep of normal builds; enable it only in a dev-dependency.
+test-support = ["tower"]
+
 opendal-cache = ["dep:opendal", "dep:opendal-http-transport-reqwest", "dep:rustls", "tower"]
 
 guardrail-cel = ["dep:cel-interpreter"]

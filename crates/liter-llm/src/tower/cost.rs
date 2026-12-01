@@ -30,6 +30,7 @@
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures_core::Stream;
 use tower::Layer;
@@ -130,6 +131,15 @@ impl Stream for UsageObservingStream {
 /// bound exists so the drain task cannot spin forever. ~keep
 const DROP_DRAIN_CHUNK_LIMIT: usize = 100_000;
 
+/// Upper bound on how long an abandoned stream is drained.
+///
+/// A provider that never sends another chunk would otherwise park the drain
+/// task forever and keep the budget reservation it settles on drop. Expiry
+/// drops the drain, whose [`DrainSettlement`] then settles with the usage seen
+/// so far or releases. Generous enough for a normal provider to finish its
+/// final usage chunk. ~keep
+const DROP_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 impl Drop for UsageObservingStream {
     fn drop(&mut self) {
         let Some(on_complete) = self.on_complete.take() else {
@@ -151,7 +161,24 @@ impl Drop for UsageObservingStream {
             return;
         };
         let inner = std::mem::replace(&mut self.inner, Box::pin(futures_util::stream::empty()));
-        handle.spawn(drain_abandoned_stream(inner, self.last_usage.take(), on_complete));
+        let last_usage = self.last_usage.take();
+        handle.spawn(drain_with_timeout(inner, last_usage, on_complete, DROP_DRAIN_TIMEOUT));
+    }
+}
+
+/// Drain `inner` for at most `timeout`, then drop the drain.
+///
+/// Expiry drops [`drain_abandoned_stream`], whose [`DrainSettlement`] settles
+/// with the usage seen so far or releases the reservation.
+async fn drain_with_timeout(
+    inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+    last_usage: Option<Usage>,
+    on_complete: Box<dyn FnOnce(Option<Usage>) + Send>,
+    timeout: Duration,
+) {
+    let drain = drain_abandoned_stream(inner, last_usage, on_complete);
+    if tokio::time::timeout(timeout, drain).await.is_err() {
+        tracing::warn!("abandoned stream drain timed out; settling with the usage seen so far");
     }
 }
 
@@ -750,6 +777,35 @@ mod tests {
 
         let recorded = observed.lock().expect("test mutex must not be poisoned").clone();
         assert_eq!(recorded, vec![None], "on_complete must fire exactly once, with None");
+    }
+
+    /// An abandoned stream whose provider never sends another chunk must not
+    /// hold its reservation forever: the bounded drain drops and settles.
+    #[tokio::test]
+    async fn abandoned_stream_drain_times_out_and_settles() {
+        let observed = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let observed_for_cb = std::sync::Arc::clone(&observed);
+        let inner: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(futures_util::stream::pending());
+
+        super::drain_with_timeout(
+            inner,
+            None,
+            Box::new(move |usage| {
+                observed_for_cb
+                    .lock()
+                    .expect("test mutex must not be poisoned")
+                    .push(usage);
+            }),
+            std::time::Duration::from_millis(10),
+        )
+        .await;
+
+        let recorded = observed.lock().expect("test mutex must not be poisoned").clone();
+        assert_eq!(
+            recorded,
+            vec![None],
+            "a timed-out drain must settle once with the usage seen so far"
+        );
     }
 
     /// A live provider stream whose chunks arrive only when the test sends them.

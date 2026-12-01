@@ -1,6 +1,7 @@
 //! [`InMemoryBudgetLedger`] construction, sliding-window bookkeeping, and its
 //! [`BudgetLedger`] implementation.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -11,10 +12,90 @@ use std::time::{Duration, SystemTime};
 use arc_swap::ArcSwap;
 use dashmap::DashMap;
 
+use super::reservation::{HeldReservation, HoldKey};
+use super::window::WindowEntry;
 use super::{
     BudgetConfig, BudgetDimension, BudgetLedger, BudgetMetricsLabels, BudgetSnapshot, BudgetVerdict, CostCheckContext,
-    CostRecordContext, DimensionLimits, InMemoryBudgetLedger, WindowEntry,
+    CostRecordContext, DimensionLimits, LabelledPrincipals, Reservation, ReservationId, microcents_to_usd,
+    usd_to_microcents,
 };
+use crate::types::Usage;
+
+/// In-memory [`BudgetLedger`] backed by [`DashMap`]s with sliding-window reset.
+///
+/// Use [`InMemoryBudgetLedger::new`] for full control or
+/// [`InMemoryBudgetLedger::from_config`] to build from an existing
+/// [`BudgetConfig`] (for backward compatibility).
+///
+/// `limits` lives behind an [`ArcSwap`] rather than a plain field so that
+/// [`InMemoryBudgetLedger::update_limits`] can hot-swap the configured caps —
+/// e.g. on a config reload — without touching the per-tenant/per-user/
+/// per-API-key spend already accumulated in the `DashMap`s below. This keeps
+/// the read path (`check`/`snapshot`) lock-free: a swap is a single atomic
+/// pointer load, matching the concurrency style the sliding-window
+/// accumulators already use.
+///
+/// # Bounded dimensions
+///
+/// `per_user` is keyed by the request's free-text `user` field and
+/// `per_api_key` by a caller-supplied API-key identifier — both are
+/// attacker-controlled, arbitrary-cardinality inputs, so they are capped at
+/// `max_principal_entries` entries (see [`Self::with_max_principal_entries`]
+/// to override). `per_model` and `per_tenant` are keyed by operator-controlled
+/// values (the deployment's configured model list / tenant roster) with
+/// naturally bounded cardinality, so they are deliberately left uncapped —
+/// capping them would add eviction-policy risk (see below) for a dimension
+/// that was never the actual memory-exhaustion vector.
+///
+/// # Why eviction never touches recorded spend
+///
+/// This is a *spend ledger*, not a cache: an entry's value is money already
+/// billed against a principal. Evicting a live (non-zero-spend) entry to make
+/// room for a newcomer would silently forgive that spend, which is a budget
+/// bypass — a caller could burn through their limit, get evicted by
+/// cardinality pressure from other callers, and come back with a fresh
+/// budget. So the cap (`entry_add_capped`) only ever reclaims entries
+/// whose recorded spend reads as exactly zero, and once no such entries
+/// remain it **declines to track new principals** rather than evict a live
+/// one — the call still succeeds and global/per-model spend is still
+/// recorded, but that one principal's per-user/per-API-key budget is
+/// unenforced until capacity frees up. This is a known, deliberate trade-off:
+/// bounded memory always wins, at the cost of enforcement granularity (never
+/// of already-recorded spend) under sustained cardinality pressure.
+#[derive(Debug)]
+pub struct InMemoryBudgetLedger {
+    pub(super) limits: ArcSwap<DimensionLimits>,
+    pub(super) window: Duration,
+    pub(super) global: Arc<WindowEntry>,
+    pub(super) per_model: Arc<DashMap<String, WindowEntry>>,
+    pub(super) per_tenant: Arc<DashMap<String, WindowEntry>>,
+    pub(super) per_user: Arc<DashMap<String, WindowEntry>>,
+    pub(super) per_api_key: Arc<DashMap<String, WindowEntry>>,
+    pub(super) max_principal_entries: usize,
+    // ~keep Only read by the `otel` block in `record`; a tower-only build would
+    // ~keep otherwise warn that the setter's value is never used.
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))]
+    pub(super) budget_metrics_labels: BudgetMetricsLabels,
+    // ~keep Metric-label admission is separate from the reclaimable spend maps: a
+    // ~keep series outlives the entry that admitted it, so reclamation must not
+    // ~keep free a label slot for a different principal.
+    #[cfg_attr(not(feature = "otel"), allow(dead_code))]
+    pub(super) labelled_principals: LabelledPrincipals,
+    // ~keep Serialises admission, settlement and release: a reserve and a hold-to-spend
+    // ~keep update must never interleave, or both can observe the same headroom free.
+    pub(super) admission: std::sync::Mutex<AdmissionState>,
+    pub(super) holds: DashMap<ReservationId, HeldReservation>,
+    pub(super) next_reservation_id: std::sync::atomic::AtomicU64,
+}
+
+/// Mutex-protected bookkeeping for outstanding holds.
+///
+/// `held_mc` keeps a running total per dimension so admission reads headroom in
+/// O(1) instead of scanning every outstanding hold.
+#[derive(Debug, Default)]
+pub(super) struct AdmissionState {
+    pub(super) held_mc: HashMap<HoldKey, u64>,
+}
 
 impl InMemoryBudgetLedger {
     /// Default cap on distinct entries tracked by `per_user` and
@@ -46,6 +127,9 @@ impl InMemoryBudgetLedger {
             max_principal_entries: Self::DEFAULT_MAX_PRINCIPAL_ENTRIES,
             budget_metrics_labels: BudgetMetricsLabels::default(),
             labelled_principals: super::LabelledPrincipals::default(),
+            admission: std::sync::Mutex::new(AdmissionState::default()),
+            holds: DashMap::new(),
+            next_reservation_id: std::sync::atomic::AtomicU64::new(1),
         }
     }
 
@@ -147,15 +231,17 @@ impl InMemoryBudgetLedger {
     }
 
     /// Reset all dimension counters to zero (useful for tests and manual overrides).
+    ///
+    /// Outstanding reservations are kept: their calls are still in flight, so a
+    /// completed call settles its actual cost against the reset counters and a
+    /// cancelled one still releases its hold. Clearing them would let those
+    /// calls' provider spend disappear from the ledger.
     pub fn reset(&self) {
+        // ~keep Serialise the clears with `settle`'s hold-to-spend update: a reset landing
+        // ~keep between the global and per-model writes would leave the totals inconsistent.
+        let _admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = SystemTime::now();
-        let zero_secs = SystemTime::UNIX_EPOCH
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        self.global.spend_mc.store(0, Ordering::Relaxed);
-        self.global.window_start_secs.store(zero_secs, Ordering::Relaxed);
-        let _ = self.global.spend_usd(now);
+        self.global.reset(now);
 
         self.per_model.clear();
         self.per_tenant.clear();
@@ -252,43 +338,198 @@ impl InMemoryBudgetLedger {
             None
         }
     }
+
+    /// Dimensions a hold for `ctx` covers: every dimension the call is
+    /// attributed to, whether or not a limit is configured for it today. A
+    /// limit added by [`Self::update_limits`] mid-flight then sees the hold
+    /// instead of ignoring it.
+    fn hold_keys(ctx: &CostCheckContext<'_>) -> Vec<HoldKey> {
+        let mut keys = vec![HoldKey::Global, HoldKey::Model(ctx.model.to_owned())];
+        if let Some(tenant) = ctx.tenant_id {
+            keys.push(HoldKey::Tenant(tenant.to_owned()));
+        }
+        if let Some(user) = ctx.user_id {
+            keys.push(HoldKey::User(user.to_owned()));
+        }
+        if let Some(key) = ctx.api_key_id {
+            keys.push(HoldKey::ApiKey(key.to_owned()));
+        }
+        keys
+    }
+
+    /// Number of reservations currently holding headroom.
+    #[cfg(test)]
+    pub(crate) fn held_reservations(&self) -> usize {
+        self.holds.len()
+    }
+
+    /// Remove a hold and subtract its amount from the per-dimension totals.
+    ///
+    /// Callers must hold the admission lock, so the hold and the spend it turns
+    /// into are never both invisible to a concurrent reservation.
+    fn take_hold(&self, admission: &mut AdmissionState, id: ReservationId) -> Option<HeldReservation> {
+        let (_, held) = self.holds.remove(&id)?;
+        for key in &held.keys {
+            if let std::collections::hash_map::Entry::Occupied(mut entry) = admission.held_mc.entry(key.clone()) {
+                let total = entry.get_mut();
+                *total = total.saturating_sub(held.estimate_mc);
+                if *total == 0 {
+                    entry.remove();
+                }
+            }
+        }
+        Some(held)
+    }
+
+    /// Reject when recorded spend plus outstanding holds plus `estimate_mc`
+    /// would exceed `limit_usd`.
+    fn reserve_exceeded(
+        spend_usd: f64,
+        held_mc: u64,
+        estimate_mc: u64,
+        limit_usd: f64,
+        dimension: BudgetDimension,
+        label: &str,
+    ) -> Option<BudgetVerdict> {
+        let reserved_mc = usd_to_microcents(spend_usd).saturating_add(held_mc);
+        let limit_mc = usd_to_microcents(limit_usd);
+        // ~keep A zero estimate cannot close an exhausted budget, so keep check()'s
+        // ~keep at-the-cap rejection; a positive estimate may land exactly on the cap.
+        let exceeded = if estimate_mc == 0 {
+            reserved_mc >= limit_mc
+        } else {
+            reserved_mc.saturating_add(estimate_mc) > limit_mc
+        };
+        if exceeded {
+            Some(BudgetVerdict::Reject {
+                reason: format!(
+                    "{label} budget exceeded: reserved ${:.6}, limit ${limit_usd:.6}",
+                    microcents_to_usd(reserved_mc.saturating_add(estimate_mc)),
+                ),
+                dimension,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Check every configured dimension against recorded spend, outstanding
+    /// holds and `estimate_mc`, returning the first rejection.
+    fn reserve_verdict(
+        &self,
+        limits: &DimensionLimits,
+        ctx: &CostCheckContext<'_>,
+        held_mc: &HashMap<HoldKey, u64>,
+        estimate_mc: u64,
+        now: SystemTime,
+    ) -> Option<BudgetVerdict> {
+        let held_for = |key: &HoldKey| held_mc.get(key).copied().unwrap_or(0);
+        let global = limits.global.map(|limit| {
+            (
+                self.global.spend_usd(now),
+                HoldKey::Global,
+                limit,
+                BudgetDimension::Global,
+                "global".to_owned(),
+            )
+        });
+        let model = limits.per_model.get(ctx.model).map(|&limit| {
+            (
+                Self::entry_spend(&self.per_model, ctx.model, now),
+                HoldKey::Model(ctx.model.to_owned()),
+                limit,
+                BudgetDimension::Model(ctx.model.to_owned()),
+                format!("model:{}", ctx.model),
+            )
+        });
+        let tenant = ctx.tenant_id.and_then(|tenant| {
+            limits.per_tenant.get(tenant).map(|&limit| {
+                (
+                    Self::entry_spend(&self.per_tenant, tenant, now),
+                    HoldKey::Tenant(tenant.to_owned()),
+                    limit,
+                    BudgetDimension::Tenant(tenant.to_owned()),
+                    format!("tenant:{tenant}"),
+                )
+            })
+        });
+        let user = ctx.user_id.and_then(|user| {
+            limits.per_user.get(user).map(|&limit| {
+                (
+                    Self::entry_spend(&self.per_user, user, now),
+                    HoldKey::User(user.to_owned()),
+                    limit,
+                    BudgetDimension::User(user.to_owned()),
+                    format!("user:{user}"),
+                )
+            })
+        });
+        let api_key = ctx.api_key_id.and_then(|key| {
+            limits.per_api_key.get(key).map(|&limit| {
+                (
+                    Self::entry_spend(&self.per_api_key, key, now),
+                    HoldKey::ApiKey(key.to_owned()),
+                    limit,
+                    BudgetDimension::ApiKey(key.to_owned()),
+                    format!("api_key:{key}"),
+                )
+            })
+        });
+
+        [global, model, tenant, user, api_key].into_iter().flatten().find_map(
+            |(spend, key, limit, dimension, label)| {
+                Self::reserve_exceeded(spend, held_for(&key), estimate_mc, limit, dimension, &label)
+            },
+        )
+    }
+
+    /// Add `ctx`'s cost to every registered spend dimension.
+    fn add_spend(&self, ctx: &CostRecordContext<'_>) {
+        let now = ctx.timestamp;
+        self.global.add(ctx.cost_usd, now);
+        Self::entry_add(&self.per_model, ctx.model, ctx.cost_usd, self.window, now);
+        if let Some(tenant) = ctx.tenant_id {
+            Self::entry_add(&self.per_tenant, tenant, ctx.cost_usd, self.window, now);
+        }
+        if let Some(user) = ctx.user_id {
+            self.entry_add_capped(&self.per_user, "user", user, ctx.cost_usd, now);
+        }
+        if let Some(key) = ctx.api_key_id {
+            self.entry_add_capped(&self.per_api_key, "api_key", key, ctx.cost_usd, now);
+        }
+    }
+
+    /// Emit the spend metric for `ctx`. Kept out of the admission lock.
+    fn record_metrics(&self, ctx: &CostRecordContext<'_>) {
+        #[cfg(feature = "otel")]
+        {
+            use crate::tower::metrics;
+            let (label_user, label_key) = super::tracked_principal_labels(
+                self.budget_metrics_labels,
+                ctx.user_id,
+                ctx.api_key_id,
+                &self.labelled_principals,
+                self.max_principal_entries,
+            );
+            metrics::record_budget_spend(
+                ctx.model,
+                ctx.provider,
+                ctx.tenant_id,
+                label_user,
+                label_key,
+                ctx.cost_usd,
+            );
+        }
+        #[cfg(not(feature = "otel"))]
+        let _ = ctx;
+    }
 }
 
 impl BudgetLedger for InMemoryBudgetLedger {
     fn record<'a>(&'a self, ctx: &'a CostRecordContext<'a>) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
-            let now = ctx.timestamp;
-            self.global.add(ctx.cost_usd, now);
-            Self::entry_add(&self.per_model, ctx.model, ctx.cost_usd, self.window, now);
-            if let Some(tenant) = ctx.tenant_id {
-                Self::entry_add(&self.per_tenant, tenant, ctx.cost_usd, self.window, now);
-            }
-            if let Some(user) = ctx.user_id {
-                self.entry_add_capped(&self.per_user, "user", user, ctx.cost_usd, now);
-            }
-            if let Some(key) = ctx.api_key_id {
-                self.entry_add_capped(&self.per_api_key, "api_key", key, ctx.cost_usd, now);
-            }
-
-            #[cfg(feature = "otel")]
-            {
-                use crate::tower::metrics;
-                let (label_user, label_key) = super::tracked_principal_labels(
-                    self.budget_metrics_labels,
-                    ctx.user_id,
-                    ctx.api_key_id,
-                    &self.labelled_principals,
-                    self.max_principal_entries,
-                );
-                metrics::record_budget_spend(
-                    ctx.model,
-                    ctx.provider,
-                    ctx.tenant_id,
-                    label_user,
-                    label_key,
-                    ctx.cost_usd,
-                );
-            }
+            self.add_spend(ctx);
+            self.record_metrics(ctx);
         })
     }
 
@@ -406,5 +647,102 @@ impl BudgetLedger for InMemoryBudgetLedger {
             limits_per_api_key: limits.per_api_key.clone(),
             limits_per_tenant: limits.per_tenant.clone(),
         }
+    }
+
+    fn reserved_usd(&self, ctx: &CostCheckContext<'_>) -> f64 {
+        let admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let held = Self::hold_keys(ctx)
+            .iter()
+            .filter_map(|key| admission.held_mc.get(key))
+            .copied()
+            .max()
+            .unwrap_or(0);
+        microcents_to_usd(held)
+    }
+
+    fn reserve<'a>(
+        &'a self,
+        ctx: &'a CostCheckContext<'a>,
+        estimate_usd: f64,
+    ) -> Pin<Box<dyn Future<Output = Reservation> + Send + 'a>> {
+        Box::pin(async move {
+            let now = ctx.timestamp;
+            let estimate_mc = usd_to_microcents(estimate_usd);
+            // ~keep The lock is held only across synchronous work; no await may sit between the
+            // ~keep headroom check and the hold it authorises.
+            let mut admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let limits = self.limits.load_full();
+
+            if let Some(verdict) = self.reserve_verdict(&limits, ctx, &admission.held_mc, estimate_mc, now) {
+                return Reservation::rejected(verdict, estimate_usd);
+            }
+
+            let id = self.next_reservation_id.fetch_add(1, Ordering::Relaxed);
+            let keys = Self::hold_keys(ctx);
+            for key in &keys {
+                let total = admission.held_mc.entry(key.clone()).or_insert(0);
+                *total = total.saturating_add(estimate_mc);
+            }
+            // ~keep Stored under the same lock the check ran under but read only by the test
+            // ~keep helper; settlement looks the hold up by id through `take_hold`.
+            self.holds.insert(id, HeldReservation { estimate_mc, keys });
+            drop(admission);
+            Reservation::attributed(id, estimate_usd, ctx)
+        })
+    }
+
+    fn settle<'a>(
+        &'a self,
+        reservation: Reservation,
+        actual_usd: Option<f64>,
+        usage: Option<Usage>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let (id, estimate_usd, verdict, attribution) = reservation.into_parts();
+            if matches!(verdict, BudgetVerdict::Reject { .. }) {
+                return;
+            }
+            let Some(id) = id else {
+                return;
+            };
+            if attribution.is_none() {
+                // ~keep A hand-built `Reservation::held` carries no attribution; discharge its
+                // ~keep hold without recording, so it cannot pin headroom forever.
+                let mut admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let _ = self.take_hold(&mut admission, id);
+                return;
+            }
+            // ~keep Nothing was estimated and nothing was observed: recording zero would only
+            // ~keep create empty spend entries, one per principal, for an unpriced call.
+            let Some(cost_usd) = actual_usd.or((estimate_usd > 0.0).then_some(estimate_usd)) else {
+                let mut admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let _ = self.take_hold(&mut admission, id);
+                return;
+            };
+            let attribution = attribution.expect("checked above");
+            let ctx = attribution.record_context(cost_usd, usage.as_ref());
+            // ~keep Remove the hold and record its spend under one lock: a reservation that
+            // ~keep interleaved here must see either the hold or the recorded cost, never neither.
+            {
+                let mut admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if self.take_hold(&mut admission, id).is_none() {
+                    // ~keep Settlement is exactly-once by contract; a release that raced this
+                    // ~keep settle already discharged the hold, so there is nothing to charge.
+                    tracing::debug!(reservation = id, "budget ledger: reservation already discharged");
+                    return;
+                }
+                self.add_spend(&ctx);
+            }
+            self.record_metrics(&ctx);
+        })
+    }
+
+    fn release<'a>(&'a self, reservation: Reservation) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            if let Some(id) = reservation.id() {
+                let mut admission = self.admission.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let _ = self.take_hold(&mut admission, id);
+            }
+        })
     }
 }
