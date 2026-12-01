@@ -62,6 +62,9 @@ pub struct ProxyServer {
     watch_mode: WatchMode,
     key_resolver_override: Option<Arc<dyn liter_llm::tenant::KeyResolver>>,
     usage_sink: Option<Arc<dyn liter_llm::observability::UsageSinkErased>>,
+    budget_ledger: Option<Arc<dyn liter_llm::tower::BudgetLedger>>,
+    rate_limit_store: Option<Arc<dyn liter_llm::tower::RateLimitStore>>,
+    budget_window: Duration,
     readiness_probes: Vec<Arc<dyn ReadinessProbe>>,
     secret_managers: Vec<(String, Arc<dyn secrets::SecretManager>)>,
     layers: Vec<(Option<String>, LayerHook)>,
@@ -77,6 +80,9 @@ impl ProxyServer {
             watch_mode: WatchMode::Off,
             key_resolver_override: None,
             usage_sink: None,
+            budget_ledger: None,
+            rate_limit_store: None,
+            budget_window: tenant_limit::CALENDAR_MONTH_APPROXIMATION,
             readiness_probes: Vec::new(),
             secret_managers: Vec::new(),
             layers: Vec::new(),
@@ -99,6 +105,46 @@ impl ProxyServer {
     #[must_use]
     pub fn with_key_resolver(mut self, resolver: Arc<dyn liter_llm::tenant::KeyResolver>) -> Self {
         self.key_resolver_override = Some(resolver);
+        self
+    }
+
+    /// Use `ledger` for per-virtual-key spend instead of the default in-memory
+    /// ledger.
+    ///
+    /// A shared ledger — Redis, a database, a sidecar — lets several proxy
+    /// replicas enforce one per-key budget instead of one each. The supplied
+    /// ledger owns its limits and window: `[[keys]].budget_limit` and config
+    /// reloads do not configure it, while `with_budget_window` applies only to
+    /// the default ledger. Every proxy request carrying a tenant id still
+    /// reserves and settles against it.
+    #[must_use]
+    pub fn with_budget_ledger(mut self, ledger: Arc<dyn liter_llm::tower::BudgetLedger>) -> Self {
+        self.budget_ledger = Some(ledger);
+        self
+    }
+
+    /// Count per-virtual-key rpm/tpm in `store` instead of each replica's
+    /// in-process map.
+    ///
+    /// A shared store lets several replicas enforce one per-key rate limit
+    /// instead of multiplying each limit by the replica count. Hot-reloaded
+    /// `[[keys]]` limits are pushed to the store on every acquire, so changing
+    /// them needs no restart. The realtime session-start gate consults the same
+    /// store as unary traffic.
+    #[must_use]
+    pub fn with_rate_limit_store(mut self, store: Arc<dyn liter_llm::tower::RateLimitStore>) -> Self {
+        self.rate_limit_store = Some(store);
+        self
+    }
+
+    /// Set the sliding window of the default per-key budget ledger.
+    ///
+    /// Defaults to a 30-day calendar-month approximation. Ignored when
+    /// [`ProxyServer::with_budget_ledger`] supplies a ledger, because that
+    /// ledger owns its window.
+    #[must_use]
+    pub fn with_budget_window(mut self, window: Duration) -> Self {
+        self.budget_window = window;
         self
     }
 
@@ -299,12 +345,20 @@ impl ProxyServer {
             .await
             .map_err(ProxyServerError::Config)?;
 
+        let mut pool_options = service_pool::ServicePoolOptions::default().with_budget_window(self.budget_window);
+        if let Some(ledger) = self.budget_ledger.clone() {
+            pool_options = pool_options.with_budget_ledger(ledger);
+        }
+        if let Some(store) = self.rate_limit_store.clone() {
+            pool_options = pool_options.with_rate_limit_store(store);
+        }
         let service_pool = Arc::new(
             service_pool::ServicePool::from_config_with_hooks(
                 &effective_config,
                 self.usage_sink.clone(),
                 &self.layers,
                 self.service_factory.as_deref(),
+                pool_options,
             )
             .map_err(ProxyServerError::Config)?,
         );

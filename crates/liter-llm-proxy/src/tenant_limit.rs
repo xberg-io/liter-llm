@@ -55,11 +55,14 @@ use liter_llm::client::BoxFuture;
 use liter_llm::error::{LiterLlmError, Result as LlmResult};
 use liter_llm::tenant::TenantId;
 use liter_llm::tower::types::{LlmRequest, LlmResponse};
-use liter_llm::tower::{
-    BudgetLedger, BudgetSnapshot, BudgetVerdict, CostCheckContext, CostRecordContext, DimensionLimits,
-    InMemoryBudgetLedger, current_cache_is_hit, observe_stream_usage,
-};
+use liter_llm::tower::{RateLimitStore, current_cache_is_hit, observe_stream_usage};
 use liter_llm::types::Usage;
+
+mod budget;
+mod store;
+
+pub(crate) use budget::CALENDAR_MONTH_APPROXIMATION;
+pub use budget::PerKeyBudgetLedger;
 
 use crate::auth::MASTER_TENANT_ID;
 use crate::auth::key_store::resolved_tenant_id;
@@ -90,7 +93,7 @@ pub fn build_key_limits(keys: &[VirtualKeyConfig]) -> HashMap<TenantId, KeyLimit
 /// keys, in the `String`-keyed shape `DimensionLimits::per_tenant` expects.
 ///
 /// ~keep Same resolution as `build_key_limits`, for the same fail-open reason.
-fn build_budget_limits(keys: &[VirtualKeyConfig]) -> HashMap<String, f64> {
+pub(super) fn build_budget_limits(keys: &[VirtualKeyConfig]) -> HashMap<String, f64> {
     keys.iter()
         .filter_map(|k| {
             k.budget_limit
@@ -141,6 +144,7 @@ pub struct KeyLimitLayer {
     limits: Arc<ArcSwap<HashMap<TenantId, KeyLimits>>>,
     window: Duration,
     state: Arc<DashMap<TenantId, TenantWindow>>,
+    store: Option<Arc<dyn RateLimitStore>>,
     charge_cache_hits: bool,
 }
 
@@ -153,8 +157,59 @@ impl KeyLimitLayer {
             limits: Arc::new(ArcSwap::from_pointee(limits)),
             window: Duration::from_secs(60),
             state: Arc::new(DashMap::new()),
+            store: None,
             charge_cache_hits: false,
         }
+    }
+
+    /// Count requests and tokens in `store` instead of this layer's in-process
+    /// `DashMap`.
+    ///
+    /// Pass the same `Arc` to several replicas — or to a store an external
+    /// service backs — so a virtual key's rpm/tpm cap is enforced once for the
+    /// deployment instead of once per replica. Limits are still resolved from
+    /// the live (hot-reloadable) map and handed to the store on every
+    /// `acquire`, so [`KeyLimitLayer::update_limits`] keeps working.
+    ///
+    /// The unary path and [`KeyLimitLayer::check_and_reserve_shared`] consult
+    /// the store; the synchronous [`KeyLimitLayer::check_and_reserve`] helper
+    /// always uses the in-process window.
+    #[must_use]
+    pub(crate) fn with_store(mut self, store: Arc<dyn RateLimitStore>) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    /// Layer a service whose rpm/tpm checks go through the configured store.
+    ///
+    /// Call this instead of the [`Layer`] impl when
+    /// [`KeyLimitLayer::with_store`] was used: the resulting service does not
+    /// carry the in-process window and therefore requires a `Clone` inner
+    /// service to await the store's admission before dispatch.
+    ///
+    /// # Panics
+    ///
+    /// Panics when no store was configured. Callers must check
+    /// [`KeyLimitLayer::has_store`] first, as `ServicePool` does.
+    #[must_use]
+    pub(crate) fn layer_store_backed<S>(&self, inner: S) -> store::StoreKeyLimitService<S> {
+        store::StoreKeyLimitService::new(
+            inner,
+            Arc::clone(&self.limits),
+            self.window,
+            Arc::clone(
+                self.store
+                    .as_ref()
+                    .expect("layer_store_backed requires a store; call has_store first"),
+            ),
+            self.charge_cache_hits,
+        )
+    }
+
+    /// Whether a [`RateLimitStore`] backs this layer.
+    #[must_use]
+    pub(crate) fn has_store(&self) -> bool {
+        self.store.is_some()
     }
 
     /// Count a cache hit's stored tokens against the key's tpm window.
@@ -177,6 +232,11 @@ impl KeyLimitLayer {
     }
 }
 
+/// Layer for the default in-process window.
+///
+/// A layer configured with `KeyLimitLayer::with_store` must be layered with
+/// `KeyLimitLayer::layer_store_backed` instead; this impl never consults a
+/// store.
 impl<S> Layer<S> for KeyLimitLayer {
     type Service = KeyLimitService<S>;
 
@@ -261,9 +321,37 @@ impl KeyLimitLayer {
     pub fn check_and_reserve(&self, tenant_id: &TenantId) -> LlmResult<()> {
         check_and_reserve_rpm_tpm(&self.limits, self.window, &self.state, tenant_id)
     }
+
+    /// Check and reserve one request against `tenant_id`'s window, consulting
+    /// the configured [`RateLimitStore`] when one is set.
+    ///
+    /// This is the store-aware counterpart of
+    /// [`KeyLimitLayer::check_and_reserve`], used by
+    /// `ServicePool::check_realtime_session_start`. Unlike the synchronous
+    /// helper it shares counters with store-backed unary traffic, so a session
+    /// establishment consumes the same cross-replica rpm window a request does.
+    ///
+    /// # Errors
+    /// Returns [`LiterLlmError::RateLimited`] once the tenant's window is
+    /// exhausted, or [`LiterLlmError::InternalError`] when the store fails —
+    /// admission is fail-closed.
+    pub async fn check_and_reserve_shared(&self, tenant_id: &TenantId) -> LlmResult<()> {
+        let Some(store) = &self.store else {
+            return self.check_and_reserve(tenant_id);
+        };
+        if tenant_id.as_ref() == MASTER_TENANT_ID {
+            return Ok(());
+        }
+        let Some(limits) = self.limits.load().get(tenant_id).copied() else {
+            return Ok(());
+        };
+
+        store::acquire_key_window(store, tenant_id, limits, self.window).await
+    }
 }
 
-/// Tower [`Service`] produced by [`KeyLimitLayer`].
+/// Tower [`Service`] produced by [`KeyLimitLayer`] for the default in-process
+/// window.
 pub struct KeyLimitService<S> {
     inner: S,
     limits: Arc<ArcSwap<HashMap<TenantId, KeyLimits>>>,
@@ -367,89 +455,12 @@ fn record_tokens(
     }
 }
 
-/// Calendar-month sliding-window budget in USD, per virtual key.
-///
-/// `VirtualKeyConfig::budget_limit` used to feed a process-lifetime counter
-/// in [`KeyLimitService`] that never rolled over and never reset. This ledger
-/// implements `liter_llm::tower::BudgetLedger` by delegating every call to a
-/// real `liter_llm::tower::InMemoryBudgetLedger`, keyed on the `per_tenant`
-/// dimension with a 30-day window — a calendar-month approximation, matching
-/// the convention `InMemoryBudgetLedger::from_config` already documents for
-/// the core crate's own legacy `BudgetConfig` path.
-///
-/// Pair with `liter_llm::tower::BudgetLedgerLayer` in the Tower stack; see
-/// `service_pool::build_service_stack`.
-pub struct PerKeyBudgetLedger {
-    inner: InMemoryBudgetLedger,
-}
-
-/// Calendar-month approximation used for the default per-key budget window.
-const CALENDAR_MONTH_APPROXIMATION: Duration = Duration::from_secs(30 * 24 * 3600);
-
-impl PerKeyBudgetLedger {
-    /// Build a ledger from the configured virtual keys, using the default
-    /// 30-day (calendar-month approximation) window.
-    #[must_use]
-    pub fn new(keys: &[VirtualKeyConfig]) -> Self {
-        Self::new_with_window(keys, CALENDAR_MONTH_APPROXIMATION)
-    }
-
-    /// Build a ledger with an explicit window. Exposed at `pub(crate)` so
-    /// tests can prove rollover behaviour without waiting 30 real days.
-    #[must_use]
-    pub(crate) fn new_with_window(keys: &[VirtualKeyConfig], window: Duration) -> Self {
-        Self {
-            inner: Self::build_ledger(keys, window),
-        }
-    }
-
-    fn build_ledger(keys: &[VirtualKeyConfig], window: Duration) -> InMemoryBudgetLedger {
-        let limits = DimensionLimits {
-            per_tenant: build_budget_limits(keys),
-            ..Default::default()
-        };
-        InMemoryBudgetLedger::new(limits, window)
-    }
-
-    /// Replace the live per-key budget limits, taking effect for every
-    /// request handled after this call returns — no `ServicePool` rebuild
-    /// needed.
-    ///
-    /// Delegates to `InMemoryBudgetLedger::update_limits`, which swaps only
-    /// the configured caps and leaves accumulated month-to-date spend
-    /// untouched — a config reload no longer resets a tenant's budget.
-    pub fn update_limits(&self, keys: &[VirtualKeyConfig]) {
-        let limits = DimensionLimits {
-            per_tenant: build_budget_limits(keys),
-            ..Default::default()
-        };
-        self.inner.update_limits(limits);
-    }
-}
-
-impl BudgetLedger for PerKeyBudgetLedger {
-    fn record<'a>(
-        &'a self,
-        ctx: &'a CostRecordContext<'a>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
-        self.inner.record(ctx)
-    }
-
-    fn check<'a>(
-        &'a self,
-        ctx: &'a CostCheckContext<'a>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = BudgetVerdict> + Send + 'a>> {
-        self.inner.check(ctx)
-    }
-
-    fn snapshot(&self) -> BudgetSnapshot {
-        self.inner.snapshot()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use liter_llm::tower::{CacheBackend, CacheConfig, CacheLayer, CacheStateLayer};
+    use liter_llm::tower::{
+        BudgetLedger, BudgetVerdict, CacheBackend, CacheConfig, CacheLayer, CacheStateLayer, CostCheckContext,
+        CostRecordContext,
+    };
     use liter_llm::types::ChatCompletionRequest;
     use liter_llm::types::chat::{ChatCompletionResponse, Choice, FinishReason};
     use liter_llm::types::{AssistantMessage, Usage};
