@@ -35,6 +35,18 @@
 //! known only after it completes, so an admitted call may take the window's
 //! total past its threshold by that call's cost.
 //!
+//! # Upstream limits
+//!
+//! A provider reports its own limits in its replies: `Retry-After` on a 429 or
+//! 503, and quota headers such as `x-ratelimit-remaining-requests`.  The store
+//! learns them through
+//! [`observe_upstream`](RateLimitStore::observe_upstream), and later `acquire`
+//! calls honour them: a provider with no requests or tokens left rejects until
+//! its window resets, and each admitted request or recorded token uses what is
+//! left.  [`ModelRateLimitLayer`] records the `Retry-After` of a returned error
+//! — including one that arrives as an error item inside a chat stream — and
+//! [`observe_provider_headers`] feeds a reply's limit headers to the store.
+//!
 //! # Store failures
 //!
 //! Admission is fail-closed: an `acquire` or `observe` that reports a
@@ -64,7 +76,10 @@ use dashmap::DashMap;
 use tokio::time::Instant;
 use tower::{Layer, Service};
 
-use self::accounting::{SettlingStream, commit_write, dispatch, store_error, write_slot};
+use self::accounting::{
+    SettlingStream, account_response, commit_write, dispatch, record_error_retry_after, store_error, write_slot,
+};
+use self::upstream::UpstreamWindow;
 use super::cache::observe_cache_state;
 use super::cost::observe_stream_usage;
 use super::types::{LlmRequest, LlmResponse};
@@ -77,8 +92,10 @@ use crate::types::Usage;
 
 mod accounting;
 mod contract;
+mod upstream;
 
 pub use contract::assert_rate_limit_store_contract;
+pub use upstream::{ProviderQuota, observe_provider_headers};
 
 /// Configuration for per-model rate limits.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -125,6 +142,8 @@ pub enum RateLimitExceeded {
         /// The configured token cap.
         limit: u64,
     },
+    /// The provider reported that its own limit is reached.
+    Upstream,
 }
 
 /// A [`RateLimitStore`]'s answer to [`RateLimitStore::acquire`].
@@ -199,6 +218,12 @@ pub enum RateLimitStoreError {
 ///   runs sequentially, so test atomic admission and rollover separately.
 /// - A backend failure is reported as [`RateLimitStoreError`], never as a
 ///   decision or a spend total.
+/// - [`observe_upstream`](Self::observe_upstream) records what a provider said
+///   about its own limit for a key.  `acquire` must then reject while the
+///   provider reports no capacity left, with the wait until its window resets,
+///   and use one unit of that report per admitted request or recorded token.
+///   A store that keeps no upstream state leaves the default no-op in place and
+///   admits on its own counters alone.
 ///
 /// # Executor
 ///
@@ -245,6 +270,25 @@ pub trait RateLimitStore: Send + Sync + 'static {
         usd: f64,
         window: Duration,
     ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>>;
+
+    /// Record what the provider reported about its own limit for `key`.
+    ///
+    /// `window` is the layer's window, used when a report says nothing about
+    /// when the provider's window resets.  A store that honours the report
+    /// rejects later acquires while the provider has no capacity left.
+    ///
+    /// The default ignores the report: a store added before upstream limits
+    /// existed keeps admitting on its own counters.  [`InMemoryRateLimitStore`]
+    /// implements it.
+    #[cfg_attr(alef, alef(skip))]
+    fn observe_upstream<'a>(
+        &'a self,
+        _key: &'a str,
+        _quota: ProviderQuota,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// Interval counters for one key's fixed window.
@@ -293,6 +337,7 @@ impl ModelRateState {
 pub struct InMemoryRateLimitStore {
     models: DashMap<(String, Duration), ModelRateState>,
     spend: DashMap<(String, Duration), CostWindow>,
+    upstream: DashMap<String, UpstreamWindow>,
 }
 
 impl InMemoryRateLimitStore {
@@ -312,6 +357,17 @@ impl RateLimitStore for InMemoryRateLimitStore {
         window: Duration,
     ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
         Box::pin(async move {
+            let now = Instant::now();
+            // ~keep Hold the provider report across the local check so a remaining
+            // ~keep count of one cannot admit two concurrent callers.
+            let mut upstream = self.upstream.get_mut(key);
+            if let Some(report) = upstream.as_mut() {
+                report.refresh(now);
+                if let Some((exceeded, retry_after)) = report.rejection(now) {
+                    return Ok(RateLimitDecision::Reject { exceeded, retry_after });
+                }
+            }
+
             // ~keep The entry guard makes reset-check-increment atomic, so
             // ~keep concurrent callers cannot both slip under the cap.
             let mut entry = self
@@ -338,6 +394,9 @@ impl RateLimitStore for InMemoryRateLimitStore {
                 });
             }
 
+            if let Some(report) = upstream.as_mut() {
+                report.consume_request(window, now);
+            }
             entry.request_count += 1;
             Ok(RateLimitDecision::Admit)
         })
@@ -354,6 +413,27 @@ impl RateLimitStore for InMemoryRateLimitStore {
                 entry.maybe_reset(window);
                 entry.token_count += tokens;
             }
+            if let Some(mut report) = self.upstream.get_mut(key) {
+                report.consume_tokens(tokens, window, Instant::now());
+            }
+            Ok(())
+        })
+    }
+
+    fn observe_upstream<'a>(
+        &'a self,
+        key: &'a str,
+        quota: ProviderQuota,
+        window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
+        Box::pin(async move {
+            if quota.is_empty() {
+                return Ok(());
+            }
+            self.upstream
+                .entry(key.to_owned())
+                .or_default()
+                .apply(quota, window, Instant::now());
             Ok(())
         })
     }
@@ -506,52 +586,18 @@ where
             }
 
             let (resp, served_from_cache) = observe_cache_state(inner.call(req)).await;
-            let resp = resp?;
+            let resp = match resp {
+                Ok(resp) => resp,
+                Err(error) => {
+                    record_error_retry_after(&store, &key, &error, config.window).await;
+                    return Err(error);
+                }
+            };
             // ~keep A hit carries the usage stored with the cache entry, which no provider
             // ~keep call billed; recording it again would drain the token window per hit.
             let cache_hit = served_from_cache && !charge_cache_hits;
-
-            match resp {
-                // ~keep LlmResponse::usage() always returns None for ChatStream; record once the stream
-                // ~keep completes instead of silently skipping every streamed request's token count.
-                LlmResponse::ChatStream(stream) => {
-                    let slot = write_slot();
-                    let callback_slot = Arc::clone(&slot);
-                    let store = Arc::clone(&store);
-                    let key = key.clone();
-                    let window = config.window;
-                    let stream_runtime = runtime.clone();
-                    let observed = observe_stream_usage(stream, move |usage| {
-                        let Some(usage) = usage else { return };
-                        let tokens = usage.prompt_tokens + usage.completion_tokens;
-                        // ~keep The callback is synchronous and also runs while an
-                        // ~keep abandoned stream drains, so the write starts here and the
-                        // ~keep stream wrapper settles it once the stream ends.
-                        let tokens_record = Box::pin(record_tokens(Arc::clone(&store), key.clone(), tokens, window));
-                        dispatch(&callback_slot, tokens_record, stream_runtime.as_ref());
-                    });
-                    Ok(LlmResponse::ChatStream(Box::pin(SettlingStream::new(observed, slot))))
-                }
-                other => {
-                    if !cache_hit && let Some(usage) = other.usage() {
-                        let tokens = usage.prompt_tokens + usage.completion_tokens;
-                        let tokens_record = Box::pin(record_tokens(Arc::clone(&store), key, tokens, config.window));
-                        commit_write(tokens_record, runtime.as_ref()).await;
-                    }
-                    Ok(other)
-                }
-            }
+            account_response(resp, &store, key, config.window, cache_hit, runtime).await
         })
-    }
-}
-
-/// Add `tokens` to `key`'s window, logging a store failure.
-///
-/// The response already reached the caller, so a failed token write has nowhere
-/// to be returned; the call stands and the shortfall is reported in the log.
-async fn record_tokens(store: Arc<dyn RateLimitStore>, key: String, tokens: u64, window: Duration) {
-    if let Err(error) = store.record(&key, tokens, window).await {
-        tracing::warn!(%error, "rate limit store: token accounting failed");
     }
 }
 
@@ -574,6 +620,9 @@ fn rate_limited_error(
                 "model {model} exceeded {limit} tokens per {:.0}s window",
                 window.as_secs_f64()
             )
+        }
+        RateLimitExceeded::Upstream => {
+            format!("provider reports no capacity left for model {model}")
         }
     };
     LiterLlmError::RateLimited {

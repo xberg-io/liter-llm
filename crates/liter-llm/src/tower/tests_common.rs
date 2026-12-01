@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures_core::Stream;
 
@@ -172,18 +173,25 @@ impl LlmClient for StreamingClient {
 /// A serializable subset of [`LiterLlmError`] variants used in tests.
 /// `LiterLlmError` is not `Clone`, so we store an enum of the variants we care about.
 pub enum LiterLlmErrorKind {
-    RateLimited { message: String },
-    ServiceUnavailable { message: String },
+    RateLimited {
+        message: String,
+        retry_after: Option<Duration>,
+    },
+    ServiceUnavailable {
+        message: String,
+    },
     Timeout,
-    Authentication { message: String },
+    Authentication {
+        message: String,
+    },
 }
 
 impl LiterLlmErrorKind {
     pub fn to_error(&self) -> LiterLlmError {
         match self {
-            Self::RateLimited { message } => LiterLlmError::RateLimited {
+            Self::RateLimited { message, retry_after } => LiterLlmError::RateLimited {
                 message: message.clone(),
-                retry_after: None,
+                retry_after: *retry_after,
             },
             Self::ServiceUnavailable { message } => LiterLlmError::ServiceUnavailable {
                 message: message.clone(),
@@ -205,6 +213,8 @@ impl LiterLlmErrorKind {
 pub struct MockClient {
     /// When set, `chat` returns this error instead of the canned response.
     chat_error: Option<Arc<LiterLlmErrorKind>>,
+    /// When set, `chat_stream` yields this error as its only item.
+    stream_error: Option<Arc<LiterLlmErrorKind>>,
     /// Number of times `chat` / `chat_stream` has been called.
     pub call_count: Arc<AtomicUsize>,
 }
@@ -263,6 +273,7 @@ impl MockClient {
     fn new_with_error(error: Option<LiterLlmErrorKind>) -> Self {
         Self {
             chat_error: error.map(Arc::new),
+            stream_error: None,
             call_count: Arc::new(AtomicUsize::new(0)),
         }
     }
@@ -274,7 +285,30 @@ impl MockClient {
     pub fn failing_rate_limited() -> Self {
         Self::new_with_error(Some(LiterLlmErrorKind::RateLimited {
             message: "too many requests".into(),
+            retry_after: None,
         }))
+    }
+
+    /// A 429 that carries the provider's `Retry-After`.
+    pub fn failing_rate_limited_for(retry_after: Duration) -> Self {
+        Self::new_with_error(Some(LiterLlmErrorKind::RateLimited {
+            message: "too many requests".into(),
+            retry_after: Some(retry_after),
+        }))
+    }
+
+    /// A streaming call that fails inside the stream with the provider's
+    /// `Retry-After`, as a mid-stream rate-limit event does.
+    pub fn failing_stream_rate_limited_for(retry_after: Duration) -> Self {
+        let kind = LiterLlmErrorKind::RateLimited {
+            message: "too many requests".into(),
+            retry_after: Some(retry_after),
+        };
+        Self {
+            chat_error: None,
+            stream_error: Some(Arc::new(kind)),
+            call_count: Arc::new(AtomicUsize::new(0)),
+        }
     }
 
     pub fn failing_service_unavailable() -> Self {
@@ -307,8 +341,14 @@ impl LlmClient for MockClient {
         _req: ChatCompletionRequest,
     ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
         self.call_count.fetch_add(1, Ordering::SeqCst);
+        let stream_error = self.stream_error.clone();
         Box::pin(async move {
-            let stream: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(EmptyStream);
+            let stream: BoxStream<'static, Result<ChatCompletionChunk>> = match stream_error {
+                Some(kind) => Box::pin(VecStream {
+                    items: std::collections::VecDeque::from([Err(kind.to_error())]),
+                }),
+                None => Box::pin(EmptyStream),
+            };
             Ok(stream)
         })
     }
