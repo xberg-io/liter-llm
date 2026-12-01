@@ -495,6 +495,19 @@ fn validate_copilot_urls(
     api_key_url: &str,
 ) -> Result<(), LiterLlmError> {
     for url in [device_code_url, access_token_url, api_key_url] {
+        // ~keep The metadata exemption exists for the built-in metadata clients, not for
+        // ~keep caller-configured endpoints: the metadata service ignores the path, so any
+        // ~keep URL on that origin reaches it.
+        if url::Url::parse(url)
+            .ok()
+            .and_then(|parsed| parsed.host_str().and_then(|host| host.parse::<std::net::IpAddr>().ok()))
+            .is_some_and(crate::provider::outbound_policy::is_well_known_metadata)
+        {
+            return Err(LiterLlmError::OutboundForbidden {
+                url: "<credential endpoint>".to_owned(),
+                reason: "credential endpoints must not target the cloud metadata service".to_owned(),
+            });
+        }
         crate::provider::validate_outbound_url_sync(url)?;
     }
     Ok(())
