@@ -493,6 +493,10 @@ ist = "ist"
 [[crates]]
 name = "liter-llm"
 core_import = "liter_llm"
+# ~keep Generated shims still call `guardrail::registry::clear`, which is deprecated
+# ~keep until the next major removes the process-global registry. Without this the
+# ~keep generated Rust crates fail the workspace clippy gate's `-D warnings`.
+crate_attributes = ["allow(deprecated)"]
 sources = [
   "crates/liter-llm/src/error.rs",
   "crates/liter-llm/src/bindings.rs",

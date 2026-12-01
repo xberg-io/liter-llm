@@ -14,6 +14,12 @@
 //! The cache outcome is scoped by [`crate::tower::cache::CacheStateLayer`],
 //! [`crate::tower::hooks::HooksLayer`], or this layer when neither is present.
 //!
+//! # Metrics
+//!
+//! With the `otel` feature this layer also emits `gen_ai.client.cost.usd` to the
+//! process-global meter by default. [`CostTrackingLayer::with_meter`] routes that
+//! observation to a layer-scoped meter instead.
+//!
 //! # Example
 //!
 //! ```rust,ignore
@@ -37,6 +43,7 @@ use tower::Layer;
 use tower::Service;
 
 use super::cache::observe_cache_state;
+use super::metrics::MetricsInstruments;
 use super::types::{LlmRequest, LlmResponse};
 use crate::client::{BoxFuture, BoxStream};
 use crate::cost;
@@ -238,7 +245,23 @@ impl CostTrackingLayer {
     /// the embedded catalog as fallback. See [`PricingSource`].
     #[must_use]
     pub fn with_pricing_source(pricing: Arc<dyn PricingSource>) -> SourcedCostTrackingLayer {
-        SourcedCostTrackingLayer { pricing }
+        SourcedCostTrackingLayer {
+            pricing: Some(pricing),
+            instruments: None,
+        }
+    }
+
+    /// Build a cost-tracking layer that records `gen_ai.client.cost.usd` into
+    /// `meter` instead of the process-global meter installed by
+    /// [`crate::tower::metrics::init_meter`].
+    #[must_use]
+    #[cfg(feature = "otel")]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn with_meter(meter: opentelemetry::metrics::Meter) -> SourcedCostTrackingLayer {
+        SourcedCostTrackingLayer {
+            pricing: None,
+            instruments: Some(MetricsInstruments::new(&meter)),
+        }
     }
 }
 
@@ -246,18 +269,36 @@ impl<S> Layer<S> for CostTrackingLayer {
     type Service = CostTrackingService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        CostTrackingService { inner, pricing: None }
+        CostTrackingService {
+            inner,
+            pricing: None,
+            instruments: None,
+        }
     }
 }
 
-/// Cost-tracking layer that prices responses through a caller-supplied
-/// [`PricingSource`].
+/// Cost-tracking layer configured with an optional [`PricingSource`] and/or a
+/// scoped metrics meter.
 ///
-/// Build with [`CostTrackingLayer::with_pricing_source`]; [`CostTrackingLayer`]
-/// itself stays catalog-only.
+/// Build with [`CostTrackingLayer::with_pricing_source`] and/or
+/// [`CostTrackingLayer::with_meter`]; [`CostTrackingLayer`] itself stays
+/// catalog-only and uses the global meter.
 #[cfg_attr(alef, alef(skip))]
 pub struct SourcedCostTrackingLayer {
-    pricing: Arc<dyn PricingSource>,
+    pricing: Option<Arc<dyn PricingSource>>,
+    instruments: Option<MetricsInstruments>,
+}
+
+impl SourcedCostTrackingLayer {
+    /// Also record `gen_ai.client.cost.usd` into `meter` instead of the
+    /// process-global meter.
+    #[must_use]
+    #[cfg(feature = "otel")]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn with_meter(mut self, meter: opentelemetry::metrics::Meter) -> Self {
+        self.instruments = Some(MetricsInstruments::new(&meter));
+        self
+    }
 }
 
 #[cfg_attr(alef, alef(skip))]
@@ -267,7 +308,8 @@ impl<S> Layer<S> for SourcedCostTrackingLayer {
     fn layer(&self, inner: S) -> Self::Service {
         CostTrackingService {
             inner,
-            pricing: Some(Arc::clone(&self.pricing)),
+            pricing: self.pricing.clone(),
+            instruments: self.instruments.clone(),
         }
     }
 }
@@ -277,6 +319,7 @@ impl<S> Layer<S> for SourcedCostTrackingLayer {
 pub struct CostTrackingService<S> {
     inner: S,
     pricing: Option<Arc<dyn PricingSource>>,
+    instruments: Option<MetricsInstruments>,
 }
 
 impl<S> Clone for CostTrackingService<S>
@@ -287,6 +330,7 @@ where
         Self {
             inner: self.inner.clone(),
             pricing: self.pricing.clone(),
+            instruments: self.instruments.clone(),
         }
     }
 }
@@ -308,6 +352,7 @@ where
         let model = req.model().map(ToOwned::to_owned);
         let operation = req.operation_name();
         let pricing = self.pricing.clone();
+        let instruments = self.instruments.clone();
         let fut = self.inner.call(req);
 
         Box::pin(async move {
@@ -320,6 +365,7 @@ where
             match resp {
                 LlmResponse::ChatStream(stream) => {
                     let model_for_completion = model.clone();
+                    let instruments_for_completion = instruments.clone();
                     let wrapped = observe_stream_usage(stream, move |usage| {
                         record_cost_for_usage(
                             pricing.as_deref(),
@@ -327,13 +373,21 @@ where
                             usage.as_ref(),
                             operation,
                             &span,
+                            instruments_for_completion.as_ref(),
                         );
                     });
                     Ok(LlmResponse::ChatStream(wrapped))
                 }
                 other => {
                     if !cache_hit {
-                        record_cost(pricing.as_deref(), &model, &other, operation, &span);
+                        record_cost(
+                            pricing.as_deref(),
+                            &model,
+                            &other,
+                            operation,
+                            &span,
+                            instruments.as_ref(),
+                        );
                     }
                     Ok(other)
                 }
@@ -350,24 +404,22 @@ fn record_cost(
     resp: &LlmResponse,
     operation: &str,
     span: &tracing::Span,
+    instruments: Option<&MetricsInstruments>,
 ) {
-    record_cost_for_usage(pricing, model.as_deref(), resp.usage(), operation, span);
+    record_cost_for_usage(pricing, model.as_deref(), resp.usage(), operation, span, instruments);
 }
 
 /// Compute and record an estimated cost from an already-extracted `(model,
 /// usage)` pair. Shared by the non-streaming path (`record_cost`, usage
 /// available immediately) and the `ChatStream` completion callback (usage
 /// only known once the stream has been fully consumed).
-// ~keep `operation` is only read by the otel metrics call below, so it is genuinely unused
-// ~keep when that feature is off; the allow is scoped to that case rather than renaming the
-// ~keep parameter, which would obscure its meaning in the enabled build.
-#[cfg_attr(not(feature = "otel"), allow(unused_variables))]
 fn record_cost_for_usage(
     pricing: Option<&dyn PricingSource>,
     model: Option<&str>,
     usage: Option<&Usage>,
     operation: &str,
     span: &tracing::Span,
+    instruments: Option<&MetricsInstruments>,
 ) {
     let Some(model_name) = model else { return };
     let Some(usage) = usage else { return };
@@ -375,12 +427,13 @@ fn record_cost_for_usage(
     if let Some(usd) = cost::usage_cost_with_source(pricing, model_name, usage) {
         span.record("gen_ai.usage.cost", usd);
 
-        #[cfg(feature = "otel")]
-        {
-            // ~keep `model` here may carry a "provider/model" prefix (e.g. "openai/gpt-4"),
-            // ~keep matching the convention MetricsService uses for the `gen_ai.system` label.
-            let system = model_name.split_once('/').map_or("", |(prefix, _)| prefix);
-            crate::tower::metrics::record_cost_usd(system, model_name, operation, usd);
+        // ~keep `model` here may carry a "provider/model" prefix (e.g. "openai/gpt-4"),
+        // ~keep matching the convention MetricsService uses for the `gen_ai.system` label.
+        // ~keep Both branches are no-ops when the `otel` feature is off.
+        let system = model_name.split_once('/').map_or("", |(prefix, _)| prefix);
+        match instruments {
+            Some(instruments) => instruments.record_cost_usd(system, model_name, operation, usd),
+            None => crate::tower::metrics::record_cost_usd(system, model_name, operation, usd),
         }
     }
 }
@@ -1028,6 +1081,7 @@ mod tests {
                 Some(&cache_priced_usage()),
                 "chat",
                 &span,
+                None,
             );
         });
 
@@ -1071,7 +1125,14 @@ mod tests {
         };
         tracing::subscriber::with_default(subscriber, || {
             let span = tracing::info_span!("gen_ai", "gen_ai.usage.cost" = tracing::field::Empty);
-            record_cost_for_usage(Some(&FlatSource), Some(CACHE_PRICED_MODEL), Some(&usage), "chat", &span);
+            record_cost_for_usage(
+                Some(&FlatSource),
+                Some(CACHE_PRICED_MODEL),
+                Some(&usage),
+                "chat",
+                &span,
+                None,
+            );
         });
 
         let recorded = capture
