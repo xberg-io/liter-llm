@@ -781,3 +781,58 @@ async fn per_request_options_reach_a_streaming_call() {
         "a per-call idempotency key must reach a streaming request"
     );
 }
+
+/// A local HTTP server that answers each request after `delay` with a chat reply.
+fn serve_slow_chat(delay: Duration) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the slow server");
+    listener.set_nonblocking(true).expect("nonblocking listener");
+    let base_url = format!("http://{}/v1", listener.local_addr().expect("slow server address"));
+    let listener = tokio::net::TcpListener::from_std(listener).expect("tokio listener");
+    let handle = tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+                let mut request = [0_u8; 4096];
+                let _ = socket.read(&mut request).await;
+                tokio::time::sleep(delay).await;
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{CHAT_REPLY}",
+                    CHAT_REPLY.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+            });
+        }
+    });
+    (base_url, handle)
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn a_per_request_timeout_overrides_the_built_clients_own_timeout() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let (base_url, server) = serve_slow_chat(Duration::from_millis(250));
+    let config = ClientConfigBuilder::new("test-key")
+        .base_url(base_url)
+        .load_env(false)
+        .timeout(Duration::from_millis(100))
+        .max_retries(0)
+        .build();
+    let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
+
+    let reply = client
+        .chat_with(chat_request(), CallOptions::new().with_timeout(Duration::from_secs(2)))
+        .await
+        .expect("a per-request timeout must extend past the client the crate builds");
+    assert_eq!(reply.choices[0].message.text().as_deref(), Some("Hello from the mock"));
+
+    let error = client
+        .chat(chat_request())
+        .await
+        .expect_err("the client default must still end the slower call");
+    assert!(matches!(error, LiterLlmError::Timeout), "{error:?}");
+    server.abort();
+}
