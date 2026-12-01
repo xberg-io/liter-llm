@@ -1668,6 +1668,13 @@ impl DefaultClient {
         if self.hint_pins_provider && !model.contains('/') {
             return Ok(Arc::clone(&self.provider));
         }
+        // ~keep The client's own registry outranks the provider that the model name alone selects:
+        // ~keep this is how one client points a prefix at its own endpoint.
+        if let Some(registry) = self.config.provider_registry()
+            && let Some(claimed) = registry.detect(model)
+        {
+            return Ok(Arc::from(claimed));
+        }
         // ~keep Keep the construction-time provider when it already matches the model.
         if self.provider.matches_model(model) {
             return Ok(Arc::clone(&self.provider));
@@ -1675,7 +1682,8 @@ impl DefaultClient {
         if model.starts_with("bedrock/") {
             return Ok(build_bedrock_provider(&self.config));
         }
-        if let Some(detected) = provider::route_model(model)? {
+        let registry = self.config.provider_registry().map(|registry| registry.as_ref());
+        if let Some(detected) = provider::route_model_with(registry, model)? {
             return Ok(Arc::from(detected));
         }
         Ok(Arc::clone(&self.provider))
@@ -1690,7 +1698,8 @@ impl DefaultClient {
         // ~keep An adapter serves every model, and a `base_url` names the host of a registry
         // ~keep provider's route, so neither case has a model to refuse.
         if self.config.effective_base_url().is_none() && self.config.provider_adapter().is_none() {
-            provider::route_model(model)?;
+            let registry = self.config.provider_registry().map(|registry| registry.as_ref());
+            provider::route_model_with(registry, model)?;
         }
         Ok(())
     }
@@ -2213,7 +2222,7 @@ fn route_hint(config: &ClientConfig, hint: &str) -> Result<Option<Box<dyn Provid
     if config.effective_base_url().is_some() {
         return provider::route_builtin_hint(hint);
     }
-    provider::route_hint(hint)
+    provider::route_hint_in(config.provider_registry().map(|registry| registry.as_ref()), hint)
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
@@ -6815,5 +6824,233 @@ mod cohere_client_tests {
         assert_cohere_rerank_body(&requests[1].0, &requests[1].1);
         assert_eq!(exchange.raw_request, requests[1].1);
         assert_cohere_rerank_reply(&exchange.data);
+    }
+}
+
+#[cfg(all(test, any(feature = "native-http", feature = "wasm-http")))]
+mod provider_registry_tests {
+    use super::*;
+    use crate::provider::{ProviderRegistry, RegisteredProvider};
+
+    /// A minimal adapter: a name, a base URL and OpenAI-shaped URLs.
+    struct StubAdapter {
+        name: &'static str,
+        base_url: &'static str,
+    }
+
+    impl ProviderAdapter for StubAdapter {
+        fn name(&self) -> &str {
+            self.name
+        }
+
+        fn base_url(&self) -> &str {
+            self.base_url
+        }
+
+        fn build_url(&self, endpoint_path: &str, _model: &str) -> String {
+            format!("{}{endpoint_path}", self.base_url)
+        }
+    }
+
+    fn client(registry: Arc<ProviderRegistry>) -> DefaultClient {
+        DefaultClient::new(
+            ClientConfigBuilder::new("test-key").provider_registry(registry).build(),
+            None,
+        )
+        .expect("client construction should succeed")
+    }
+
+    fn acme(name: &str, base_url: &str) -> provider::custom::CustomProviderConfig {
+        provider::custom::CustomProviderConfig::new(name, base_url).with_model_prefix("acme-")
+    }
+
+    /// Revert line: drop the client-registry lookup in `resolve_provider_for_model`, and both
+    /// clients resolve `acme-7b` to the built-in OpenAI provider.
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn two_clients_route_the_same_prefix_to_their_own_registries() {
+        let first = Arc::new(ProviderRegistry::new());
+        first
+            .register(acme("first", "https://first.example/v1"))
+            .expect("registration should succeed");
+        let second = Arc::new(ProviderRegistry::new());
+        second
+            .register(acme("second", "https://second.example/v1"))
+            .expect("registration should succeed");
+
+        let first = client(first);
+        let second = client(second);
+
+        let routed = first
+            .resolve_provider_for_model("acme-7b")
+            .expect("the first client routes the prefix");
+        assert_eq!(routed.name(), "first");
+        assert_eq!(routed.base_url(), "https://first.example/v1");
+
+        let routed = second
+            .resolve_provider_for_model("acme-7b")
+            .expect("the second client routes the prefix");
+        assert_eq!(routed.name(), "second");
+        assert_eq!(routed.base_url(), "https://second.example/v1");
+    }
+
+    /// Revert line: consult the client registry in every client, and a registration leaks into a
+    /// client that has no registry.
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_registration_in_one_registry_leaves_other_clients_on_the_built_in_route() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register(acme("mine", "https://mine.example/v1"))
+            .expect("registration should succeed");
+        let registered = client(Arc::clone(&registry));
+        let plain = DefaultClient::new(ClientConfigBuilder::new("test-key").build(), None)
+            .expect("client construction should succeed");
+
+        let routed = registered
+            .resolve_provider_for_model("acme-7b")
+            .expect("the registry client routes the prefix");
+        assert_eq!(routed.base_url(), "https://mine.example/v1");
+
+        let untouched = plain
+            .resolve_provider_for_model("acme-7b")
+            .expect("an unclaimed model falls back to the construction-time provider");
+        assert_eq!(untouched.name(), "openai", "a client without a registry is unaffected");
+        assert_eq!(
+            plain
+                .resolve_provider_for_model("gpt-4o")
+                .expect("built-in routing")
+                .name(),
+            "openai"
+        );
+        assert!(
+            provider::custom::detect_custom_provider("acme-7b").is_none(),
+            "the registry registration does not reach the process-wide registry"
+        );
+    }
+
+    /// Revert line: route an adapter entry only in the pinned-adapter path, and a model naming the
+    /// adapter's prefix no longer resolves to it on a client without a `provider_adapter`.
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn an_adapter_entry_and_a_config_entry_route_through_the_same_lookup() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register_adapter(Arc::new(StubAdapter {
+                name: "gateway",
+                base_url: "https://gateway.example/v1",
+            }))
+            .expect("adapter registration should succeed");
+        registry
+            .register(acme("acme", "https://acme.example/v1"))
+            .expect("registration should succeed");
+        let client = client(registry);
+
+        let adapter = client
+            .resolve_provider_for_model("gateway/fast-1")
+            .expect("the adapter entry claims its own prefix");
+        assert_eq!(adapter.base_url(), "https://gateway.example/v1");
+        assert_eq!(
+            adapter.strip_model_prefix("gateway/fast-1"),
+            "fast-1",
+            "the adapter's prefix is stripped"
+        );
+
+        let config = client
+            .resolve_provider_for_model("acme-7b")
+            .expect("the config entry claims the prefix it names");
+        assert_eq!(config.base_url(), "https://acme.example/v1");
+
+        let builtin = client
+            .resolve_provider_for_model("gpt-4o")
+            .expect("a model no entry claims keeps its built-in route");
+        assert_eq!(builtin.name(), "openai");
+    }
+
+    /// Revert line: keep `self.provider.matches_model` ahead of the registry lookup, and the
+    /// registry cannot point a built-in model prefix at its own endpoint.
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_registry_entry_outranks_the_built_in_provider_that_the_model_name_selects() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register(
+                provider::custom::CustomProviderConfig::new("gateway", "https://gateway.example/v1")
+                    .with_model_prefix("gpt-"),
+            )
+            .expect("registration should succeed");
+        let client = client(registry);
+
+        let routed = client
+            .resolve_provider_for_model("gpt-4o")
+            .expect("the registry claims the built-in prefix");
+        assert_eq!(routed.name(), "gateway");
+        assert_eq!(routed.base_url(), "https://gateway.example/v1");
+    }
+
+    #[test]
+    fn a_registry_that_does_not_claim_a_model_leaves_the_refusal_alone() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register_adapter(Arc::new(StubAdapter {
+                name: "gateway",
+                base_url: "https://gateway.example/v1",
+            }))
+            .expect("adapter registration should succeed");
+        let client = client(registry);
+
+        let error = match client.resolve_provider_for_model("snowflake/snowflake-arctic") {
+            Err(error) => error,
+            Ok(provider) => panic!("a registry provider with no route is refused, not {}", provider.name()),
+        };
+        assert!(
+            matches!(error, LiterLlmError::BadRequest { status: 400, .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_hint_names_an_adapter_entry_of_the_client_registry() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register_adapter(Arc::new(StubAdapter {
+                name: "acme",
+                base_url: "https://acme.example/v1",
+            }))
+            .expect("adapter registration should succeed");
+        let client = DefaultClient::new(
+            ClientConfigBuilder::new("test-key").provider_registry(registry).build(),
+            Some("acme"),
+        )
+        .expect("the hint names the registry's adapter");
+
+        let routed = client
+            .resolve_provider_for_model("acme/fast-1")
+            .expect("the hinted adapter serves its own prefix");
+        assert_eq!(routed.base_url(), "https://acme.example/v1");
+    }
+
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn the_config_exposes_the_registry_and_lists_its_entries() {
+        let registry = Arc::new(ProviderRegistry::new());
+        registry
+            .register(acme("acme", "https://acme.example/v1"))
+            .expect("registration should succeed");
+        let config = ClientConfigBuilder::new("test-key")
+            .provider_registry(Arc::clone(&registry))
+            .build();
+
+        assert!(Arc::ptr_eq(
+            config.provider_registry().expect("a registry is set"),
+            &registry
+        ));
+        let entry: RegisteredProvider = registry.get("acme").expect("the entry is stored");
+        assert_eq!(entry.name(), "acme");
+        assert!(
+            format!("{registry:?}").contains("acme"),
+            "the debug form names the entries"
+        );
     }
 }

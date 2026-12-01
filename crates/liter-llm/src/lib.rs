@@ -120,8 +120,8 @@ pub use provider::custom::{
     AuthHeaderFormat, CustomProviderConfig, register_custom_provider, unregister_custom_provider,
 };
 pub use provider::{
-    AuthConfig, AuthType, ProviderAdapter, ProviderCapabilities, ProviderConfig, StreamFormat, all_providers,
-    capabilities, complex_provider_names,
+    AuthConfig, AuthType, ProviderAdapter, ProviderCapabilities, ProviderConfig, ProviderRegistry, RegisteredProvider,
+    StreamFormat, all_providers, capabilities, complex_provider_names,
 };
 #[cfg(feature = "tokenizer")]
 pub use tokenizer::{count_request_tokens, count_tokens};
