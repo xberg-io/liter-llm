@@ -24,7 +24,19 @@ use crate::config::{ClassifierConfig, KeywordRuleConfig, ModelEntry, ProxyConfig
 use crate::error::ProxyError;
 use crate::tenant_limit::{KeyLimitLayer, PerKeyBudgetLedger, build_key_limits};
 
-type Bcs = tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>;
+pub(crate) type Bcs = tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>;
+
+/// A type-erased Tower layer applied to one model's assembled stack.
+///
+/// Stored as a closure because [`tower::Layer::layer`] consumes the wrapped
+/// service by value and a trait object cannot express that. Built by
+/// [`crate::ProxyServer::with_layer`] and
+/// [`crate::ProxyServer::with_layer_for`].
+pub(crate) type LayerHook = Box<dyn Fn(Bcs) -> Bcs + Send + Sync>;
+
+/// A type-erased replacement for [`build_client`], used by
+/// [`crate::ProxyServer::with_service_factory`].
+pub(crate) type ClientFactory = dyn Fn(&ModelEntry, &ProxyConfig) -> Result<DefaultClient, String> + Send + Sync;
 
 /// Thread-safe wrapper around `BoxCloneService`.
 ///
@@ -112,6 +124,28 @@ impl ServicePool {
     /// guardrail failure is deliberately fatal — see
     /// [`crate::guardrail::build_registry`].
     pub fn from_config(config: &ProxyConfig, usage_sink: Option<Arc<dyn UsageSinkErased>>) -> Result<Self, String> {
+        Self::from_config_with_hooks(config, usage_sink, &[], None)
+    }
+
+    /// Build a pool with embedder-supplied stack hooks.
+    ///
+    /// `layers` is one registration-ordered list: an entry with `None` applies
+    /// to every model group, an entry with `Some(name)` only to the group whose
+    /// name matches. Each hook wraps the assembled stack outside
+    /// `CacheStateLayer` (see [`build_service_stack`]); later entries wrap
+    /// earlier ones, so the last applicable entry is outermost. `client_factory`
+    /// replaces [`build_client`] for every `[[models]]` entry.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`ServicePool::from_config`], plus any error the supplied
+    /// `client_factory` returns.
+    pub(crate) fn from_config_with_hooks(
+        config: &ProxyConfig,
+        usage_sink: Option<Arc<dyn UsageSinkErased>>,
+        layers: &[(Option<String>, LayerHook)],
+        client_factory: Option<&ClientFactory>,
+    ) -> Result<Self, String> {
         // ~keep Built first, before any client or routing setup: a rejected guardrail
         // ~keep config must abort startup, and failing here costs nothing to unwind.
         let guardrails = crate::guardrail::build_registry(&config.guardrails)?;
@@ -156,13 +190,18 @@ impl ServicePool {
         let mut default_client: Option<Arc<DefaultClient>> = None;
 
         for (name, entries) in &grouped {
-            let (base, client_arc) = build_base_service(entries, config, &routing_strategy)?;
+            let (base, client_arc) = build_base_service(entries, config, &routing_strategy, client_factory)?;
 
             if default_client.is_none() {
                 default_client = Some(Arc::clone(&client_arc));
             }
 
-            let svc = build_service_stack(config, base, usage_sink.clone(), &shared);
+            let model_hooks: Vec<&LayerHook> = layers
+                .iter()
+                .filter(|(model, _)| model.as_deref().is_none_or(|target| target == name))
+                .map(|(_, hook)| hook)
+                .collect();
+            let svc = build_service_stack(config, base, usage_sink.clone(), &shared, &model_hooks);
 
             services.insert(name.clone(), SyncBoxService { inner: Mutex::new(svc) });
             clients.insert(name.clone(), client_arc);
@@ -364,9 +403,10 @@ fn build_base_service(
     entries: &[&ModelEntry],
     config: &ProxyConfig,
     routing_strategy: &RoutingStrategy,
+    client_factory: Option<&ClientFactory>,
 ) -> Result<(Bcs, Arc<DefaultClient>), String> {
     if entries.len() == 1 {
-        let client_arc = Arc::new(build_client(entries[0], config)?);
+        let client_arc = Arc::new(build_client(entries[0], config, client_factory)?);
         let base = deployment_service(Arc::clone(&client_arc), entries[0].provider_model.clone());
         return Ok((base, client_arc));
     }
@@ -374,7 +414,7 @@ fn build_base_service(
     let mut deployments = Vec::with_capacity(entries.len());
     let mut first_client: Option<Arc<DefaultClient>> = None;
     for entry in entries.iter().copied() {
-        let client_arc = Arc::new(build_client(entry, config)?);
+        let client_arc = Arc::new(build_client(entry, config, client_factory)?);
         if first_client.is_none() {
             first_client = Some(Arc::clone(&client_arc));
         }
@@ -562,7 +602,17 @@ fn guard_classifier_credentials(base: Bcs, config: &ProxyConfig) -> Result<Bcs, 
 }
 
 /// Build a `DefaultClient` from a `ModelEntry` and global config defaults.
-fn build_client(entry: &ModelEntry, config: &ProxyConfig) -> Result<DefaultClient, String> {
+///
+/// `client_factory`, when set, replaces this default construction entirely.
+fn build_client(
+    entry: &ModelEntry,
+    config: &ProxyConfig,
+    client_factory: Option<&ClientFactory>,
+) -> Result<DefaultClient, String> {
+    if let Some(factory) = client_factory {
+        return factory(entry, config);
+    }
+
     let api_key = entry.api_key.as_deref().unwrap_or("");
 
     let mut builder = ClientConfigBuilder::new(api_key);
@@ -639,6 +689,7 @@ struct SharedStackState<'a> {
 /// 11. HooksLayer with usage sink (outermost, conditional on `usage_sink.is_some()`)
 /// 12. CacheStateLayer (outermost) so cache hits are visible to the charging layers
 ///     below even when no usage sink is configured.
+/// 13. Embedder layers (outermost of all, one per `with_layer`/`with_layer_for`)
 ///
 /// HooksLayer sits outermost so it observes every request regardless of which
 /// inner layer produces the response (cache hit or live upstream).
@@ -648,11 +699,16 @@ struct SharedStackState<'a> {
 /// still inspected at the `Output` stage instead of replaying content that
 /// bypassed the check, and an `Input` block costs no upstream call. They sit
 /// inside Tracing so a block is still recorded as a request. ~keep
+///
+/// Embedder layers wrap `CacheStateLayer`, so they see every request — cache
+/// hit or live — and can rewrite it before the cache lookup and the response
+/// after it, while every built-in limit still applies underneath.
 fn build_service_stack(
     config: &ProxyConfig,
     base: Bcs,
     usage_sink: Option<Arc<dyn UsageSinkErased>>,
     shared: &SharedStackState<'_>,
+    hooks: &[&LayerHook],
 ) -> Bcs {
     let mut svc: Bcs = base;
 
@@ -746,6 +802,10 @@ fn build_service_stack(
     // ~keep outer scope exists, but `HooksLayer` only does so when a usage sink
     // ~keep is configured.
     svc = tower::util::BoxCloneService::new(CacheStateLayer.layer(svc));
+
+    for hook in hooks {
+        svc = (**hook)(svc);
+    }
 
     svc
 }
@@ -860,7 +920,7 @@ api_key = "sk-test"
     #[test]
     fn model_for_a_provider_without_route_and_without_base_url_is_refused() {
         let config = config_with_unrouted_model("");
-        let message = build_client(&config.models[0], &config)
+        let message = build_client(&config.models[0], &config, None)
             .err()
             .expect("the client must not build");
         assert!(message.contains("failed to build client for model 'm1'"), "{message}");
@@ -877,7 +937,7 @@ api_key = "sk-test"
     #[test]
     fn model_for_a_provider_without_route_builds_with_a_base_url() {
         let config = config_with_unrouted_model("base_url = \"http://127.0.0.1:9/v1\"");
-        build_client(&config.models[0], &config).expect("a base_url lifts the refusal");
+        build_client(&config.models[0], &config, None).expect("a base_url lifts the refusal");
         ServicePool::from_config(&config, None).expect("the pool builds");
     }
 
@@ -1280,8 +1340,8 @@ model = "anthropic/claude-sonnet-4-5"
             "must be the configured Semantic strategy, not a silent RoundRobin default"
         );
 
-        let (_base, _client) =
-            build_base_service(&entries, &config, &routing_strategy).expect("router should build across both entries");
+        let (_base, _client) = build_base_service(&entries, &config, &routing_strategy, None)
+            .expect("router should build across both entries");
     }
 
     /// A `strategy = "embedding"` classifier config must build successfully

@@ -230,7 +230,17 @@ impl ConfigProvider for FileWatchConfigProvider {
                 // ~keep `_watcher` must stay alive for the OS watch to remain active.
                 let _watcher = watcher;
 
-                while let Some(event) = event_rx.recv().await {
+                // ~keep A dropped config receiver must stop this task: otherwise it
+                // ~keep blocks on `recv` and keeps the OS watcher alive forever.
+                loop {
+                    let event = tokio::select! {
+                        () = config_tx.closed() => break,
+                        event = event_rx.recv() => match event {
+                            Some(event) => event,
+                            None => break,
+                        },
+                    };
+
                     let event = match event {
                         Ok(e) => e,
                         Err(err) => {
@@ -346,10 +356,17 @@ async fn etcd_watch_loop(
 ) {
     loop {
         // ~keep Recreate the etcd watch stream on every reconnect attempt.
-        let mut stream = open_watch_stream(&client, &key).await;
+        let Some(mut stream) = open_watch_stream(&client, &key, &tx).await else {
+            return;
+        };
 
         loop {
-            match stream.message().await {
+            let message = tokio::select! {
+                () = tx.closed() => return,
+                message = stream.message() => message,
+            };
+
+            match message {
                 Ok(Some(resp)) => {
                     if !forward_watch_events(&resp, &tx).await {
                         let _ = stream.cancel(resp.watch_id()).await;
@@ -369,7 +386,10 @@ async fn etcd_watch_loop(
         }
 
         // ~keep Interrupted etcd watches emit a fresh snapshot before reconnecting.
-        let resync_config = fetch_resync_snapshot(&client, &key).await;
+        let resync_config = tokio::select! {
+            () = tx.closed() => return,
+            config = fetch_resync_snapshot(&client, &key) => config,
+        };
 
         if let Some((revision, config)) = resync_config
             && tx.send(ConfigEvent::Resync { revision, config }).await.is_err()
@@ -377,23 +397,41 @@ async fn etcd_watch_loop(
             return;
         }
 
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        tokio::select! {
+            () = tx.closed() => return,
+            () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+        }
     }
 }
 
 #[cfg(feature = "etcd-watch")]
 /// Open a prefix watch on `key`, retrying every 5s until it connects.
-async fn open_watch_stream(client: &tokio::sync::Mutex<etcd_client::Client>, key: &str) -> etcd_client::WatchStream {
+///
+/// Returns `None` as soon as the config receiver is dropped, so the task does
+/// not keep retrying for a consumer that no longer exists.
+async fn open_watch_stream(
+    client: &tokio::sync::Mutex<etcd_client::Client>,
+    key: &str,
+    tx: &mpsc::Sender<ConfigEvent>,
+) -> Option<etcd_client::WatchStream> {
     use etcd_client::WatchOptions;
 
     loop {
         let mut guard = client.lock().await;
-        match guard.watch(key, Some(WatchOptions::new().with_prefix())).await {
-            Ok(stream) => return stream,
+        let result = tokio::select! {
+            () = tx.closed() => return None,
+            result = guard.watch(key, Some(WatchOptions::new().with_prefix())) => result,
+        };
+
+        match result {
+            Ok(stream) => return Some(stream),
             Err(err) => {
                 // ~keep As before the split, the client lock is held through the back-off sleep.
                 tracing::warn!("etcd watch connect failed: {err}; retrying in 5s");
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                tokio::select! {
+                    () = tx.closed() => return None,
+                    () = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
+                }
             }
         }
     }
@@ -560,6 +598,34 @@ port = 9000
         assert!(result.is_err(), "invalid TOML should error");
         let err = result.err().expect("is_err was asserted");
         assert!(matches!(err, ConfigError::Parse(_)), "expected Parse, got: {err:?}");
+    }
+
+    #[tokio::test]
+    async fn file_watch_task_exits_when_the_receiver_drops() {
+        let mut file = NamedTempFile::new().expect("temp file");
+        file.write_all(MINIMAL_TOML.as_bytes()).expect("write initial");
+        file.flush().expect("flush initial");
+
+        let provider = FileWatchConfigProvider::new(file.path().to_path_buf());
+        let rx = provider.watch().await.expect("watch");
+        // ~keep Let the spawned provider task start so the baseline is not a race.
+        tokio::task::yield_now().await;
+        let baseline = tokio::runtime::Handle::current().metrics().num_alive_tasks();
+        assert!(baseline >= 1, "the provider spawns a task");
+
+        drop(rx);
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            if tokio::runtime::Handle::current().metrics().num_alive_tasks() < baseline {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the provider task must exit once its receiver drops"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
     }
 
     #[tokio::test]

@@ -9,7 +9,10 @@
 //! | `vault://PATH` | [`HashiCorpVaultProvider`](super::HashiCorpVaultProvider) (feature `secrets-vault`) |
 //!
 //! When no matching scheme is found, the request is forwarded to the
-//! configured default backend using the full name as-is.
+//! configured default backend using the full name as-is. Embedders can register
+//! additional schemes with [`crate::ProxyServer::with_secret_manager`]; any
+//! scheme registered on the builder is routable and usable as an API-key
+//! reference.
 //!
 //! # Rotation warnings
 //!
@@ -110,13 +113,18 @@ impl SecretManagerRegistry {
 
     /// Resolve a potentially-prefixed value as an API key.
     ///
-    /// - If `value` starts with a known scheme (`aws://`, `vault://`, `env://`),
-    ///   fetch it from the registry and return the secret value string.
+    /// - If `value` starts with a built-in scheme (`aws://`, `vault://`,
+    ///   `env://`) or a scheme registered on this registry, fetch it from the
+    ///   matching backend and return the secret value string. The registry
+    ///   lookup is what lets embedder-registered schemes work.
     /// - Otherwise treat `value` as a literal and return it as-is.
     ///
     /// This is the integration point for `ModelEntry::api_key` resolution.
     pub async fn resolve_api_key(&self, value: &str) -> Result<String, SecretError> {
-        if has_secret_scheme(value) {
+        let registered = value
+            .split_once("://")
+            .is_some_and(|(scheme, _)| self.backends.contains_key(scheme));
+        if registered || has_secret_scheme(value) {
             use secrecy::ExposeSecret;
             let sv = self.get(value).await?;
             Ok(sv.value.expose_secret().to_owned())
@@ -262,6 +270,59 @@ mod tests {
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "fetched-value");
+    }
+
+    /// A scheme registered at runtime must be routable, not only the
+    /// built-in `aws`/`vault`/`env` list.
+    #[tokio::test]
+    async fn resolve_api_key_routes_a_registered_custom_scheme() {
+        unsafe {
+            std::env::set_var("LITER_REGISTRY_CUSTOM_KEY_558", "custom-value");
+        }
+
+        let env: Arc<dyn SecretManager> = Arc::new(EnvVarSecretManager::new());
+        let registry = SecretManagerRegistry::builder()
+            .register("custom", Arc::clone(&env))
+            .default_backend(env)
+            .build();
+        let result = registry.resolve_api_key("custom://LITER_REGISTRY_CUSTOM_KEY_558").await;
+
+        unsafe {
+            std::env::remove_var("LITER_REGISTRY_CUSTOM_KEY_558");
+        }
+
+        assert_eq!(result.expect("registered custom scheme must resolve"), "custom-value");
+    }
+
+    #[tokio::test]
+    async fn resolve_api_key_keeps_an_unregistered_scheme_literal() {
+        let registry = make_registry();
+        let value = registry
+            .resolve_api_key("custom://LITER_REGISTRY_SHOULD_NOT_BE_FETCHED_558")
+            .await
+            .expect("a literal must pass through");
+
+        assert_eq!(value, "custom://LITER_REGISTRY_SHOULD_NOT_BE_FETCHED_558");
+    }
+
+    /// Resolving a secret must never log its value.
+    #[traced_test]
+    #[test]
+    fn resolve_api_key_does_not_log_the_secret_value() {
+        const VALUE: &str = "sentinel-secret-value-558";
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let registry = make_registry();
+
+        unsafe {
+            std::env::set_var("LITER_REGISTRY_REDACT_558", VALUE);
+        }
+        let resolved = runtime.block_on(registry.resolve_api_key("env://LITER_REGISTRY_REDACT_558"));
+        unsafe {
+            std::env::remove_var("LITER_REGISTRY_REDACT_558");
+        }
+
+        assert_eq!(resolved.expect("secret must resolve"), VALUE);
+        assert!(!logs_contain(VALUE), "the secret value must never appear in logs");
     }
 
     #[traced_test]

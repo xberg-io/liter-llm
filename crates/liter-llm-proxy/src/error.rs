@@ -135,6 +135,39 @@ impl fmt::Display for ProxyError {
 
 impl std::error::Error for ProxyError {}
 
+/// Errors returned by [`crate::ProxyServer`] while building or serving.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ProxyServerError {
+    /// A model client, guardrail set, file store or other startup component
+    /// could not be built from the configuration.
+    #[error("{0}")]
+    Config(String),
+
+    /// The configured host and port do not form a valid socket address.
+    #[error("{0}")]
+    Address(String),
+
+    /// The listener could not bind to the configured address.
+    #[error("failed to bind {addr}: {source}")]
+    Bind {
+        /// Address the server tried to bind.
+        addr: String,
+        /// Underlying I/O error.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// The listener failed while serving.
+    #[error("server error: {0}")]
+    Serve(#[source] std::io::Error),
+
+    /// The etcd watch provider could not connect.
+    #[cfg(feature = "etcd-watch")]
+    #[error("etcd connect failed: {0}")]
+    Etcd(String),
+}
+
 impl IntoResponse for ProxyError {
     fn into_response(self) -> Response {
         let mut response = (self.status, Json(self.body)).into_response();

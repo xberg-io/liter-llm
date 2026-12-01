@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ProxyServer::with_layer` and `with_layer_for` wrap any Tower layer outside every model's cache state, `with_secret_manager` registers a secret backend under a scheme and resolves model, alias and classifier API keys through it at startup, `with_service_factory` replaces model client construction, and `into_router` returns the router plus its `BackgroundTasks` so the embedder owns the listener (#558).
 - Azure managed identity, workload identity and certificate credential providers, plus a configurable authority host for sovereign clouds (#562).
 - `LiterLlmError::upstream` keeps an HTTP reply's status, provider name, error `code` and `type`, request id, headers and a bounded, redacted body, so an operator can log the provider's own error and quote its request id (#545). A 408 is the exception: it stays the message-only `Timeout`, so `upstream()` returns `None` and only `status_code()` reports the status.
 - `ProxyServer::with_readiness_probe` registers embedder readiness probes that `/readyz` runs alongside the built-in ones, and `[server].drain_delay_secs` keeps the listener accepting after the first shutdown signal (#534).
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `ProxyServer::serve` and `serve_with_shutdown` return the typed `ProxyServerError` instead of `Result<(), String>`, so startup, bind and serve failures can be matched; the CLI already flattens it to a string (#558).
 - **Breaking:** `AssistantMessage` gains `thought_signatures` and `StreamToolCall` gains `thought_signature`. Rust callers that build either struct with an exhaustive literal must initialize the new field (or spread `..Default::default()`), and Java/Kotlin callers see one more record component — Java builds through the generated `builder()`, Kotlin passes the new named argument. Carrying the signatures outside the tool-call id needs the fields, and the 2.8 line accepts these API breaks (#519, #541).
 - **Breaking:** `LlmRequest` stores its identity only in the `TenantContext`: the public `tenant_id` field is gone and the context field is private, so `LlmRequest` struct literals no longer compile. Construct with the associated constructors (or `LlmRequest::from_kind`) and `with_context`/`with_tenant_id`, and read the tenant with `LlmRequest::tenant_id()`. `TenantContext` and `ResolvedKey` gain a `key_id` field and `UsageEvent` gains `user_id` and `api_key_id`, so literals of those types must set the new fields. The 2.8 line accepts these API breaks (#519, #520).
 - **Breaking:** `RateLimitExceeded` gains an `Upstream` variant for a provider-reported limit, so an exhaustive match on it needs a new arm. `RateLimitStore` gains a defaulted `observe_upstream`, so existing custom stores compile unchanged (#560).
@@ -25,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- File and etcd config watch provider tasks now exit when their config receiver drops, releasing the OS watcher or etcd stream after `BackgroundTasks::shutdown` instead of leaking until the next event (#558).
 - `/health/readiness` and `/readyz` now return 503 as soon as the proxy starts draining, and the listener stays open for `[server].drain_delay_secs` (default 0) before graceful shutdown begins, so a load balancer can observe the change instead of only seeing connection errors (#534).
 - Cache keys cover every output-affecting chat request field, and cache keys and idempotency body hashes are derived with SHA-256 instead of ahash; persisted cache and idempotency entries miss once after this upgrade (#521, #529).
 - Carry Gemini 3 function-call `thoughtSignature`s outside the tool-call id: the id stays short enough for other providers, and the signature still goes back on replay (#541).

@@ -45,9 +45,24 @@ pub async fn spawn_watcher(
     service_pool: Arc<ServicePool>,
     cancel: CancellationToken,
 ) {
+    drop(spawn_watcher_with_handle(provider, swap, key_store, service_pool, cancel).await);
+}
+
+/// Like [`spawn_watcher`], but returns the spawned task's handle.
+///
+/// [`crate::ProxyServer::into_router`] uses this so the embedder can stop the
+/// watcher through [`crate::BackgroundTasks`]; dropping the handle still
+/// detaches the task, as [`spawn_watcher`] does.
+pub async fn spawn_watcher_with_handle(
+    provider: Arc<dyn ConfigProvider>,
+    swap: Arc<ArcSwap<ProxyConfig>>,
+    key_store: Arc<KeyStore>,
+    service_pool: Arc<ServicePool>,
+    cancel: CancellationToken,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         run_watcher(provider, swap, key_store, service_pool, cancel).await;
-    });
+    })
 }
 
 async fn run_watcher(
