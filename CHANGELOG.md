@@ -10,10 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `ProxyServer::with_readiness_probe` registers embedder readiness probes that `/readyz` runs alongside the built-in ones, and `[server].drain_delay_secs` keeps the listener accepting after the first shutdown signal (#534).
+- `LlmRequest::with_context` carries a `TenantContext` — tenant, user, API key id and application attributes — shared behind an `Arc` so cloning is cheap, and `UsageEvent` reports the context's `user_id` and `api_key_id`; the proxy builds it from the authenticated key on the HTTP and MCP paths (#520).
 
 ### Changed
 
 - **Breaking:** `AssistantMessage` gains `thought_signatures` and `StreamToolCall` gains `thought_signature`. Rust callers that build either struct with an exhaustive literal must initialize the new field (or spread `..Default::default()`), and Java/Kotlin callers see one more record component — Java builds through the generated `builder()`, Kotlin passes the new named argument. Carrying the signatures outside the tool-call id needs the fields, and the 2.8 line accepts these API breaks (#519, #541).
+- **Breaking:** `LlmRequest` stores its identity only in the `TenantContext`: the public `tenant_id` field is gone and the context field is private, so `LlmRequest` struct literals no longer compile. Construct with the associated constructors (or `LlmRequest::from_kind`) and `with_context`/`with_tenant_id`, and read the tenant with `LlmRequest::tenant_id()`. `TenantContext` and `ResolvedKey` gain a `key_id` field and `UsageEvent` gains `user_id` and `api_key_id`, so literals of those types must set the new fields. The 2.8 line accepts these API breaks (#519, #520).
 
 ### Fixed
 

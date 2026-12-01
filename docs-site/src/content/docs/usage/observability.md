@@ -153,7 +153,9 @@ cost for billing, dashboards, or analytics.
 | Field | Type | When set | Notes |
 |-------|------|----------|-------|
 | `request_id` | string | Always | Idempotency key or monotonic counter; use for deduplication |
-| `tenant_id` | Option<TenantId> | When tenant context attached | Populated by `LlmRequest::with_tenant_id` |
+| `tenant_id` | Option<TenantId> | When tenant context attached | Populated by `LlmRequest::with_context` |
+| `user_id` | Option<String> | When the context carries an end-user id | Not the caller-controlled `user` request field |
+| `api_key_id` | Option<String> | When the context carries a key id | Stable, non-secret; the proxy uses the redacted key id |
 | `model` | string | Always | Model name as submitted in the request |
 | `provider` | string | Always | Provider prefix (part before `/`); empty if no prefix |
 | `prompt_tokens` | u64 | Always | Zero for request types that do not report token counts |

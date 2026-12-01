@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::RwLock;
 
 use dashmap::DashMap;
-use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantId};
+use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantContext, TenantId};
 use secrecy::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;
 
@@ -36,6 +36,10 @@ const REDACTED_ID_SEEDS: [u64; 4] = [
 #[derive(Clone)]
 pub struct KeyContext {
     pub key_id: String,
+    /// Stable, non-secret identifier for this key, when its resolver supplied
+    /// one through [`ResolvedKey::key_id`]. Falls back to
+    /// [`KeyContext::redacted_id`] when absent.
+    pub api_key_id: Option<String>,
     pub allowed_models: Option<Vec<String>>,
     pub is_master: bool,
     /// Tenant resolved from the API key.
@@ -130,6 +134,7 @@ impl KeyContext {
     pub fn master() -> Self {
         Self {
             key_id: "master".into(),
+            api_key_id: None,
             allowed_models: None,
             is_master: true,
             tenant_id: TenantId::from(MASTER_TENANT_ID),
@@ -153,6 +158,7 @@ impl KeyContext {
         };
         Self {
             key_id: config.key.clone(),
+            api_key_id: None,
             allowed_models,
             is_master: false,
             tenant_id: resolved_tenant_id(config),
@@ -165,17 +171,32 @@ impl KeyContext {
     /// the auth layer propagates the canonical tenant identity rather than
     /// using the raw key token as a stand-in.
     pub fn from_resolved(key_id: impl Into<String>, resolved: &ResolvedKey) -> Self {
+        let key_id = key_id.into();
         let allowed_models = if resolved.allowed_models.is_empty() {
             None
         } else {
             Some(resolved.allowed_models.clone())
         };
         Self {
-            key_id: key_id.into(),
+            // A resolver that echoes the presented credential as its key id
+            // must not get it past this point: `tenant_context` falls back to
+            // `redacted_id` when the id is absent, and usage sinks have weaker
+            // access controls than the key store.
+            api_key_id: resolved.key_id.clone().filter(|id| id.as_str() != key_id.as_str()),
+            key_id,
             allowed_models,
             is_master: false,
             tenant_id: resolved.tenant_id.clone(),
         }
+    }
+
+    /// Build the request identity context carried on [`liter_llm::tower::types::LlmRequest`].
+    ///
+    /// Uses the resolver-supplied [`ResolvedKey::key_id`] when present and the
+    /// redacted id otherwise, so layers never receive the raw credential.
+    pub fn tenant_context(&self) -> TenantContext {
+        TenantContext::new(self.tenant_id.clone())
+            .with_key_id(self.api_key_id.clone().unwrap_or_else(|| self.redacted_id()))
     }
 
     /// A stable correlation identifier for this key, safe to log and to return
@@ -377,6 +398,7 @@ impl KeyResolver for KeyStore {
             None => Err(KeyResolverError::NotFound),
             Some(cfg) => Ok(ResolvedKey {
                 tenant_id: resolved_tenant_id(&cfg),
+                key_id: Some(KeyContext::from_config(&cfg).redacted_id()),
                 allowed_models: cfg.models.clone(),
                 monthly_budget: cfg
                     .budget_limit
@@ -443,6 +465,46 @@ mod tests {
         let found = result.expect("key lookup should succeed");
         assert_eq!(found.key, "vk-team-a");
         assert_eq!(found.models, vec!["gpt-4o"]);
+    }
+
+    fn resolved_key(key_id: Option<&str>) -> ResolvedKey {
+        ResolvedKey {
+            tenant_id: TenantId::from("acme"),
+            key_id: key_id.map(str::to_owned),
+            allowed_models: vec![],
+            monthly_budget: None,
+            currency: None,
+            metadata: std::collections::HashMap::new(),
+            active: true,
+        }
+    }
+
+    #[test]
+    fn tenant_context_uses_resolver_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(Some("key-prod-eu")));
+        assert_eq!(ctx.tenant_context().key_id.as_deref(), Some("key-prod-eu"));
+    }
+
+    /// A resolver that echoes the presented credential as its key id must not
+    /// put that credential into usage events.
+    #[test]
+    fn tenant_context_redacts_token_echoed_as_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(Some("sk-team-a")));
+        let redacted = ctx.redacted_id();
+        let api_key_id = ctx.tenant_context().key_id.expect("key id must be set");
+        assert_eq!(api_key_id, redacted);
+        assert_ne!(api_key_id, "sk-team-a");
+    }
+
+    #[test]
+    fn tenant_context_redacts_when_resolver_has_no_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(None));
+        assert!(
+            ctx.tenant_context()
+                .key_id
+                .expect("key id must be set")
+                .starts_with("vk-")
+        );
     }
 
     #[test]

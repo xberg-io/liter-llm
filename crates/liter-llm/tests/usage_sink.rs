@@ -404,6 +404,8 @@ async fn vec_sink_collects_events() {
 
     let event = UsageEvent {
         tenant_id: Some(TenantId::from("acme-corp")),
+        user_id: None,
+        api_key_id: None,
         request_id: "req-1".into(),
         model: "gpt-4".into(),
         provider: "openai".into(),
@@ -587,6 +589,8 @@ async fn multi_usage_sink_fans_out() {
 
     let event = UsageEvent {
         tenant_id: None,
+        user_id: None,
+        api_key_id: None,
         request_id: "r".into(),
         model: "m".into(),
         provider: "p".into(),
@@ -618,6 +622,8 @@ async fn logging_sink_does_not_error() {
     let sink = LoggingUsageSink;
     let event = UsageEvent {
         tenant_id: None,
+        user_id: None,
+        api_key_id: None,
         request_id: "x".into(),
         model: "gpt-4".into(),
         provider: "openai".into(),

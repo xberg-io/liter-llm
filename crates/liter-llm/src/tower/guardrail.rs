@@ -74,7 +74,7 @@ fn request_to_guardrail_json(request: &LlmRequest) -> Result<serde_json::Value> 
 ///
 /// ~keep Part of the guardrail public contract: `AllowListGuardrail` /
 /// ~keep `DenyListGuardrail` configured on this field name rely on it being
-/// ~keep populated whenever `LlmRequest::tenant_id` is set. Renaming this
+/// ~keep populated whenever `LlmRequest::tenant_id()` is set. Renaming this
 /// ~keep constant is a breaking change for any deployed guardrail expression.
 /// ~keep Exported so a caller that assembles the context itself — the proxy's realtime
 /// ~keep relay proxies raw frames and has no `LlmRequest` to derive one from — uses this
@@ -139,8 +139,8 @@ fn build_call_metadata(
 ///
 /// ~keep The operation type is pinned to the original: a guardrail may rewrite
 /// ~keep the payload of the call being made, not turn a chat completion into a
-/// ~keep different operation. `tenant_id` and `idempotency_key` are carried
-/// ~keep over from the original for the same reason.
+/// ~keep different operation. `tenant_id`, the identity context and
+/// ~keep `idempotency_key` are carried over from the original for the same reason.
 fn apply_request_mutation(request: LlmRequest, new_payload: serde_json::Value) -> Result<LlmRequest> {
     let mutated: LlmRequestKind = serde_json::from_value(new_payload).map_err(|e| LiterLlmError::InternalError {
         message: format!("guardrail: Input stage Mutate payload is not a valid request: {e}"),
@@ -152,11 +152,7 @@ fn apply_request_mutation(request: LlmRequest, new_payload: serde_json::Value) -
         });
     }
 
-    Ok(LlmRequest {
-        kind: mutated,
-        tenant_id: request.tenant_id,
-        idempotency_key: request.idempotency_key,
-    })
+    Ok(request.replace_kind(mutated))
 }
 
 /// Apply an `Output`-stage `Mutate` decision to the response.
@@ -546,7 +542,7 @@ impl GuardrailLayer {
     ///
     /// `metadata` is merged into the [`GuardrailContext`] for every request,
     /// alongside per-call facts this layer derives automatically from the
-    /// [`LlmRequest`] being served (currently `tenant_id`). This constructor
+    /// [`LlmRequest`] being served (currently `tenant_id()`). This constructor
     /// accepts the layer-level static tags only; static keys take precedence
     /// over same-named per-call facts.
     #[must_use]

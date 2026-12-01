@@ -68,6 +68,7 @@ impl KeyResolver for MockKeyResolver {
             if api_key == expected {
                 Ok(ResolvedKey {
                     tenant_id: TenantId::from(api_key),
+                    key_id: None,
                     allowed_models: vec![],
                     monthly_budget: None,
                     currency: None,

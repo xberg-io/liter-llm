@@ -62,13 +62,16 @@ async fn request_timeout_middleware(State(timeout): State<Duration>, request: Re
     }
 }
 
-/// Check model access for the authenticated key, attach the tenant identifier,
+/// Check model access for the authenticated key, attach the request identity,
 /// and dispatch the request through the Tower service stack.
 ///
-/// `tenant_id` is propagated via [`LlmRequest::with_tenant_id`] so that every
-/// Tower layer downstream — [`BudgetLedger::Tenant`], [`TenantScopedStrategy`],
-/// and [`UsageEvent`] — receives the correct tenant dimension without each
-/// handler needing to wire it independently.
+/// The identity travels as a `TenantContext` via
+/// [`LlmRequest::with_context`] so that every Tower layer downstream —
+/// budget ledgers, [`TenantScopedStrategy`], the cache and [`UsageEvent`] —
+/// reads the tenant from one place and usage events record the context's user
+/// and API key id, without each handler wiring them independently. Per-user
+/// and per-key budget enforcement still reads the request body; it is not yet
+/// sourced from the context.
 pub(crate) async fn dispatch(
     state: &AppState,
     key_ctx: &KeyContext,
@@ -81,7 +84,8 @@ pub(crate) async fn dispatch(
             key_ctx.redacted_id()
         )));
     }
-    let request = request.with_tenant_id(key_ctx.tenant_id.clone());
+    let context = key_ctx.tenant_context();
+    let request = request.with_context(context);
     let mut svc = state.service_pool.get_service(model)?;
     Ok(svc.call(request).await?)
 }

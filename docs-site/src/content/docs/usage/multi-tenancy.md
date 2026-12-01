@@ -44,6 +44,7 @@ The record returned by a resolver:
 ```rust
 pub struct ResolvedKey {
     pub tenant_id: TenantId,              // Identifies the tenant
+    pub key_id: Option<String>,           // Stable, non-secret key id
     pub allowed_models: Vec<String>,      // Empty = unrestricted
     pub monthly_budget: Option<Decimal>,  // Per-period limit
     pub currency: Option<String>,         // ISO-4217
@@ -58,11 +59,19 @@ Every HTTP request through the proxy passes through these stages:
 
 1. **Extract API key** from `Authorization: Bearer <key>`
 2. **Resolve via KeyResolver** → `validate_api_key()` calls `KeyResolver::resolve(key)`
-3. **Build KeyContext** → `KeyContext::from_resolved()` extracts tenant_id, model access, budget
-4. **Attach to LlmRequest** → `dispatch()` applies `LlmRequest::with_tenant_id(tenant_id)` before Tower stack
-5. **Tower layers consume tenant_id** → `BudgetLedger::Tenant` and `TenantScopedStrategy` read it for isolation and quota
+3. **Build KeyContext** → `KeyContext::from_resolved()` extracts tenant_id, key_id, model access, budget
+4. **Attach to LlmRequest** → `dispatch()` applies `LlmRequest::with_context(...)` before the Tower stack
+5. **Tower layers consume the context** → budget ledgers, the cache and `TenantScopedStrategy` read the
+   tenant from it for isolation, and `UsageEvent` records its `user_id` and `api_key_id`
 
-The tenant identity is immutable for the lifetime of the request.
+The tenant identity is immutable for the lifetime of the request. Application
+attributes travel in `TenantContext::attributes`, so a layer can read a value an
+outer layer attached.
+
+Attaching a context attributes usage; it does not yet enforce per-user or
+per-key quotas. The budget ledger still reads the caller-controlled `user` field
+of the request body and records no API key id, so wiring those dimensions from
+the context remains a follow-up.
 
 ## Master key
 
