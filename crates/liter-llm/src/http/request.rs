@@ -84,6 +84,32 @@ pub(crate) fn reply_detail(
     crate::error::UpstreamError::from_reply(provider, status, &body, headers)
 }
 
+/// Build the `Authentication` error for a failed token-endpoint reply.
+///
+/// Every token exchange keeps the same shape here: the provider, the reply status
+/// and a bounded, redacted body behind [`crate::error::LiterLlmError::upstream`].
+#[cfg(any(
+    feature = "azure-auth",
+    feature = "bedrock-auth",
+    feature = "copilot-auth",
+    feature = "vertex-auth"
+))]
+pub(crate) fn auth_reply_error(
+    provider: &str,
+    status: http::StatusCode,
+    body: &str,
+    headers: &http::HeaderMap,
+    sensitive_values: &[&str],
+    message: String,
+) -> crate::error::LiterLlmError {
+    let detail = reply_detail(Some(provider), status.as_u16(), body, headers, sensitive_values);
+    crate::error::LiterLlmError::Authentication {
+        message,
+        status: 401,
+        upstream: Some(Box::new(detail)),
+    }
+}
+
 /// Extract an optional `Retry-After` delay from response headers.
 pub(crate) fn retry_after_from_headers(headers: &http::HeaderMap) -> Option<std::time::Duration> {
     if let Some(value) = headers

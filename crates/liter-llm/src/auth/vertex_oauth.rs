@@ -236,19 +236,25 @@ impl VertexOAuthCredentialProvider {
         })?;
 
         if !status.is_success() {
-            let detail =
-                crate::http::request::reply_detail(None, status.as_u16(), &body, &headers, &[assertion.as_str()]);
-            return Err(LiterLlmError::Authentication {
-                message: format!("Vertex OAuth token request returned {status}: {body}"),
-                status: 401,
-                upstream: Some(Box::new(detail)),
-            });
+            return Err(crate::http::request::auth_reply_error(
+                "vertex_ai",
+                status,
+                &body,
+                &headers,
+                &[assertion.as_str()],
+                format!("Vertex OAuth token request returned {status}: {body}"),
+            ));
         }
 
-        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
-            message: format!("Vertex OAuth token response parse error: {e}"),
-            status: 401,
-            upstream: None,
+        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| {
+            crate::http::request::auth_reply_error(
+                "vertex_ai",
+                status,
+                &body,
+                &headers,
+                &[assertion.as_str()],
+                format!("Vertex OAuth token response parse error: {e}"),
+            )
         })?;
 
         Ok(CachedToken {

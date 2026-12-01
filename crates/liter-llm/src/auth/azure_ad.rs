@@ -175,24 +175,25 @@ impl AzureAdCredentialProvider {
         let (status, headers, body) = send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
 
         if !status.is_success() {
-            let detail = crate::http::request::reply_detail(
-                None,
-                status.as_u16(),
+            return Err(crate::http::request::auth_reply_error(
+                "azure",
+                status,
                 &body,
                 &headers,
                 &[self.client_secret.expose_secret()],
-            );
-            return Err(LiterLlmError::Authentication {
-                message: format!("Azure AD token request returned {status}: {body}"),
-                status: 401,
-                upstream: Some(Box::new(detail)),
-            });
+                format!("Azure AD token request returned {status}: {body}"),
+            ));
         }
 
-        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
-            message: format!("Azure AD token response parse error: {e}"),
-            status: 401,
-            upstream: None,
+        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| {
+            crate::http::request::auth_reply_error(
+                "azure",
+                status,
+                &body,
+                &headers,
+                &[self.client_secret.expose_secret()],
+                format!("Azure AD token response parse error: {e}"),
+            )
         })?;
 
         Ok(CachedToken {

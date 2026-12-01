@@ -287,21 +287,26 @@ impl GithubCopilotCredentialProvider {
         })?;
 
         if !device_status.is_success() {
-            let detail =
-                crate::http::request::reply_detail(None, device_status.as_u16(), &device_body, &device_headers, &[]);
-            return Err(LiterLlmError::Authentication {
-                message: format!("GitHub device code request returned {device_status}: {device_body}"),
-                status: 401,
-                upstream: Some(Box::new(detail)),
-            });
+            return Err(crate::http::request::auth_reply_error(
+                "github_copilot",
+                device_status,
+                &device_body,
+                &device_headers,
+                &[],
+                format!("GitHub device code request returned {device_status}: {device_body}"),
+            ));
         }
 
-        let device: DeviceCodeResponse =
-            serde_json::from_str(&device_body).map_err(|e| LiterLlmError::Authentication {
-                message: format!("GitHub device code response parse error: {e}"),
-                status: 401,
-                upstream: None,
-            })?;
+        let device: DeviceCodeResponse = serde_json::from_str(&device_body).map_err(|e| {
+            crate::http::request::auth_reply_error(
+                "github_copilot",
+                device_status,
+                &device_body,
+                &device_headers,
+                &[],
+                format!("GitHub device code response parse error: {e}"),
+            )
+        })?;
 
         // Device-flow auth instructions the user must read to complete OAuth; a `tracing`
         // event would be swallowed without a subscriber, breaking the interactive flow. ~keep
@@ -354,12 +359,16 @@ impl GithubCopilotCredentialProvider {
                 upstream: None,
             })?;
 
-            let parsed: AccessTokenResponse =
-                serde_json::from_str(&poll_body).map_err(|e| LiterLlmError::Authentication {
-                    message: format!("GitHub access token poll parse error: {e}"),
-                    status: 401,
-                    upstream: None,
-                })?;
+            let parsed: AccessTokenResponse = serde_json::from_str(&poll_body).map_err(|e| {
+                crate::http::request::auth_reply_error(
+                    "github_copilot",
+                    poll_status,
+                    &poll_body,
+                    &poll_headers,
+                    &[device.device_code.as_str()],
+                    format!("GitHub access token poll parse error: {e}"),
+                )
+            })?;
 
             if let Some(token) = parsed.access_token
                 && !token.is_empty()
@@ -371,18 +380,14 @@ impl GithubCopilotCredentialProvider {
                 match error.as_str() {
                     "authorization_pending" | "slow_down" => {}
                     other => {
-                        let detail = crate::http::request::reply_detail(
-                            None,
-                            poll_status.as_u16(),
+                        return Err(crate::http::request::auth_reply_error(
+                            "github_copilot",
+                            poll_status,
                             &poll_body,
                             &poll_headers,
                             &[device.device_code.as_str()],
-                        );
-                        return Err(LiterLlmError::Authentication {
-                            message: format!("GitHub Device Flow error after attempt {attempt}: {other}"),
-                            status: 401,
-                            upstream: Some(Box::new(detail)),
-                        });
+                            format!("GitHub Device Flow error after attempt {attempt}: {other}"),
+                        ));
                     }
                 }
             }
@@ -441,24 +446,25 @@ impl GithubCopilotCredentialProvider {
         })?;
 
         if !status.is_success() {
-            let detail = crate::http::request::reply_detail(
-                None,
-                status.as_u16(),
+            return Err(crate::http::request::auth_reply_error(
+                "github_copilot",
+                status,
                 &body,
                 &headers,
                 &[access_token.expose_secret()],
-            );
-            return Err(LiterLlmError::Authentication {
-                message: format!("Copilot API key request returned {status}: {body}"),
-                status: 401,
-                upstream: Some(Box::new(detail)),
-            });
+                format!("Copilot API key request returned {status}: {body}"),
+            ));
         }
 
-        let parsed: ApiKeyResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
-            message: format!("Copilot API key response parse error: {e}"),
-            status: 401,
-            upstream: None,
+        let parsed: ApiKeyResponse = serde_json::from_str(&body).map_err(|e| {
+            crate::http::request::auth_reply_error(
+                "github_copilot",
+                status,
+                &body,
+                &headers,
+                &[access_token.expose_secret()],
+                format!("Copilot API key response parse error: {e}"),
+            )
         })?;
 
         let api_endpoint = parsed.endpoints.as_ref().and_then(|e| e.api.clone());

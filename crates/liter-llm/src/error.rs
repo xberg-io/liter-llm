@@ -69,10 +69,7 @@ impl UpstreamError {
     pub(crate) fn from_reply(provider: Option<&str>, status: u16, body: &str, headers: Vec<(String, String)>) -> Self {
         let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
         let error = parsed.as_ref().and_then(|response| response.get("error"));
-        let code = error
-            .and_then(|error| error.get("code"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
+        let code = error.and_then(provider_code);
         let error_type = error
             .and_then(|error| error.get("type"))
             .and_then(serde_json::Value::as_str)
@@ -92,6 +89,21 @@ impl UpstreamError {
             body: bounded_body(body),
             headers,
         }
+    }
+}
+
+/// Read the provider's code from `error`.
+///
+/// A reply carries it either as a scalar `error` identifier (OAuth failures such as
+/// `{"error":"access_denied"}`) or as `error.code`, which Google sends as a number.
+fn provider_code(error: &serde_json::Value) -> Option<String> {
+    match error {
+        serde_json::Value::String(identifier) => Some(identifier.clone()),
+        error => error.get("code").and_then(|code| match code {
+            serde_json::Value::String(text) => Some(text.clone()),
+            serde_json::Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        }),
     }
 }
 
@@ -116,6 +128,7 @@ fn bounded_body(body: &str) -> String {
 /// across the FFI boundary. Codes are append-only: never renumber or reuse a code.
 /// An HTTP-derived variant also carries the provider's reply detail in the Rust API;
 /// the normalised variant, its [`Display`] output and the other accessors do not change.
+/// A 408 is the exception: it stays the message-only `Timeout` and carries no detail.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum LiterLlmError {

@@ -1935,6 +1935,28 @@ mod error_tests {
         let err = client.get(port.url()).send().await.expect_err("connection closed");
         assert!(matches!(LiterLlmError::from(err), LiterLlmError::Network { .. }));
     }
+
+    #[test]
+    fn upstream_code_keeps_a_numeric_provider_code() {
+        let detail = crate::error::UpstreamError::from_reply(
+            Some("google_ai"),
+            429,
+            r#"{"error":{"code":429,"message":"quota"}}"#,
+            Vec::new(),
+        );
+        assert_eq!(detail.code.as_deref(), Some("429"));
+    }
+
+    #[test]
+    fn upstream_code_keeps_a_scalar_error_identifier() {
+        let detail = crate::error::UpstreamError::from_reply(
+            Some("github_copilot"),
+            400,
+            r#"{"error":"access_denied"}"#,
+            Vec::new(),
+        );
+        assert_eq!(detail.code.as_deref(), Some("access_denied"));
+    }
 }
 
 #[cfg(test)]

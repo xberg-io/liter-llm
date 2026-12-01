@@ -211,12 +211,14 @@ impl WebIdentityCredentialProvider {
         })?;
 
         if !status.is_success() {
-            let detail = crate::http::request::reply_detail(None, status.as_u16(), &body, &headers, &[token]);
-            return Err(LiterLlmError::Authentication {
-                message: format!("STS AssumeRoleWithWebIdentity returned {status}: {body}"),
-                status: 401,
-                upstream: Some(Box::new(detail)),
-            });
+            return Err(crate::http::request::auth_reply_error(
+                "bedrock",
+                status,
+                &body,
+                &headers,
+                &[token],
+                format!("STS AssumeRoleWithWebIdentity returned {status}: {body}"),
+            ));
         }
 
         let creds = parse_sts_response(&body)?;
