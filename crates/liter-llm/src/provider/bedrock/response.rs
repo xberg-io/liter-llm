@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::cache::cache_token_counts;
 use super::converse_finish_reason;
 use crate::error::Result;
 
@@ -39,6 +40,10 @@ pub(super) fn transform_converse_response(body: &mut Value) -> Result<()> {
         .and_then(|u| u.get("outputTokens"))
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
+    // ~keep Converse's `inputTokens` excludes cached tokens, so the prompt count is the
+    // ~keep three fields together, matching what the Anthropic provider reports.
+    let (cached_tokens, cache_creation_tokens) = cache_token_counts(usage.as_ref());
+    let prompt_tokens = input_tokens + cached_tokens + cache_creation_tokens;
 
     let response_id = body
         .get("requestId")
@@ -69,9 +74,14 @@ pub(super) fn transform_converse_response(body: &mut Value) -> Result<()> {
             "finish_reason": finish_reason
         }],
         "usage": {
-            "prompt_tokens": input_tokens,
+            "prompt_tokens": prompt_tokens,
             "completion_tokens": output_tokens,
-            "total_tokens": input_tokens + output_tokens
+            "total_tokens": prompt_tokens + output_tokens,
+            "prompt_tokens_details": {
+                "cached_tokens": cached_tokens,
+                "cache_creation_tokens": cache_creation_tokens,
+                "audio_tokens": 0
+            }
         }
     });
 

@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::cache::CachePoints;
 use super::{convert_content_to_bedrock_blocks, reasoning_effort_to_budget_tokens};
 use crate::error::Result;
 use crate::provider::anthropic::replay::{insert_by_index, positioned_blocks, replayed_thinking_blocks};
@@ -32,9 +33,10 @@ pub(super) fn transform_converse_request(body: &mut Value) -> Result<()> {
         })
         .unwrap_or_default();
 
-    let (mut system_parts, converse_messages) = convert_messages(&messages)?;
+    let cache_points = CachePoints::for_model(body.get("model").and_then(Value::as_str).unwrap_or_default());
+    let (mut system_parts, converse_messages) = convert_messages(&messages, cache_points)?;
     let inference_config = inference_config(body);
-    let tool_config = tool_config(body, tool_choice(body));
+    let tool_config = tool_config(body, tool_choice(body), cache_points);
     let additional_model_fields = additional_model_fields(body);
     append_response_format_instruction(body, &mut system_parts);
     let guardrail_config = body.get("extra_body").and_then(|eb| eb.get("guardrailConfig")).cloned();
@@ -70,9 +72,11 @@ pub(super) fn transform_converse_request(body: &mut Value) -> Result<()> {
     Ok(())
 }
 
-/// Split OpenAI messages into Converse `system` blocks and `messages`,
-/// converting each role's content; unknown roles are dropped.
-fn convert_messages(messages: &[Value]) -> Result<(Vec<Value>, Vec<Value>)> {
+/// Convert OpenAI messages into Converse `system` blocks and `messages`,
+/// converting each role's content; unknown roles are dropped. A `cache_control`
+/// marker becomes a `cachePoint` block after the content it marks, where the model
+/// accepts one.
+fn convert_messages(messages: &[Value], cache_points: CachePoints) -> Result<(Vec<Value>, Vec<Value>)> {
     let mut system_parts = vec![];
     let mut converse_messages = vec![];
 
@@ -81,18 +85,27 @@ fn convert_messages(messages: &[Value]) -> Result<(Vec<Value>, Vec<Value>)> {
         let content = msg.get("content");
 
         match role {
-            "system" | "developer" => system_parts.extend(system_text_parts(content)),
+            "system" | "developer" => system_parts.extend(system_text_parts(msg, cache_points)),
             "user" => {
-                let parts = convert_content_to_bedrock_blocks(content);
+                let mut parts = convert_content_to_bedrock_blocks(content, cache_points);
+                push_message_cache_point(&mut parts, msg, cache_points);
                 converse_messages.push(json!({"role": "user", "content": parts}));
             }
-            "assistant" => converse_messages.push(assistant_message(msg, content)?),
-            "tool" => converse_messages.push(tool_result_message(msg, content)),
+            "assistant" => converse_messages.push(assistant_message(msg, content, cache_points)?),
+            "tool" => converse_messages.push(tool_result_message(msg, content, cache_points)),
             _ => {}
         }
     }
 
     Ok((system_parts, merge_consecutive_same_role(converse_messages)))
+}
+
+/// Append a `cachePoint` after a message's blocks when the message itself carries the
+/// marker, as Anthropic's transform does for a message-level `cache_control`.
+fn push_message_cache_point(parts: &mut Vec<Value>, msg: &Value, cache_points: CachePoints) {
+    if let Some(cache_control) = msg.get("cache_control") {
+        parts.extend(cache_points.block(cache_control));
+    }
 }
 
 /// Merge adjacent same-role messages, concatenating their content blocks with
@@ -132,16 +145,27 @@ fn merge_consecutive_same_role(messages: Vec<Value>) -> Vec<Value> {
 }
 
 /// Text blocks from a system/developer message: a plain string, or the `text`
-/// of each array part that has one.
-fn system_text_parts(content: Option<&Value>) -> Vec<Value> {
+/// of each array part that has one. A `cache_control` marker, on the message or on a
+/// part, becomes a `cachePoint` after the content it marks.
+fn system_text_parts(msg: &Value, cache_points: CachePoints) -> Vec<Value> {
+    let content = msg.get("content");
     if let Some(text) = content.and_then(|c| c.as_str()) {
-        vec![json!({"text": text})]
+        let mut parts = vec![json!({"text": text})];
+        push_message_cache_point(&mut parts, msg, cache_points);
+        parts
     } else if let Some(array) = content.and_then(|c| c.as_array()) {
-        array
-            .iter()
-            .filter_map(|part| part.get("text").and_then(|t| t.as_str()))
-            .map(|text| json!({"text": text}))
-            .collect()
+        let mut parts = Vec::new();
+        for part in array {
+            let Some(text) = part.get("text").and_then(|t| t.as_str()) else {
+                continue;
+            };
+            parts.push(json!({"text": text}));
+            if let Some(cache_control) = part.get("cache_control") {
+                parts.extend(cache_points.block(cache_control));
+            }
+        }
+        push_message_cache_point(&mut parts, msg, cache_points);
+        parts
     } else {
         vec![]
     }
@@ -149,7 +173,7 @@ fn system_text_parts(content: Option<&Value>) -> Vec<Value> {
 
 /// An assistant turn: non-empty text plus one `toolUse` block per tool call,
 /// or a single empty text block when there is neither.
-fn assistant_message(msg: &Value, content: Option<&Value>) -> Result<Value> {
+fn assistant_message(msg: &Value, content: Option<&Value>, cache_points: CachePoints) -> Result<Value> {
     let text = assistant_text(content);
     let tools: Vec<_> = msg
         .get("tool_calls")
@@ -189,6 +213,7 @@ fn assistant_message(msg: &Value, content: Option<&Value>) -> Result<Value> {
     if parts.is_empty() {
         parts.push(json!({"text": ""}));
     }
+    push_message_cache_point(&mut parts, msg, cache_points);
     Ok(json!({"role": "assistant", "content": parts}))
 }
 
@@ -223,25 +248,34 @@ fn tool_call_input(tc: &Value) -> Value {
     }
 }
 
-/// A `tool` message: a user turn carrying one `toolResult` block.
-fn tool_result_message(msg: &Value, content: Option<&Value>) -> Value {
+/// A `tool` message: a user turn carrying one `toolResult` block. A content part's
+/// `cache_control` marker is promoted to a sibling `cachePoint` block: Nesting one in
+/// `toolResult.content` is invalid Converse.
+fn tool_result_message(msg: &Value, content: Option<&Value>, cache_points: CachePoints) -> Value {
     let tool_call_id = msg.get("tool_call_id").and_then(|t| t.as_str()).unwrap_or("");
     // toolResult.content accepts the same text/image/document block shapes as a
     // user turn's content, so a `ToolMessage::content` of `UserContent::Parts`
     // reaches Bedrock natively via the shared block conversion. ~keep
-    let result_content = convert_content_to_bedrock_blocks(content);
+    let result_content = convert_content_to_bedrock_blocks(content, CachePoints::default());
     let is_error = msg.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false);
     let status = if is_error { "error" } else { "success" };
-    json!({
-        "role": "user",
-        "content": [{
-            "toolResult": {
-                "toolUseId": tool_call_id,
-                "content": result_content,
-                "status": status
-            }
-        }]
-    })
+    let mut blocks = vec![json!({
+        "toolResult": {
+            "toolUseId": tool_call_id,
+            "content": result_content,
+            "status": status
+        }
+    })];
+    let marked = msg
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find_map(|part| part.get("cache_control"));
+    if let Some(cache_control) = marked {
+        blocks.extend(cache_points.block(cache_control));
+    }
+    json!({"role": "user", "content": blocks})
 }
 
 /// `inferenceConfig` from `max_tokens` / `max_completion_tokens`,
@@ -268,26 +302,30 @@ fn inference_config(body: &Value) -> Value {
     inference_config
 }
 
-/// `toolConfig` from OpenAI `tools`, when present.
-fn tool_config(body: &Value, tool_choice: Option<Value>) -> Option<Value> {
+/// `toolConfig` from OpenAI `tools`, when present. A tool's `cache_control` marker
+/// becomes a `cachePoint` after its `toolSpec` where the model accepts one there.
+fn tool_config(body: &Value, tool_choice: Option<Value>, cache_points: CachePoints) -> Option<Value> {
     body.get("tools").and_then(|tools| {
         tools.as_array().map(|arr| {
-            let bedrock_tools: Vec<serde_json::Value> = arr
-                .iter()
-                .map(|t| {
-                    let parameters = t
-                        .pointer("/function/parameters")
-                        .cloned()
-                        .unwrap_or_else(|| json!({"type": "object"}));
-                    json!({
-                        "toolSpec": {
-                            "name": t.pointer("/function/name"),
-                            "description": t.pointer("/function/description"),
-                            "inputSchema": {"json": parameters}
-                        }
-                    })
-                })
-                .collect();
+            let mut bedrock_tools: Vec<serde_json::Value> = Vec::new();
+            for t in arr {
+                let parameters = t
+                    .pointer("/function/parameters")
+                    .cloned()
+                    .unwrap_or_else(|| json!({"type": "object"}));
+                bedrock_tools.push(json!({
+                    "toolSpec": {
+                        "name": t.pointer("/function/name"),
+                        "description": t.pointer("/function/description"),
+                        "inputSchema": {"json": parameters}
+                    }
+                }));
+                if cache_points.tools
+                    && let Some(cache_control) = t.get("cache_control").or_else(|| t.pointer("/function/cache_control"))
+                {
+                    bedrock_tools.extend(cache_points.block(cache_control));
+                }
+            }
             let mut tool_config = json!({"tools": bedrock_tools});
             if let Some(tool_choice) = tool_choice {
                 tool_config["toolChoice"] = tool_choice;

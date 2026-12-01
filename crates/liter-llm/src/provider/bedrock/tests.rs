@@ -1017,6 +1017,302 @@ fn transform_request_tools_schema() {
 
 #[test]
 #[serial(bedrock_env)]
+fn transform_request_system_cache_control_emits_cache_point() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["system"],
+        json!([
+            {"text": "Long static instructions"},
+            {"cachePoint": {"type": "default"}}
+        ])
+    );
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_system_cache_control_carries_the_one_hour_ttl() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["system"][1],
+        json!({"cachePoint": {"type": "default", "ttl": "1h"}})
+    );
+}
+
+/// Amazon Nova supports only the five-minute default, and AWS documents that a `ttl`
+/// on such a model can be a `ValidationException`.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_drops_the_ttl_for_a_model_without_one_hour_support() {
+    let p = provider();
+    let mut body = json!({
+        "model": "us.amazon.nova-pro-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
+}
+
+/// Opus 4.1 takes cache checkpoints but its model card lists only the five-minute TTL,
+/// so the checkpoint stays and the `ttl` is dropped.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_keeps_the_opus_4_1_checkpoint_but_drops_its_ttl() {
+    let p = provider();
+    let mut body = json!({
+        "model": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
+}
+
+/// Sonnet 4 also documents five-minute caching only.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_drops_the_ttl_for_sonnet_4() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-20250514-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_system_part_cache_control_emits_cache_point_after_that_part() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": [
+                    {"type": "text", "text": "Cached prefix", "cache_control": {"type": "ephemeral"}},
+                    {"type": "text", "text": "Uncached suffix"}
+                ]
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["system"],
+        json!([
+            {"text": "Cached prefix"},
+            {"cachePoint": {"type": "default"}},
+            {"text": "Uncached suffix"}
+        ])
+    );
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_content_part_cache_control_emits_cache_point_after_the_part() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Cached prefix", "cache_control": {"type": "ephemeral"}},
+                {"type": "text", "text": "Question"}
+            ]
+        }]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["messages"][0]["content"],
+        json!([
+            {"text": "Cached prefix"},
+            {"cachePoint": {"type": "default"}},
+            {"text": "Question"}
+        ])
+    );
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_tool_cache_control_emits_cache_point_after_the_tool_spec() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "search", "parameters": {"type": "object"}},
+            "cache_control": {"type": "ephemeral"}
+        }]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let tools = body["toolConfig"]["tools"]
+        .as_array()
+        .expect("tools should be an array");
+    assert_eq!(tools.len(), 2);
+    assert_eq!(tools[0]["toolSpec"]["name"], "search");
+    assert_eq!(tools[1], json!({"cachePoint": {"type": "default"}}));
+}
+
+/// Amazon Nova accepts a `cachePoint` in `system` and `messages` only.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_omits_tool_cache_point_for_a_model_that_does_not_take_one() {
+    let p = provider();
+    let mut body = json!({
+        "model": "amazon.nova-pro-v1:0",
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "search", "parameters": {"type": "object"}},
+            "cache_control": {"type": "ephemeral"}
+        }]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let tools = body["toolConfig"]["tools"]
+        .as_array()
+        .expect("tools should be an array");
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["toolSpec"]["name"], "search");
+}
+
+/// A model with no documented explicit-cache support rejects `cachePoint`, so a marker
+/// must never reach the wire, whichever placement carried it.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_omits_cache_points_for_a_model_that_rejects_them() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-3-haiku-20240307-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral"}
+            },
+            {
+                "role": "user",
+                "content": "hi",
+                "cache_control": {"type": "ephemeral"}
+            }
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "search", "parameters": {"type": "object"}},
+            "cache_control": {"type": "ephemeral"}
+        }]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let wire = serde_json::to_string(&body).expect("the body should serialize");
+    assert!(!wire.contains("cachePoint"), "no cachePoint may reach the wire: {wire}");
+    assert!(!wire.contains("cache_control"), "no marker may reach the wire: {wire}");
+}
+
+/// The acceptance criteria require a request without cache markers to be unchanged;
+/// pin the whole transformed body for one such request.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_without_cache_markers_is_byte_identical() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "messages": [
+            {"role": "system", "content": "You are helpful."},
+            {"role": "user", "content": "Hello!"}
+        ],
+        "max_tokens": 100
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body,
+        json!({
+            "messages": [{"role": "user", "content": [{"text": "Hello!"}]}],
+            "system": [{"text": "You are helpful."}],
+            "inferenceConfig": {"maxTokens": 100}
+        })
+    );
+}
+
+#[test]
+#[serial(bedrock_env)]
 fn transform_response_basic() {
     let p = provider();
     let mut body = json!({
@@ -1044,6 +1340,55 @@ fn transform_response_basic() {
     assert_eq!(body["usage"]["prompt_tokens"], 10);
     assert_eq!(body["usage"]["completion_tokens"], 5);
     assert_eq!(body["usage"]["total_tokens"], 15);
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_response_reports_cache_tokens() {
+    let p = provider();
+    let mut body = json!({
+        "stopReason": "end_turn",
+        "output": {"message": {"role": "assistant", "content": [{"text": "ok"}]}},
+        "usage": {
+            "inputTokens": 10,
+            "outputTokens": 5,
+            "cacheReadInputTokens": 20,
+            "cacheWriteInputTokens": 30
+        }
+    });
+
+    p.transform_response(&mut body)
+        .expect("transform_response should not fail");
+
+    // ~keep Converse's `inputTokens` excludes cached tokens, so the prompt count is
+    // ~keep uncached + cache-read + cache-write.
+    assert_eq!(body["usage"]["prompt_tokens"], 60);
+    assert_eq!(body["usage"]["completion_tokens"], 5);
+    assert_eq!(body["usage"]["total_tokens"], 65);
+    assert_eq!(body["usage"]["prompt_tokens_details"]["cached_tokens"], 20);
+    assert_eq!(body["usage"]["prompt_tokens_details"]["cache_creation_tokens"], 30);
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_response_sums_cache_details_when_the_aggregate_write_count_is_absent() {
+    let p = provider();
+    let mut body = json!({
+        "stopReason": "end_turn",
+        "output": {"message": {"role": "assistant", "content": [{"text": "ok"}]}},
+        "usage": {
+            "inputTokens": 3,
+            "outputTokens": 8,
+            "cacheDetails": [{"ttl": "5m", "inputTokens": 40}]
+        }
+    });
+
+    p.transform_response(&mut body)
+        .expect("transform_response should not fail");
+
+    assert_eq!(body["usage"]["prompt_tokens"], 43);
+    assert_eq!(body["usage"]["total_tokens"], 51);
+    assert_eq!(body["usage"]["prompt_tokens_details"]["cache_creation_tokens"], 40);
 }
 
 #[test]

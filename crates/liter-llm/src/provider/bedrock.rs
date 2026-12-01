@@ -1,14 +1,18 @@
 use std::borrow::Cow;
 
+use serde_json::Value;
+
 use crate::error::{LiterLlmError, Result};
 use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, StreamFormat};
 
+mod cache;
 mod embed;
 mod request;
 mod rerank;
 mod response;
 mod stream;
 
+use cache::CachePoints;
 use embed::{transform_bedrock_embed_request, transform_bedrock_embed_response};
 pub(crate) use stream::{exception_error, parse_bedrock_stream_event};
 
@@ -37,8 +41,10 @@ fn format_from_media_type(media_type: &str) -> &str {
 ///
 /// Shared by both user messages and tool results: Converse's `toolResult.content`
 /// accepts the same block shapes as a user turn's `content`, so this is reused
-/// rather than duplicated for the `"tool"` role. ~keep
-fn convert_content_to_bedrock_blocks(content: Option<&serde_json::Value>) -> Vec<serde_json::Value> {
+/// rather than duplicated for the `"tool"` role. Tool results pass
+/// `CachePoints::default()`: a `cachePoint` nested in `toolResult.content` is
+/// invalid, so a marker there is promoted to the enclosing message instead. ~keep
+fn convert_content_to_bedrock_blocks(content: Option<&Value>, cache_points: CachePoints) -> Vec<Value> {
     use serde_json::json;
 
     if let Some(text) = content.and_then(|c| c.as_str()) {
@@ -46,9 +52,9 @@ fn convert_content_to_bedrock_blocks(content: Option<&serde_json::Value>) -> Vec
     } else if let Some(array) = content.and_then(|c| c.as_array()) {
         array
             .iter()
-            .filter_map(|part| {
+            .flat_map(|part| {
                 let part_type = part.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                match part_type {
+                let block = match part_type {
                     "text" => {
                         let text = part.get("text").and_then(|t| t.as_str()).unwrap_or("");
                         Some(json!({"text": text}))
@@ -85,7 +91,12 @@ fn convert_content_to_bedrock_blocks(content: Option<&serde_json::Value>) -> Vec
                         }))
                     }
                     _ => None,
+                };
+                let mut blocks: Vec<Value> = block.into_iter().collect();
+                if let Some(cache_control) = part.get("cache_control") {
+                    blocks.extend(cache_points.block(cache_control));
                 }
+                blocks
             })
             .collect()
     } else {
@@ -575,6 +586,13 @@ impl Provider for BedrockProvider {
 
     fn accepts_tool_result_error(&self) -> bool {
         true
+    }
+
+    /// Converse reads `cache_control` into `cachePoint` blocks, but only for the model
+    /// families AWS documents for explicit prompt caching. The client drops typed
+    /// markers for every other model so a body bound for Titan or Llama stays clean.
+    fn accepts_cache_control_for(&self, model: &str) -> bool {
+        CachePoints::for_model(model).enabled
     }
 
     fn transform_request(&self, body: &mut serde_json::Value) -> Result<()> {

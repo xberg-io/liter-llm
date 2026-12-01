@@ -153,6 +153,56 @@ fn parse_stream_event_metadata_usage() {
 }
 
 #[test]
+fn parse_stream_event_metadata_usage_reports_cache_tokens() {
+    let chunk = parse_bedrock_stream_event(
+        "metadata",
+        r#"{"usage":{"inputTokens":3,"outputTokens":8,"cacheReadInputTokens":5116,"cacheWriteInputTokens":40}}"#,
+    )
+    .expect("parse should not fail")
+    .expect("should yield a chunk");
+    let usage = chunk.usage.expect("usage should be present");
+    // ~keep `inputTokens` excludes cached tokens, so the prompt count is the sum.
+    assert_eq!(usage.prompt_tokens, 5159);
+    assert_eq!(usage.completion_tokens, 8);
+    assert_eq!(usage.total_tokens, 5167);
+    let details = usage
+        .prompt_tokens_details
+        .expect("cache counts should reach the prompt details");
+    assert_eq!(details.cached_tokens, 5116);
+    assert_eq!(details.cache_creation_tokens, 40);
+}
+
+/// Only the families AWS documents for explicit prompt caching may receive typed
+/// `cache_control` markers; everything else rejects a `cachePoint` at runtime.
+#[test]
+#[serial(bedrock_env)]
+fn accepts_cache_control_for_the_cache_capable_families_only() {
+    let p = provider();
+    for model in [
+        "anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
+        "eu.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "amazon.nova-pro-v1:0",
+    ] {
+        assert!(
+            p.accepts_cache_control_for(model),
+            "{model} should accept cache_control"
+        );
+    }
+    for model in [
+        "anthropic.claude-3-haiku-20240307-v1:0",
+        "anthropic.claude-3-5-sonnet-20240620-v1:0",
+        "amazon.titan-text-express-v1",
+        "meta.llama3-1-70b-instruct-v1:0",
+    ] {
+        assert!(
+            !p.accepts_cache_control_for(model),
+            "{model} should not receive cache_control"
+        );
+    }
+}
+
+#[test]
 fn parse_stream_event_content_block_stop_returns_none() {
     let result =
         parse_bedrock_stream_event("contentBlockStop", r#"{"contentBlockIndex":0}"#).expect("parse should not fail");
