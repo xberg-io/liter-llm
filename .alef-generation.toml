@@ -11,4 +11,4 @@
 # Do not hand-edit; it is rewritten by `alef generate`/`alef all` on every successful run.
 
 [crates]
-liter-llm = "87a319b4743658df7fea0c284ef85790a22a5064835d3b8c535409a389964662"
+liter-llm = "162865fe94028ddd5a40fe01c5ea9476d677c8c37f1c9fad9bbb2c6f86026561"

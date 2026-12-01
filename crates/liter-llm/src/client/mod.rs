@@ -39,7 +39,7 @@ use crate::auth::{Credential, CredentialProvider};
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::http;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-use crate::provider::{self, OpenAiCompatibleProvider, OpenAiProvider, Provider};
+use crate::provider::{self, AdapterProvider, OpenAiCompatibleProvider, OpenAiProvider, Provider, ProviderAdapter};
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use secrecy::ExposeSecret;
 
@@ -328,23 +328,30 @@ fn parse_chat_stream_event(
     Ok(Some(chunk))
 }
 
-/// The event reader of one Bedrock stream.
+/// The event reader of one chat stream that uses [`provider::StreamFormat::AwsEventStream`].
 ///
-/// The reader owns the tool call numbering of its stream, and numbers the tool calls of every
-/// event it reads among the tool calls of the stream. Make one reader for each stream.
+/// The reader owns the tool call numbering of its stream and, for a provider that numbers its
+/// tool calls by content block, numbers the tool calls of every event it reads among the tool
+/// calls of the stream. A provider that numbers them itself, an adapter included, keeps its
+/// indices. Make one reader for each stream.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-fn bedrock_stream_reader() -> impl Fn(&str, &str) -> Result<Option<ChatCompletionChunk>> + Send + 'static {
+fn eventstream_reader(
+    provider: Arc<dyn Provider>,
+) -> impl Fn(&str, &str) -> Result<Option<ChatCompletionChunk>> + Send + 'static {
     let tool_calls = std::sync::Mutex::new(provider::ToolCallNumbering::default());
+    let renumbers = provider.numbers_eventstream_tool_calls_by_block();
     move |event_type: &str, payload: &str| {
-        let Some(mut chunk) = provider::bedrock::parse_bedrock_stream_event(event_type, payload)? else {
+        let Some(mut chunk) = provider.parse_eventstream_event(event_type, payload)? else {
             return Ok(None);
         };
-        tool_calls
-            .lock()
-            .map_err(|_| LiterLlmError::InternalError {
-                message: "chat stream state lock poisoned".into(),
-            })?
-            .renumber(&mut chunk);
+        if renumbers {
+            tool_calls
+                .lock()
+                .map_err(|_| LiterLlmError::InternalError {
+                    message: "chat stream state lock poisoned".into(),
+                })?
+                .renumber(&mut chunk);
+        }
         Ok(Some(chunk))
     }
 }
@@ -390,6 +397,45 @@ fn requires_terminal_chat_chunk(provider: &dyn Provider) -> bool {
     matches!(provider.name(), "anthropic" | "google_ai" | "vertex_ai" | "cohere")
         || provider.stream_has_final_event()
         || matches!(provider.stream_format(), provider::StreamFormat::AwsEventStream)
+}
+
+/// Applies a provider's error mapping to every error item of its chat stream.
+///
+/// A mid-stream error is produced after the response was accepted, so the mapping that runs
+/// around the request must also run on the stream's error items: the event parser's rejection
+/// and the EventStream decoder's exception and error frames both reach the caller this way.
+/// Successful chunks pass through unchanged.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+struct MapStreamError {
+    inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+    provider: Arc<dyn Provider>,
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+impl MapStreamError {
+    fn wrap(
+        inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+        provider: Arc<dyn Provider>,
+    ) -> BoxStream<'static, Result<ChatCompletionChunk>> {
+        Box::pin(Self { inner, provider })
+    }
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+impl Stream for MapStreamError {
+    type Item = Result<ChatCompletionChunk>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
+        use std::task::Poll;
+
+        match self.inner.as_mut().poll_next(cx) {
+            Poll::Ready(Some(Err(error))) => {
+                let mapped = self.provider.transform_error(error);
+                Poll::Ready(Some(Err(mapped)))
+            }
+            other => other,
+        }
+    }
 }
 
 /// Turns a clean end of a chat stream into [`LiterLlmError::Streaming`] when no
@@ -1245,6 +1291,30 @@ impl DefaultClient {
         }
     }
 
+    /// Build a client whose provider is `adapter`.
+    ///
+    /// Every request goes to the adapter, whatever its model, including a model with another
+    /// provider's `provider/` prefix. The adapter's own `name/` prefix is stripped from the
+    /// model and `config.base_url`, when set, moves the adapter to that host without changing
+    /// its request or reply handling. No provider is detected and no environment variable is
+    /// read for an API key: the key is `config.api_key`, or what
+    /// `ClientConfig::credential_provider` resolves.
+    ///
+    /// This is [`DefaultClient::new`] with `config.provider_adapter` set and no `model_hint`.
+    /// The same adapter on a `ClientConfig` reaches a
+    /// [`ManagedClient`](crate::client::managed::ManagedClient), which applies its middleware
+    /// stack around it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`DefaultClient::new`].
+    #[cfg_attr(alef, alef(skip))]
+    pub fn with_provider(config: ClientConfig, adapter: Arc<dyn ProviderAdapter>) -> Result<Self> {
+        let mut config = config;
+        config.set_provider_adapter(adapter);
+        Self::new(config, None)
+    }
+
     /// [`DefaultClient::new`] with `lookup` in place of the system DNS lookup.
     /// Where the client has no Rust resolver, the function takes no `lookup`.
     pub(crate) fn new_with_lookup(
@@ -1399,6 +1469,11 @@ impl DefaultClient {
     /// construction-time default, the detected provider is returned.  Otherwise
     /// the construction-time provider is reused (zero allocation).
     fn resolve_provider_for_model(&self, model: &str) -> Result<Arc<dyn Provider>> {
+        // ~keep An adapter is the client's provider: it serves every model, a `provider/` prefix
+        // ~keep included, so nothing is detected or rerouted.
+        if self.config.provider_adapter().is_some() {
+            return Ok(Arc::clone(&self.provider));
+        }
         if let Some(base_url) = self.config.effective_base_url() {
             // ~keep The `ollama/` prefix names a wire format, not a host, so it wins over a base_url
             // override: the override then becomes the Ollama server address. Without an override the
@@ -1445,9 +1520,11 @@ impl DefaultClient {
     ///
     /// For endpoints that always use the construction-time provider (the Responses API),
     /// so a model for another provider is not sent to that provider's endpoint.
-    /// Does nothing when a `base_url` is set.
+    /// Does nothing when a `base_url` or a provider adapter is set.
     fn refuse_unrouted_model(&self, model: &str) -> Result<()> {
-        if self.config.effective_base_url().is_none() {
+        // ~keep An adapter serves every model, and a `base_url` names the host of a registry
+        // ~keep provider's route, so neither case has a model to refuse.
+        if self.config.effective_base_url().is_none() && self.config.provider_adapter().is_none() {
             provider::route_model(model)?;
         }
         Ok(())
@@ -1766,21 +1843,25 @@ impl DefaultClient {
                 .await
                 .map_err(|e| prepared.provider.transform_error(e))?
             }
-            provider::StreamFormat::AwsEventStream => {
-                http::eventstream::post_eventstream_bounded(
-                    self.http_stream.as_ref(),
-                    http::request::StreamingPost {
-                        url: &url,
-                        auth_header: auth,
-                        extra_headers: &extra,
-                        body: prepared.body_bytes,
-                    },
-                    bedrock_stream_reader(),
-                    self.response_read_options(prepared.provider.as_ref()),
-                )
-                .await?
-            }
+            provider::StreamFormat::AwsEventStream => http::eventstream::post_eventstream_bounded(
+                self.http_stream.as_ref(),
+                http::request::StreamingPost {
+                    url: &url,
+                    auth_header: auth,
+                    extra_headers: &extra,
+                    body: prepared.body_bytes,
+                },
+                eventstream_reader(Arc::clone(&prepared.provider)),
+                self.response_read_options(prepared.provider.as_ref()),
+            )
+            .await
+            .map_err(|e| prepared.provider.transform_error(e))?,
         };
+        // ~keep A mid-stream error reaches the caller as a stream item, after the response was
+        // ~keep accepted, so the provider's error mapping runs on the items too, not only on the
+        // ~keep open failure above. This sits outside the match so both framings are covered, and
+        // ~keep before the terminal-chunk wrapper so only provider-produced errors are mapped.
+        let stream = MapStreamError::wrap(stream, Arc::clone(&prepared.provider));
         Ok(if require_terminal {
             RequireTerminalChunk::wrap(stream, provider_name)
         } else {
@@ -1883,6 +1964,22 @@ struct BuiltProvider {
 /// With a `base_url`, the client reads a key from the environment only when the hint
 /// names its provider in the `provider/model` form, see [`reads_environment_keys`].
 fn build_provider(config: &ClientConfig, model_hint: Option<&str>) -> Result<BuiltProvider> {
+    // ~keep An adapter is the client's provider: the hint names nothing to resolve. A `base_url`
+    // ~keep still moves it to another host, as it does for every provider.
+    if let Some(adapter) = config.provider_adapter() {
+        let adapter: Box<dyn Provider> = Box::new(AdapterProvider::new(Arc::clone(adapter)));
+        let provider: Arc<dyn Provider> = match config.effective_base_url() {
+            Some(base_url) => Arc::from(provider::on_base_url(adapter, base_url)),
+            None => Arc::from(adapter),
+        };
+        return Ok(BuiltProvider {
+            provider,
+            hint_pins_provider: true,
+            // ~keep The adapter names its own host, and a bearer key comes from `api_key` or a
+            // ~keep credential provider, never from a variable of a built-in provider.
+            environment_keys: false,
+        });
+    }
     let hinted = match model_hint {
         Some(hint) => match (route_hint(config, hint), config.effective_base_url()) {
             (Ok(routed), _) => routed,
@@ -5596,11 +5693,11 @@ mod build_provider_tests {
         );
     }
 
-    /// Revert line: remove the `renumber` call from `bedrock_stream_reader`, and the first
+    /// Revert line: remove the `renumber` call from `eventstream_reader`, and the first
     /// tool call after a text block keeps the Bedrock block number 1.
     #[test]
     fn bedrock_stream_numbers_tool_calls_after_text_from_zero() {
-        let reader = bedrock_stream_reader();
+        let reader = eventstream_reader(Arc::new(bedrock_test_provider()));
         let events = [
             (
                 "contentBlockDelta",
@@ -5646,22 +5743,30 @@ mod build_provider_tests {
         chunk.choices[0].delta.tool_calls.as_ref().expect("tool calls")[0].index
     }
 
-    /// Revert line: move the `Mutex::new` in `bedrock_stream_reader` into the returned closure, and
+    /// Revert line: move the `Mutex::new` in `eventstream_reader` into the returned closure, and
     /// the numbering restarts at every event, so the second call streams with index 0.
     #[test]
-    fn bedrock_stream_reader_keeps_the_numbering_for_the_whole_stream() {
-        let reader = bedrock_stream_reader();
+    fn eventstream_reader_keeps_the_numbering_for_the_whole_stream() {
+        let reader = eventstream_reader(Arc::new(bedrock_test_provider()));
         assert_eq!(bedrock_tool_call_index(&reader, 1), 0);
         assert_eq!(bedrock_tool_call_index(&reader, 2), 1);
         assert_eq!(bedrock_tool_call_index(&reader, 3), 2);
     }
 
     #[test]
-    fn bedrock_stream_readers_do_not_share_numbering() {
-        let first = bedrock_stream_reader();
+    fn eventstream_readers_do_not_share_numbering() {
+        let first = eventstream_reader(Arc::new(bedrock_test_provider()));
         assert_eq!(bedrock_tool_call_index(&first, 1), 0);
         assert_eq!(bedrock_tool_call_index(&first, 2), 1);
-        assert_eq!(bedrock_tool_call_index(&bedrock_stream_reader(), 1), 0);
+        assert_eq!(
+            bedrock_tool_call_index(&eventstream_reader(Arc::new(bedrock_test_provider())), 1),
+            0
+        );
+    }
+
+    /// A Bedrock provider with explicit settings, so the test reads no environment variable.
+    fn bedrock_test_provider() -> provider::bedrock::BedrockProvider {
+        provider::bedrock::BedrockProvider::from_config(Some("us-east-1".into()), None, None, None, None)
     }
 
     const GEMINI_CALL_CHUNK: &str = r#"{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Paris"}}}]}}]}"#;

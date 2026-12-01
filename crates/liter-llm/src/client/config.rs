@@ -9,6 +9,7 @@ use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::http::retry::HttpRetryPolicy;
 use crate::http::transport::{HttpTransport, TransportConfig};
+use crate::provider::ProviderAdapter;
 #[cfg(feature = "tower")]
 use crate::tower::{BudgetConfig, CacheConfig, CacheStore, InFlightLimitConfig, LlmHook, RateLimitConfig};
 
@@ -96,6 +97,15 @@ pub struct ClientConfig {
     /// Bedrock requests: a `provider/model` request to another provider on the
     /// same client keeps the static `api_key` and never resolves this chain.
     pub(crate) automatic_credential_provider: Option<Arc<dyn CredentialProvider>>,
+
+    /// Provider adapter that serves every request of this client, when set.
+    ///
+    /// An adapter replaces provider selection: every model goes to it, and the built-in
+    /// provider table is not consulted. `base_url` still moves it to another host. Set it
+    /// through [`ClientConfigBuilder::provider_adapter`], or with
+    /// [`DefaultClient::with_provider`](crate::DefaultClient::with_provider). See
+    /// [`ProviderAdapter`] for the contract and the stability policy.
+    pub(crate) provider_adapter: Option<Arc<dyn ProviderAdapter>>,
 
     /// Whether the Azure deployment serves a reasoning model, when set.
     ///
@@ -257,6 +267,7 @@ impl ClientConfig {
             extra_headers: Vec::new(),
             credential_provider: None,
             automatic_credential_provider: None,
+            provider_adapter: None,
             reasoning: None,
             pricing: None,
             load_env: true,
@@ -322,6 +333,19 @@ impl ClientConfig {
     pub fn retry_policy(&self) -> &HttpRetryPolicy {
         &self.http_retry_policy
     }
+
+    /// The adapter that serves every request of this client, when one is set.
+    ///
+    /// See [`ClientConfigBuilder::provider_adapter`].
+    #[must_use]
+    pub fn provider_adapter(&self) -> Option<&Arc<dyn ProviderAdapter>> {
+        self.provider_adapter.as_ref()
+    }
+
+    /// Make `adapter` serve every request of this client.
+    pub(crate) fn set_provider_adapter(&mut self, adapter: Arc<dyn ProviderAdapter>) {
+        self.provider_adapter = Some(adapter);
+    }
 }
 
 /// Note: intentionally does *not* implement `Debug` so the secret key is never
@@ -346,6 +370,10 @@ impl std::fmt::Debug for ClientConfig {
             .field(
                 "credential_provider",
                 &self.credential_provider.as_ref().map(|_| "[configured]"),
+            )
+            .field(
+                "provider_adapter",
+                &self.provider_adapter.as_ref().map(|adapter| adapter.name()),
             )
             .field("reasoning", &self.reasoning)
             .field("pricing", &self.pricing.as_ref().map(|_| "[configured]"))
@@ -497,6 +525,17 @@ impl ClientConfigBuilder {
     /// instead of using the static `api_key` for authentication.
     pub fn credential_provider(mut self, provider: Arc<dyn CredentialProvider>) -> Self {
         self.config.credential_provider = Some(provider);
+        self
+    }
+
+    /// Serve every request of this client with `adapter`.
+    ///
+    /// The adapter replaces provider selection: every model goes to it, and `base_url` still
+    /// moves it to another host. A `ManagedClient` built from this config applies its
+    /// middleware stack around the adapter. See [`ProviderAdapter`].
+    #[cfg_attr(alef, alef(skip))]
+    pub fn provider_adapter(mut self, adapter: Arc<dyn ProviderAdapter>) -> Self {
+        self.config.provider_adapter = Some(adapter);
         self
     }
 
