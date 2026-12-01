@@ -23,12 +23,19 @@
 //!
 //! - Lookup is by `tenant_id`, and both this module's maps and `KeyContext`
 //!   derive that value through the single `auth::key_store::resolved_tenant_id`
-//!   function. They must never derive it independently: the lookup FAILS OPEN
-//!   on a miss, so any disagreement between the two silently disables rpm/tpm
-//!   and budget enforcement rather than raising an error. A custom
-//!   `KeyResolver` (`ProxyServer::with_key_resolver`) that maps to unrelated
-//!   tenant IDs will not have its keys found here, and enforcement silently
-//!   no-ops for that resolver.
+//!   function. They must never derive it independently: the configured-key
+//!   lookup FAILS OPEN on a miss, so any disagreement between the two silently
+//!   disables rpm/tpm and budget enforcement rather than raising an error. Keys
+//!   from a custom `KeyResolver` (`ProxyServer::with_key_resolver`) the config
+//!   does not list are enforced from the `RequestLimits` that resolver attaches
+//!   to the request (see #531); a resolved key that supplies no limits stays
+//!   unlimited.
+//! - Realtime WebSocket session establishment calls
+//!   `ServicePool::check_realtime_session_start_for_key`, which passes the
+//!   authenticated key's resolved rpm/tpm to the same store and its
+//!   `monthly_budget`/key id to the same ledger unary traffic uses, so a
+//!   resolver-backed key is gated there too. The gate cannot meter the live
+//!   session's own usage: there is no per-message `LlmRequest`.
 //! - Requests that never call `LlmRequest::with_tenant_id` carry
 //!   `tenant_id: None` and are not rate/budget-limited by this layer. Every
 //!   model-routed MCP tool call in `mcp/tools.rs` now goes through
@@ -130,6 +137,25 @@ impl TenantWindow {
             self.window_start = Instant::now();
         }
     }
+}
+
+/// The limits a request carries from its key resolver, when present.
+///
+/// A configured `[[keys]]` entry takes precedence (see
+/// [`check_and_reserve_rpm_tpm`] and the store-backed service): an injected
+/// resolver cannot widen or bypass an operator-configured cap for the same
+/// tenant. Keys the config does not know — the ones an injected
+/// [`liter_llm::tenant::KeyResolver`] authenticates — are enforced from these.
+///
+/// Returns `None` when the request carries no rpm/tpm, leaving the caller
+/// unlimited and keeping it out of the shared counters entirely.
+fn request_limits_of(req: &LlmRequest) -> Option<KeyLimits> {
+    let limits = req.context().and_then(|context| context.limits)?;
+    let limits = KeyLimits {
+        rpm: limits.rpm,
+        tpm: limits.tpm,
+    };
+    (limits.rpm.is_some() || limits.tpm.is_some()).then_some(limits)
 }
 
 /// Tower [`Layer`] enforcing per-virtual-key rpm/tpm limits.
@@ -261,11 +287,12 @@ fn check_and_reserve_rpm_tpm(
     window: Duration,
     state: &DashMap<TenantId, TenantWindow>,
     tenant_id: &TenantId,
+    request_limits: Option<KeyLimits>,
 ) -> LlmResult<()> {
     if tenant_id.as_ref() == MASTER_TENANT_ID {
         return Ok(());
     }
-    let Some(limits) = limits.load().get(tenant_id).copied() else {
+    let Some(limits) = limits.load().get(tenant_id).copied().or(request_limits) else {
         return Ok(());
     };
 
@@ -319,7 +346,21 @@ impl KeyLimitLayer {
     /// Returns [`LiterLlmError::RateLimited`] once the tenant's rpm or tpm
     /// window is exhausted.
     pub fn check_and_reserve(&self, tenant_id: &TenantId) -> LlmResult<()> {
-        check_and_reserve_rpm_tpm(&self.limits, self.window, &self.state, tenant_id)
+        self.check_and_reserve_with_limits(tenant_id, None)
+    }
+
+    /// Check and reserve one request, using `request_limits` for a key the
+    /// configured map does not list (the realtime gate passes a resolver's).
+    ///
+    /// # Errors
+    /// Returns [`LiterLlmError::RateLimited`] once the tenant's rpm or tpm
+    /// window is exhausted.
+    pub fn check_and_reserve_with_limits(
+        &self,
+        tenant_id: &TenantId,
+        request_limits: Option<KeyLimits>,
+    ) -> LlmResult<()> {
+        check_and_reserve_rpm_tpm(&self.limits, self.window, &self.state, tenant_id, request_limits)
     }
 
     /// Check and reserve one request against `tenant_id`'s window, consulting
@@ -336,13 +377,25 @@ impl KeyLimitLayer {
     /// exhausted, or [`LiterLlmError::InternalError`] when the store fails —
     /// admission is fail-closed.
     pub async fn check_and_reserve_shared(&self, tenant_id: &TenantId) -> LlmResult<()> {
+        self.check_and_reserve_shared_with_limits(tenant_id, None).await
+    }
+
+    /// Store-aware admission for a key whose limits came from its resolver.
+    ///
+    /// A configured map entry still wins; without a store this falls back to
+    /// the in-process window. Admission is fail-closed on a store error.
+    pub async fn check_and_reserve_shared_with_limits(
+        &self,
+        tenant_id: &TenantId,
+        request_limits: Option<KeyLimits>,
+    ) -> LlmResult<()> {
         let Some(store) = &self.store else {
-            return self.check_and_reserve(tenant_id);
+            return self.check_and_reserve_with_limits(tenant_id, request_limits);
         };
         if tenant_id.as_ref() == MASTER_TENANT_ID {
             return Ok(());
         }
-        let Some(limits) = self.limits.load().get(tenant_id).copied() else {
+        let Some(limits) = self.limits.load().get(tenant_id).copied().or(request_limits) else {
             return Ok(());
         };
 
@@ -393,8 +446,10 @@ where
         let Some(tenant_id) = req.tenant_id().cloned() else {
             return Box::pin(self.inner.call(req));
         };
+        // Loaded before `req` is consumed by the inner service.
+        let request_limits = request_limits_of(&req);
 
-        if let Err(e) = check_and_reserve_rpm_tpm(&self.limits, self.window, &self.state, &tenant_id) {
+        if let Err(e) = check_and_reserve_rpm_tpm(&self.limits, self.window, &self.state, &tenant_id, request_limits) {
             return Box::pin(async move { Err(e) });
         }
 
@@ -467,6 +522,7 @@ mod tests {
 
     use super::*;
 
+    mod resolved;
     mod streaming;
 
     /// Sentinel inner service. Its `call` always errors distinctly from
@@ -848,6 +904,7 @@ mod tests {
             tenant_id: Some(tenant),
             user_id: None,
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp,
         }
     }

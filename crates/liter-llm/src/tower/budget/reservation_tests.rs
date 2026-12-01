@@ -27,6 +27,7 @@ fn check_ctx(model: &str) -> CostCheckContext<'_> {
         tenant_id: None,
         user_id: None,
         api_key_id: None,
+        budget_limit_usd: None,
         timestamp: SystemTime::now(),
     }
 }

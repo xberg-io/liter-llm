@@ -231,7 +231,11 @@ impl<P: HedgePolicy, L: BudgetLedger> HedgePolicy for BudgetAwareHedge<P, L> {
             provider,
             tenant_id: req.tenant_id().map(|t| t.as_ref()),
             user_id: user_id_of(req),
-            api_key_id: None,
+            api_key_id: req.context().and_then(|ctx| ctx.key_id.as_deref()),
+            budget_limit_usd: req
+                .context()
+                .and_then(|ctx| ctx.limits)
+                .and_then(|limits| limits.budget_usd),
             timestamp: SystemTime::now(),
         };
         should_hedge(

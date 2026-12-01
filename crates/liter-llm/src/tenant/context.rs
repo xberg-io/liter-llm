@@ -31,6 +31,25 @@ impl From<&str> for TenantId {
     }
 }
 
+/// Per-key limits a resolver supplied for one request.
+///
+/// Carried on [`TenantContext::limits`] so the per-key enforcement layers
+/// (rate limits, budget) apply a resolver's limits to the key it authenticated,
+/// not only to keys listed in the proxy's own configuration.
+///
+/// A limit left `None` is unlimited, so an absent [`TenantContext::limits`] and
+/// a default `RequestLimits` mean the same thing: the request carries no
+/// resolver-supplied caps.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RequestLimits {
+    /// Maximum requests per minute for this key.
+    pub rpm: Option<u32>,
+    /// Maximum tokens per minute for this key.
+    pub tpm: Option<u64>,
+    /// Spending cap in US dollars for the ledger's budget window.
+    pub budget_usd: Option<f64>,
+}
+
 /// Identity and attributes associated with a single request.
 ///
 /// Carried on [`LlmRequest`][crate::tower::types::LlmRequest] via
@@ -46,6 +65,9 @@ pub struct TenantContext {
     /// Optional stable, non-secret identifier for the API key used to
     /// authenticate the request.
     pub key_id: Option<String>,
+    /// Per-key limits resolved for this request, when its key resolver
+    /// supplied them.
+    pub limits: Option<RequestLimits>,
     /// Arbitrary key-value attributes (e.g. `"environment"`, `"region"`).
     pub attributes: HashMap<String, String>,
 }
@@ -57,8 +79,19 @@ impl TenantContext {
             tenant_id: tenant_id.into(),
             user_id: None,
             key_id: None,
+            limits: None,
             attributes: HashMap::new(),
         }
+    }
+
+    /// Attach the per-key limits resolved for this request.
+    ///
+    /// Enforcement layers apply these only to a key their static configuration
+    /// does not already cover, so a configured `[[keys]]` entry always wins.
+    #[must_use]
+    pub fn with_limits(mut self, limits: RequestLimits) -> Self {
+        self.limits = Some(limits);
+        self
     }
 
     /// Attach an end-user identifier to this context.

@@ -108,12 +108,13 @@ pub struct RealtimeQueryParams {
 /// Unlike unary endpoints, a realtime session never runs through
 /// `ServicePool::get_service`'s Tower stack (there is no discrete
 /// `LlmRequest`/`LlmResponse` per WebSocket message), so `KeyLimitLayer` and
-/// `BudgetLedgerLayer` never see it. [`ServicePool::check_realtime_session_start`]
+/// `BudgetLedgerLayer` never see it. [`ServicePool::check_realtime_session_start_for_key`]
 /// closes that gap at session establishment — **before** the upgrade — reusing
-/// the SAME per-key rpm window and budget ledger unary calls use, rather than
-/// a parallel realtime-only implementation. See that method's docs for what
-/// it can and cannot enforce (it cannot meter the live session's own token
-/// usage, only gate on rpm and already-recorded spend).
+/// the SAME per-key rpm window and budget ledger unary calls use, including the
+/// limits an injected `KeyResolver` supplied for the key, rather than a
+/// parallel realtime-only implementation. See that method's docs for what it
+/// can and cannot enforce (it cannot meter the live session's own token usage,
+/// only gate on rpm and already-recorded spend).
 pub async fn realtime_websocket(
     ws: WebSocketUpgrade,
     Query(params): Query<RealtimeQueryParams>,
@@ -132,7 +133,7 @@ pub async fn realtime_websocket(
 
     if let Err(err) = state
         .service_pool
-        .check_realtime_session_start(&key_ctx.tenant_id, &model)
+        .check_realtime_session_start_for_key(&key_ctx, &model)
         .await
     {
         return err.into_response();

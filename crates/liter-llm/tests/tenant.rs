@@ -219,6 +219,8 @@ fn sample_key(tenant: &str, active: bool) -> ResolvedKey {
         tenant_id: TenantId::from(tenant),
         key_id: None,
         allowed_models: vec!["gpt-4".into()],
+        rpm: None,
+        tpm: None,
         monthly_budget: None,
         currency: None,
         metadata: HashMap::new(),
@@ -319,6 +321,7 @@ async fn budget_ledger_reads_tenant_from_request_context() {
             tenant_id: Some(tenant_id_str),
             user_id: None,
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: std::time::SystemTime::now(),
         })
         .await;
@@ -362,6 +365,7 @@ async fn budget_ledger_skips_tenant_check_when_none() {
             tenant_id: None,
             user_id: None,
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: std::time::SystemTime::now(),
         })
         .await;

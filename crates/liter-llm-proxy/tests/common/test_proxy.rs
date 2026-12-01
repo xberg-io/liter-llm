@@ -67,7 +67,17 @@ impl TestProxy {
         key_resolver: Option<Arc<dyn KeyResolver>>,
         usage_sink: Option<Arc<dyn UsageSinkErased>>,
     ) -> Self {
-        let config = default_config(mock_url);
+        Self::with_config_and_injection(default_config(mock_url), key_resolver, usage_sink)
+    }
+
+    /// Create a proxy from a custom configuration, plus injected key resolver
+    /// and/or usage sink. Pass `None` to keep the configuration's own resolver.
+    #[allow(dead_code)]
+    pub fn with_config_and_injection(
+        config: ProxyConfig,
+        key_resolver: Option<Arc<dyn KeyResolver>>,
+        usage_sink: Option<Arc<dyn UsageSinkErased>>,
+    ) -> Self {
         let service_pool = ServicePool::from_config(&config, usage_sink.clone()).expect("ServicePool::from_config");
         let key_store = KeyStore::from_config(config.general.master_key.clone(), &config.keys);
         let file_store = FileStore::from_config(config.files.as_ref().unwrap_or(&Default::default()))

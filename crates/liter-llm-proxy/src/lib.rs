@@ -102,6 +102,11 @@ impl ProxyServer {
     /// When set, the supplied resolver is used instead of the `KeyStore`
     /// constructed from `ProxyConfig.keys`.  Cloud embedders use this to plug
     /// in database-backed or remote resolvers without forking `AppState`.
+    ///
+    /// The `rpm`, `tpm` and `monthly_budget` on each [`liter_llm::tenant::ResolvedKey`]
+    /// are enforced for the key it authenticated exactly like a configured
+    /// `[[keys]]` entry. A key that sets none of them stays unlimited, and a
+    /// tenant also listed in `[[keys]]` keeps the configured limits.
     #[must_use]
     pub fn with_key_resolver(mut self, resolver: Arc<dyn liter_llm::tenant::KeyResolver>) -> Self {
         self.key_resolver_override = Some(resolver);

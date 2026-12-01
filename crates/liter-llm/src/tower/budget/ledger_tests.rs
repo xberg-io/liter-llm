@@ -524,6 +524,7 @@ async fn update_limits_preserves_accumulated_spend() {
             tenant_id: None,
             user_id: Some("alice"),
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: SystemTime::now(),
         })
         .await;
@@ -568,6 +569,7 @@ async fn update_limits_lowering_below_spend_rejects_immediately() {
             tenant_id: None,
             user_id: Some("alice"),
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: SystemTime::now(),
         })
         .await;
@@ -613,6 +615,7 @@ async fn update_limits_retains_spend_for_removed_tenant() {
             tenant_id: Some("acme"),
             user_id: None,
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: SystemTime::now(),
         })
         .await;
@@ -657,6 +660,7 @@ async fn budget_ledger_rejects_when_user_limit_exceeded() {
             tenant_id: None,
             user_id: Some("alice"),
             api_key_id: None,
+            budget_limit_usd: None,
             timestamp: SystemTime::now(),
         })
         .await;
@@ -872,6 +876,7 @@ async fn should_hedge_respects_user_budget() {
         tenant_id: None,
         user_id: Some("alice"),
         api_key_id: None,
+        budget_limit_usd: None,
         timestamp: SystemTime::now(),
     };
 
@@ -911,6 +916,7 @@ async fn should_hedge_allows_when_far_below_budget() {
         tenant_id: None,
         user_id: Some("alice"),
         api_key_id: None,
+        budget_limit_usd: None,
         timestamp: SystemTime::now(),
     };
 

@@ -413,6 +413,25 @@ impl InMemoryBudgetLedger {
         }
     }
 
+    /// Tenant and API-key caps that apply to `ctx`.
+    ///
+    /// Configured limits always win. A `budget_limit_usd` carried by the
+    /// request is a per-key cap: it applies to the request's API-key dimension
+    /// when it has one, so two keys of one tenant keep independent budgets, and
+    /// to the tenant dimension when it does not. A configured tenant limit
+    /// suppresses the request cap entirely, so a resolver cannot widen or
+    /// bypass an operator-configured `[[keys]]` budget.
+    fn effective_key_limits(limits: &DimensionLimits, ctx: &CostCheckContext<'_>) -> (Option<f64>, Option<f64>) {
+        let tenant = ctx.tenant_id.and_then(|tenant| limits.per_tenant.get(tenant).copied());
+        let request = ctx.budget_limit_usd.filter(|_| tenant.is_none());
+        let api_key = ctx
+            .api_key_id
+            .and_then(|key| limits.per_api_key.get(key).copied())
+            .or_else(|| request.filter(|_| ctx.api_key_id.is_some()));
+        let tenant = tenant.or_else(|| request.filter(|_| ctx.api_key_id.is_none()));
+        (tenant, api_key)
+    }
+
     /// Check every configured dimension against recorded spend, outstanding
     /// holds and `estimate_mc`, returning the first rejection.
     fn reserve_verdict(
@@ -424,6 +443,7 @@ impl InMemoryBudgetLedger {
         now: SystemTime,
     ) -> Option<BudgetVerdict> {
         let held_for = |key: &HoldKey| held_mc.get(key).copied().unwrap_or(0);
+        let (tenant_limit, api_key_limit) = Self::effective_key_limits(limits, ctx);
         let global = limits.global.map(|limit| {
             (
                 self.global.spend_usd(now),
@@ -442,16 +462,14 @@ impl InMemoryBudgetLedger {
                 format!("model:{}", ctx.model),
             )
         });
-        let tenant = ctx.tenant_id.and_then(|tenant| {
-            limits.per_tenant.get(tenant).map(|&limit| {
-                (
-                    Self::entry_spend(&self.per_tenant, tenant, now),
-                    HoldKey::Tenant(tenant.to_owned()),
-                    limit,
-                    BudgetDimension::Tenant(tenant.to_owned()),
-                    format!("tenant:{tenant}"),
-                )
-            })
+        let tenant = ctx.tenant_id.zip(tenant_limit).map(|(tenant, limit)| {
+            (
+                Self::entry_spend(&self.per_tenant, tenant, now),
+                HoldKey::Tenant(tenant.to_owned()),
+                limit,
+                BudgetDimension::Tenant(tenant.to_owned()),
+                format!("tenant:{tenant}"),
+            )
         });
         let user = ctx.user_id.and_then(|user| {
             limits.per_user.get(user).map(|&limit| {
@@ -464,16 +482,14 @@ impl InMemoryBudgetLedger {
                 )
             })
         });
-        let api_key = ctx.api_key_id.and_then(|key| {
-            limits.per_api_key.get(key).map(|&limit| {
-                (
-                    Self::entry_spend(&self.per_api_key, key, now),
-                    HoldKey::ApiKey(key.to_owned()),
-                    limit,
-                    BudgetDimension::ApiKey(key.to_owned()),
-                    format!("api_key:{key}"),
-                )
-            })
+        let api_key = ctx.api_key_id.zip(api_key_limit).map(|(key, limit)| {
+            (
+                Self::entry_spend(&self.per_api_key, key, now),
+                HoldKey::ApiKey(key.to_owned()),
+                limit,
+                BudgetDimension::ApiKey(key.to_owned()),
+                format!("api_key:{key}"),
+            )
         });
 
         [global, model, tenant, user, api_key].into_iter().flatten().find_map(
@@ -540,6 +556,7 @@ impl BudgetLedger for InMemoryBudgetLedger {
             // ~keep async block must produce a Send future; an owned Arc<DimensionLimits> is
             // ~keep unambiguously Send, avoiding any question about Guard's Send-ness here.
             let limits = self.limits.load_full();
+            let (tenant_limit, api_key_limit) = Self::effective_key_limits(&limits, ctx);
 
             if let Some(limit) = limits.global {
                 let spend = self.global.spend_usd(now);
@@ -561,7 +578,7 @@ impl BudgetLedger for InMemoryBudgetLedger {
             }
 
             if let Some(tenant) = ctx.tenant_id
-                && let Some(&limit) = limits.per_tenant.get(tenant)
+                && let Some(limit) = tenant_limit
             {
                 let spend = Self::entry_spend(&self.per_tenant, tenant, now);
                 if let Some(v) = Self::check_limit(
@@ -589,7 +606,7 @@ impl BudgetLedger for InMemoryBudgetLedger {
             }
 
             if let Some(key) = ctx.api_key_id
-                && let Some(&limit) = limits.per_api_key.get(key)
+                && let Some(limit) = api_key_limit
             {
                 let spend = Self::entry_spend(&self.per_api_key, key, now);
                 if let Some(v) = Self::check_limit(

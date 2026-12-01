@@ -43,6 +43,8 @@ fn resolved_key(tenant_id: impl Into<String>) -> ResolvedKey {
         tenant_id: TenantId::from(tenant_id.into().as_str()),
         key_id: None,
         allowed_models: vec![],
+        rpm: None,
+        tpm: None,
         monthly_budget: None,
         currency: None,
         metadata: std::collections::HashMap::new(),
