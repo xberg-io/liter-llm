@@ -3,13 +3,16 @@
 //! Allows users to register providers that are not part of the built-in
 //! `providers.json` registry.  Custom providers are checked **first** during
 //! model detection, so they can override built-in routing.
+//!
+//! [`register_custom_provider`] writes the process-wide registry. A client that needs its own
+//! set of providers holds a [`ProviderRegistry`] instead, and detects through it first.
 
 use std::borrow::Cow;
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::Provider;
+use super::{Provider, ProviderRegistry};
 use crate::error::{LiterLlmError, Result};
 
 /// Thread-safe registry of runtime-registered custom providers.
@@ -42,6 +45,46 @@ pub enum AuthHeaderFormat {
     ApiKey(String),
     /// No authentication required.
     None,
+}
+
+impl CustomProviderConfig {
+    /// A provider with `name` and `base_url`, bearer auth and no model prefixes.
+    ///
+    /// A provider claims no model until [`with_model_prefix`](Self::with_model_prefix) adds one,
+    /// so route nothing to it before then.
+    pub fn new(name: impl Into<String>, base_url: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            base_url: base_url.into(),
+            auth_header: AuthHeaderFormat::Bearer,
+            model_prefixes: Vec::new(),
+        }
+    }
+
+    /// Add a model prefix that routes to this provider, such as `"my-"` or `"my-provider/"`.
+    ///
+    /// Rust-only: a language binding sets `model_prefixes` on the config itself.
+    #[must_use]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn with_model_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.model_prefixes.push(prefix.into());
+        self
+    }
+
+    /// Set how the API key is sent.
+    ///
+    /// Rust-only: a language binding sets `auth_header` on the config itself.
+    #[must_use]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn with_auth_header(mut self, auth_header: AuthHeaderFormat) -> Self {
+        self.auth_header = auth_header;
+        self
+    }
+
+    /// This config as the internal provider the client serves requests through.
+    pub(crate) fn as_provider(&self) -> Box<dyn Provider> {
+        Box::new(CustomProvider { config: self.clone() })
+    }
 }
 
 /// Register a custom provider in the global runtime registry.
@@ -103,11 +146,25 @@ pub(crate) fn detect_custom_provider(model: &str) -> Option<Box<dyn Provider>> {
 
     for cfg in providers.iter() {
         if cfg.claims_model(model) {
-            return Some(Box::new(CustomProvider { config: cfg.clone() }));
+            return Some(cfg.as_provider());
         }
     }
 
     None
+}
+
+/// Try `registry` first, then the process-wide registry, for a provider that claims `model`.
+///
+/// This is one lookup path for both kinds of entry: a [`CustomProviderConfig`] claims the model
+/// prefixes it names, and a [`ProviderAdapter`](super::ProviderAdapter) claims its own `name/`
+/// prefix.
+pub(crate) fn detect_custom_provider_with(
+    registry: Option<&ProviderRegistry>,
+    model: &str,
+) -> Option<Box<dyn Provider>> {
+    registry
+        .and_then(|registry| registry.detect(model))
+        .or_else(|| detect_custom_provider(model))
 }
 
 /// Whether `prefix`, the first `/`-separated segment of `model`, names a registered custom
@@ -119,7 +176,7 @@ pub(crate) fn is_custom_provider_prefix(prefix: &str, model: &str) -> bool {
 }
 
 /// The registered custom providers, for reading.
-fn registry() -> std::sync::RwLockReadGuard<'static, Vec<CustomProviderConfig>> {
+pub(crate) fn registry() -> std::sync::RwLockReadGuard<'static, Vec<CustomProviderConfig>> {
     // ~keep A poisoned lock must not permanently disable custom-provider routing:
     // recover the guard instead of treating every future call as "no custom providers".
     CUSTOM_PROVIDERS.read().unwrap_or_else(|poisoned| {
@@ -130,7 +187,7 @@ fn registry() -> std::sync::RwLockReadGuard<'static, Vec<CustomProviderConfig>> 
 
 impl CustomProviderConfig {
     /// Whether one of this provider's model prefixes starts `model`.
-    fn claims_model(&self, model: &str) -> bool {
+    pub(crate) fn claims_model(&self, model: &str) -> bool {
         self.model_prefixes
             .iter()
             .any(|prefix| model.starts_with(prefix.as_str()))
@@ -145,7 +202,7 @@ pub(crate) fn clear_custom_providers() {
     }
 }
 
-fn validate_config(config: &CustomProviderConfig) -> Result<()> {
+pub(crate) fn validate_config(config: &CustomProviderConfig) -> Result<()> {
     if config.name.trim().is_empty() {
         return Err(LiterLlmError::BadRequest {
             message: "custom provider name must not be empty or whitespace-only".into(),
@@ -219,6 +276,8 @@ impl Provider for CustomProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
     use serial_test::serial;
 
     /// Mutex to serialize tests that share the global custom-provider registry.
@@ -573,5 +632,165 @@ mod tests {
         assert_eq!(parsed.name, "serde-test");
         assert_eq!(parsed.base_url, "https://example.com/v1");
         assert_eq!(parsed.model_prefixes, vec!["serde/"]);
+    }
+
+    /// A minimal adapter: a name, a base URL and OpenAI-shaped URLs.
+    struct StubAdapter {
+        name: &'static str,
+        base_url: &'static str,
+    }
+
+    impl crate::provider::ProviderAdapter for StubAdapter {
+        fn name(&self) -> &str {
+            self.name
+        }
+
+        fn base_url(&self) -> &str {
+            self.base_url
+        }
+
+        fn build_url(&self, endpoint_path: &str, _model: &str) -> String {
+            format!("{}{endpoint_path}", self.base_url)
+        }
+    }
+
+    #[test]
+    #[serial(outbound_policy)]
+    fn a_registry_entry_claims_models_without_the_global_registry() {
+        let _guard = setup();
+        let custom = ProviderRegistry::new();
+        custom
+            .register(CustomProviderConfig::new("acme", "https://api.acme.example/v1").with_model_prefix("acme-"))
+            .expect("registration should succeed");
+        custom
+            .register_adapter(Arc::new(StubAdapter {
+                name: "gateway",
+                base_url: "https://gateway.example/v1",
+            }))
+            .expect("adapter registration should succeed");
+
+        let config = custom
+            .detect("acme-7b")
+            .expect("the config entry claims the prefix it names");
+        assert_eq!(config.name(), "acme");
+        assert_eq!(config.base_url(), "https://api.acme.example/v1");
+
+        let adapter = custom
+            .detect("gateway/model")
+            .expect("the adapter entry claims its own name prefix");
+        assert_eq!(adapter.name(), "gateway");
+        assert_eq!(adapter.base_url(), "https://gateway.example/v1");
+        assert_eq!(
+            adapter.strip_model_prefix("gateway/model"),
+            "model",
+            "the adapter's prefix is stripped like a custom provider's"
+        );
+
+        assert!(custom.detect("gpt-4").is_none(), "an unclaimed model resolves nowhere");
+        assert!(
+            detect_custom_provider("acme-7b").is_none(),
+            "a registry registration does not reach the process-wide registry"
+        );
+        assert!(registry().is_empty(), "the process-wide registry is untouched");
+    }
+
+    #[test]
+    #[serial(outbound_policy)]
+    fn a_client_registry_answers_before_the_process_wide_one() {
+        let _guard = setup();
+        register_custom_provider(
+            CustomProviderConfig::new("shared", "https://global.example/v1").with_model_prefix("acme/"),
+        )
+        .expect("registration should succeed");
+        let registry = ProviderRegistry::new();
+        registry
+            .register(CustomProviderConfig::new("mine", "https://mine.example/v1").with_model_prefix("acme/"))
+            .expect("registration should succeed");
+
+        let routed = detect_custom_provider_with(Some(&registry), "acme/model").expect("the registry claims the model");
+        assert_eq!(routed.name(), "mine");
+        let unrouted = detect_custom_provider_with(None, "acme/model").expect("the global entry claims the model");
+        assert_eq!(unrouted.name(), "shared");
+        let untouched = detect_custom_provider_with(Some(&registry), "other/model");
+        assert!(untouched.is_none(), "neither registry claims the model");
+    }
+
+    #[test]
+    #[serial(outbound_policy)]
+    fn registry_register_validates_and_unregister_removes() {
+        let _guard = setup();
+        let registry = ProviderRegistry::new();
+
+        let invalid = registry.register(CustomProviderConfig::new("acme", "https://api.acme.example/v1"));
+        assert!(invalid.is_err(), "a provider with no model prefix is refused");
+        assert!(registry.get("acme").is_none(), "a refused provider is not stored");
+
+        let invalid_adapter = registry.register_adapter(Arc::new(StubAdapter {
+            name: " ",
+            base_url: "https://gateway.example/v1",
+        }));
+        assert!(invalid_adapter.is_err(), "an adapter with no name is refused");
+
+        registry
+            .register(CustomProviderConfig::new("acme", "https://api.acme.example/v1").with_model_prefix("acme-"))
+            .expect("registration should succeed");
+        let stored = registry.get("acme").expect("the entry is stored under its name");
+        assert_eq!(stored.base_url(), "https://api.acme.example/v1");
+
+        registry
+            .register(CustomProviderConfig::new("acme", "https://api.acme2.example/v1").with_model_prefix("acme2-"))
+            .expect("reregistration should succeed");
+        assert_eq!(
+            registry.get("acme").expect("one entry").base_url(),
+            "https://api.acme2.example/v1"
+        );
+        assert!(
+            registry.detect("acme-7b").is_none(),
+            "the replaced prefix no longer routes"
+        );
+        assert!(registry.detect("acme2-7b").is_some(), "the new prefix routes");
+
+        assert!(registry.unregister("acme").expect("unregister should succeed"));
+        assert!(!registry.unregister("acme").expect("unregister should succeed"));
+        assert!(
+            registry.detect("acme2-7b").is_none(),
+            "an unregistered provider routes nothing"
+        );
+    }
+
+    #[test]
+    #[serial(outbound_policy)]
+    fn from_global_copies_the_entries_and_keeps_them_when_the_global_one_changes() {
+        let _guard = setup();
+        register_custom_provider(
+            CustomProviderConfig::new("snapshot", "https://snapshot.example/v1").with_model_prefix("snap-"),
+        )
+        .expect("registration should succeed");
+        let registry = ProviderRegistry::from_global();
+
+        unregister_custom_provider("snapshot").expect("unregister should succeed");
+        assert!(
+            detect_custom_provider("snap-1").is_none(),
+            "the process-wide registry lost the entry"
+        );
+        let copied = registry.get("snapshot").expect("the copy keeps the entry");
+        assert_eq!(copied.base_url(), "https://snapshot.example/v1");
+        assert!(registry.detect("snap-1").is_some(), "the copy still routes");
+    }
+
+    #[test]
+    fn the_config_builders_default_to_bearer_auth_and_no_prefixes() {
+        let config = CustomProviderConfig::new("acme", "https://api.acme.example/v1");
+        assert_eq!(config.name, "acme");
+        assert_eq!(config.base_url, "https://api.acme.example/v1");
+        assert!(matches!(config.auth_header, AuthHeaderFormat::Bearer));
+        assert!(config.model_prefixes.is_empty());
+
+        let config = config
+            .with_model_prefix("acme-")
+            .with_model_prefix("acme/")
+            .with_auth_header(AuthHeaderFormat::ApiKey("X-Api-Key".into()));
+        assert_eq!(config.model_prefixes, vec!["acme-", "acme/"]);
+        assert!(matches!(config.auth_header, AuthHeaderFormat::ApiKey(_)));
     }
 }

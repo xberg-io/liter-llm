@@ -465,6 +465,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             credential_provider: self.credential_provider,
             automatic_credential_provider: None,
             provider_adapter: None,
+            provider_registry: None,
             reasoning: None,
             pricing: self.pricing,
             load_env: self.load_env,

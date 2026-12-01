@@ -153,9 +153,9 @@ const PROVIDERS_JSON: &str = include_str!("../../schemas/providers.json");
 /// Lazy-initialised registry parsed from the embedded JSON.
 /// Stores a `Result` so that parse failures surface at call time rather than
 /// panicking the process (fix for the `.expect()` on LazyLock).
-static REGISTRY: LazyLock<std::result::Result<ProviderRegistry, String>> = LazyLock::new(|| {
+static REGISTRY: LazyLock<std::result::Result<BuiltinRegistry, String>> = LazyLock::new(|| {
     serde_json::from_str::<ProviderRegistryRaw>(PROVIDERS_JSON)
-        .map(ProviderRegistry::from_raw)
+        .map(BuiltinRegistry::from_raw)
         .map_err(|e| {
             // ~keep Logged once here (LazyLock evaluates its closure exactly once) rather
             // than at every `detect_provider`/`capabilities` call site that silently
@@ -166,7 +166,7 @@ static REGISTRY: LazyLock<std::result::Result<ProviderRegistry, String>> = LazyL
 });
 
 /// Access the registry, returning an error if the embedded JSON was invalid.
-fn registry() -> Result<&'static ProviderRegistry> {
+fn registry() -> Result<&'static BuiltinRegistry> {
     REGISTRY.as_ref().map_err(|e| LiterLlmError::ServerError {
         message: format!("embedded schemas/providers.json is invalid: {e}"),
         status: 500,
@@ -279,19 +279,22 @@ struct ProviderRegistryRaw {
     complex_providers: HashSet<String>,
 }
 
-/// The parsed and indexed registry.
+/// The parsed and indexed built-in registry (`schemas/providers.json`).
+///
+/// Distinct from `provider::ProviderRegistry`, the runtime registry of custom providers a
+/// client routes to.
 ///
 /// `providers` holds the full entries including capability flags and streaming
 /// format (for internal routing and capability lookup).  `configs` is a
 /// pre-extracted public-config slice returned by [`all_providers`].
 #[derive(Debug)]
-struct ProviderRegistry {
+struct BuiltinRegistry {
     providers: Vec<ProviderEntry>,
     configs: Vec<ProviderConfig>,
     complex_providers: HashSet<String>,
 }
 
-impl ProviderRegistry {
+impl BuiltinRegistry {
     fn from_raw(raw: ProviderRegistryRaw) -> Self {
         let configs = raw.providers.iter().map(|e| e.config.clone()).collect();
         Self {
@@ -989,6 +992,7 @@ pub(crate) mod network_rule;
 pub(crate) mod ollama;
 pub mod outbound_policy;
 pub(crate) mod rebased;
+mod registry;
 pub(crate) mod rerank_shape;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 mod tool_call_numbering;
@@ -1000,6 +1004,7 @@ pub(crate) use tool_call_numbering::ToolCallNumbering;
 
 pub(crate) use adapter::AdapterProvider;
 pub use adapter::ProviderAdapter;
+pub use registry::{ProviderRegistry, RegisteredProvider};
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use network_rule::NetworkRule;
@@ -1341,7 +1346,7 @@ impl Provider for ConfigDrivenProvider {
 }
 
 /// Find the registry entry named by a `provider/` prefix, by name or alias.
-fn registry_entry_for_prefix<'r>(reg: &'r ProviderRegistry, prefix: &str) -> Option<&'r ProviderEntry> {
+fn registry_entry_for_prefix<'r>(reg: &'r BuiltinRegistry, prefix: &str) -> Option<&'r ProviderEntry> {
     reg.providers
         .iter()
         .find(|e| e.config.name == prefix)
@@ -1369,24 +1374,30 @@ pub(crate) fn has_provider_prefix(model: &str) -> bool {
 
 /// A registry entry has a route of its own when it names a `base_url` and is not a
 /// complex provider (complex providers need dedicated auth and request code, matched
-/// by prefix before the registry lookup in [`detect_provider`]).
-fn has_route(reg: &ProviderRegistry, entry: &ProviderEntry) -> bool {
+/// by prefix before the registry lookup in `detect_provider_with`).
+fn has_route(reg: &BuiltinRegistry, entry: &ProviderEntry) -> bool {
     entry.config.base_url.is_some() && !reg.complex_providers.contains(&entry.config.name)
 }
 
-/// Like [`detect_provider`], but refuses a model whose `provider/` prefix names a registry
+/// Like `detect_provider_with`, but refuses a model whose `provider/` prefix names a registry
 /// provider that has no route.
 ///
 /// Such a model would otherwise fall back to [`OpenAiProvider`], sending another
 /// provider's requests to the OpenAI endpoint. Callers that have no `base_url` use this
-/// instead of [`detect_provider`] and fall back to OpenAI only on `Ok(None)`, which means
-/// the model names no registry provider at all.
+/// and fall back to OpenAI only on `Ok(None)`, which means the model names no provider at
+/// all. `registry`, when given, is the client's own registry.
 ///
 /// # Errors
 ///
 /// Returns [`LiterLlmError::BadRequest`] naming the provider and asking for a `base_url`.
+pub(crate) fn route_model_with(registry: Option<&ProviderRegistry>, model: &str) -> Result<Option<Box<dyn Provider>>> {
+    route_detected(model, detect_provider_with(registry, model))
+}
+
+/// `route_model_with` for a client with no registry of its own.
+#[cfg(test)]
 pub(crate) fn route_model(model: &str) -> Result<Option<Box<dyn Provider>>> {
-    route_detected(model, detect_provider(model))
+    route_model_with(None, model)
 }
 
 /// Like [`route_model`], but skips custom providers: only a built-in provider is selected.
@@ -1422,8 +1433,20 @@ fn route_detected(model: &str, detected: Option<Box<dyn Provider>>) -> Result<Op
 ///
 /// Returns [`LiterLlmError::BadRequest`] when the hint names a registry provider that has no
 /// route of its own.
+#[cfg(test)]
 pub(crate) fn route_hint(hint: &str) -> Result<Option<Box<dyn Provider>>> {
     route_hint_with(hint, route_model)
+}
+
+/// `route_hint` with `registry` consulted before the process-wide custom-provider registry, so a
+/// client can hint at a provider its own registry holds.
+///
+/// # Errors
+///
+/// Returns [`LiterLlmError::BadRequest`] when the hint names a registry provider that has no
+/// route of its own.
+pub(crate) fn route_hint_in(registry: Option<&ProviderRegistry>, hint: &str) -> Result<Option<Box<dyn Provider>>> {
+    route_hint_with(hint, |model| route_model_with(registry, model))
 }
 
 /// Like [`route_hint`], but selects only a built-in provider.
@@ -1439,11 +1462,11 @@ pub(crate) fn route_builtin_hint(hint: &str) -> Result<Option<Box<dyn Provider>>
     route_hint_with(hint, route_builtin_model)
 }
 
-/// Selects the provider that a model name designates.
-type ModelRoute = fn(&str) -> Result<Option<Box<dyn Provider>>>;
-
 /// The hint read as a model name first, then a bare hint read as the `hint/` prefix.
-fn route_hint_with(hint: &str, route: ModelRoute) -> Result<Option<Box<dyn Provider>>> {
+fn route_hint_with(
+    hint: &str,
+    route: impl Fn(&str) -> Result<Option<Box<dyn Provider>>>,
+) -> Result<Option<Box<dyn Provider>>> {
     if let Some(provider) = route(hint)? {
         return Ok(Some(provider));
     }
@@ -1477,7 +1500,7 @@ pub(crate) fn join_url(base_url: &str, endpoint_path: &str) -> String {
 }
 
 /// The refusal for a model whose `provider/` prefix names a registry entry with no route.
-fn unrouted_provider_error(reg: &ProviderRegistry, model: &str) -> Option<LiterLlmError> {
+fn unrouted_provider_error(reg: &BuiltinRegistry, model: &str) -> Option<LiterLlmError> {
     let (prefix, _) = model.split_once('/')?;
     let entry = registry_entry_for_prefix(reg, prefix)?;
     if has_route(reg, entry) {
@@ -1525,9 +1548,11 @@ pub(crate) fn refuse_unrouted_endpoint(provider: &dyn Provider, endpoint: Endpoi
     }
 }
 
-/// Detect which provider to use based on model name.
+/// Detect which provider to use based on model name, for a client with no registry of its own.
 ///
-/// Strategy:
+/// A client's own [`ProviderRegistry`] is consulted before the process-wide custom-provider
+/// registry through `detect_provider_with`, which is what the client calls. Then:
+///
 /// 1. OpenAI hardcoded patterns (gpt-*, o1-*, text-embedding-*, …).
 /// 2. Anthropic: `claude-*` model names or `anthropic/` prefix.
 /// 3. Azure: `azure/` prefix.
@@ -1539,14 +1564,27 @@ pub(crate) fn refuse_unrouted_endpoint(provider: &dyn Provider, endpoint: Endpoi
 /// 9. Walk all registry entries and check their `model_prefixes`.
 ///
 /// Returns `None` when no built-in provider matches.  Callers without a `base_url` use
-/// [`route_model`], which refuses a registry provider that has no route before the caller
+/// `route_model_with`, which refuses a registry provider that has no route before the caller
 /// defaults to [`OpenAiProvider`].
 ///
 /// Complex providers (those listed in `complex_providers` in providers.json)
 /// are excluded from config-driven routing because they require custom
 /// auth/request logic beyond simple bearer tokens.
+#[cfg(test)]
 pub(crate) fn detect_provider(model: &str) -> Option<Box<dyn Provider>> {
-    custom::detect_custom_provider(model).or_else(|| detect_builtin_provider(model))
+    detect_provider_with(None, model)
+}
+
+/// `detect_provider`, with a client's own registry consulted before the process-wide one.
+///
+/// This is the entry point the client uses; the one-argument `detect_provider` is the test
+/// shortcut for a client with no registry.
+///
+/// The order is `registry`, then the process-wide custom-provider registry, then the built-in
+/// providers, so a client can route a prefix the process-wide registry does not claim and a
+/// global registration still answers a client that has no entry for the model.
+pub(crate) fn detect_provider_with(registry: Option<&ProviderRegistry>, model: &str) -> Option<Box<dyn Provider>> {
+    custom::detect_custom_provider_with(registry, model).or_else(|| detect_builtin_provider(model))
 }
 
 /// Detect the built-in provider that a model name designates, skipping custom providers.
@@ -2427,11 +2465,11 @@ mod route_model_tests {
         }
     }
 
-    fn synthetic_registry(providers: serde_json::Value, complex: &[&str]) -> ProviderRegistry {
+    fn synthetic_registry(providers: serde_json::Value, complex: &[&str]) -> BuiltinRegistry {
         let raw: ProviderRegistryRaw =
             serde_json::from_value(serde_json::json!({"providers": providers, "complex_providers": complex}))
                 .expect("synthetic registry should parse");
-        ProviderRegistry::from_raw(raw)
+        BuiltinRegistry::from_raw(raw)
     }
 
     #[test]
@@ -2450,7 +2488,7 @@ mod route_model_tests {
 
     /// The provider that a registry entry builds, as the router builds it.
     fn provider_for(providers: serde_json::Value, name: &str) -> ConfigDrivenProvider {
-        let reg: &'static ProviderRegistry = Box::leak(Box::new(synthetic_registry(providers, &[])));
+        let reg: &'static BuiltinRegistry = Box::leak(Box::new(synthetic_registry(providers, &[])));
         let entry = reg
             .providers
             .iter()

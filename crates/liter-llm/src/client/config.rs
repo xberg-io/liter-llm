@@ -9,7 +9,7 @@ use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::http::retry::HttpRetryPolicy;
 use crate::http::transport::{HttpTransport, TransportConfig};
-use crate::provider::ProviderAdapter;
+use crate::provider::{ProviderAdapter, ProviderRegistry};
 #[cfg(feature = "tower")]
 use crate::tower::{BudgetConfig, CacheConfig, CacheStore, InFlightLimitConfig, LlmHook, RateLimitConfig};
 
@@ -106,6 +106,14 @@ pub struct ClientConfig {
     /// [`DefaultClient::with_provider`](crate::DefaultClient::with_provider). See
     /// [`ProviderAdapter`] for the contract and the stability policy.
     pub(crate) provider_adapter: Option<Arc<dyn ProviderAdapter>>,
+
+    /// The custom providers this client routes to, when set.
+    ///
+    /// A registry replaces nothing: provider detection consults it first, then the process-wide
+    /// registry that [`register_custom_provider`](crate::register_custom_provider) writes, then
+    /// the built-in providers. A client without one consults the process-wide registry only, as
+    /// before. Set it through [`ClientConfigBuilder::provider_registry`].
+    pub(crate) provider_registry: Option<Arc<ProviderRegistry>>,
 
     /// Whether the Azure deployment serves a reasoning model, when set.
     ///
@@ -268,6 +276,7 @@ impl ClientConfig {
             credential_provider: None,
             automatic_credential_provider: None,
             provider_adapter: None,
+            provider_registry: None,
             reasoning: None,
             pricing: None,
             load_env: true,
@@ -346,6 +355,14 @@ impl ClientConfig {
     pub(crate) fn set_provider_adapter(&mut self, adapter: Arc<dyn ProviderAdapter>) {
         self.provider_adapter = Some(adapter);
     }
+
+    /// The custom providers this client routes to, when one is set.
+    ///
+    /// See [`ClientConfigBuilder::provider_registry`].
+    #[must_use]
+    pub fn provider_registry(&self) -> Option<&Arc<ProviderRegistry>> {
+        self.provider_registry.as_ref()
+    }
 }
 
 /// Note: intentionally does *not* implement `Debug` so the secret key is never
@@ -374,6 +391,10 @@ impl std::fmt::Debug for ClientConfig {
             .field(
                 "provider_adapter",
                 &self.provider_adapter.as_ref().map(|adapter| adapter.name()),
+            )
+            .field(
+                "provider_registry",
+                &self.provider_registry.as_ref().map(|registry| registry.as_ref()),
             )
             .field("reasoning", &self.reasoning)
             .field("pricing", &self.pricing.as_ref().map(|_| "[configured]"))
@@ -536,6 +557,22 @@ impl ClientConfigBuilder {
     #[cfg_attr(alef, alef(skip))]
     pub fn provider_adapter(mut self, adapter: Arc<dyn ProviderAdapter>) -> Self {
         self.config.provider_adapter = Some(adapter);
+        self
+    }
+
+    /// Route this client's custom providers through `registry`.
+    ///
+    /// Provider detection consults the registry first, then the process-wide registry that
+    /// [`register_custom_provider`](crate::register_custom_provider) writes, then the built-in
+    /// providers. A client without a registry consults the process-wide one only. The registry
+    /// holds both config-defined providers and [`ProviderAdapter`] implementations, and an entry
+    /// claimed by it outranks the built-in provider that a model name alone selects.
+    ///
+    /// A `model_hint` and a `base_url` still pin the client as they do without a registry: a bare
+    /// model stays on the hinted provider, and a `base_url` sends every model to its host.
+    #[cfg_attr(alef, alef(skip))]
+    pub fn provider_registry(mut self, registry: Arc<ProviderRegistry>) -> Self {
+        self.config.provider_registry = Some(registry);
         self
     }
 
