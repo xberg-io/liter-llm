@@ -1,6 +1,6 @@
 # homebrew test_app
 
-Exercises the configured Homebrew formulae from tap `xberg-io/homebrew-tap` at version `2.7.8`.
+Exercises the configured Homebrew formulae from tap `xberg-io/homebrew-tap` at version `2.8.0`.
 
 | Formula | Purpose |
 |---------|--------|

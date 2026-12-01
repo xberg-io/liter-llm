@@ -5,7 +5,7 @@ description: Call an LLM provider using liter-llm
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:dc58c1c881db41b233402714bcc5ae0ca87dde33b30ae97d010db865ea6aa26b
-Source-Hash: blake3:695a319d012e231ff1a5d073909e293a908d5ac3162129e113bbbe1e200b545f
+Source-Hash: blake3:1d13596a9423e4b9d7275b656852a3ec55becf932ea6489140c09e4ee9471c92
 Schema-Version: v1
 -->
 

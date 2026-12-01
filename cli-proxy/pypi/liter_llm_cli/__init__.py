@@ -1,3 +1,3 @@
 """CLI proxy package."""
 
-__version__ = "2.7.8"
+__version__ = "2.8.0"

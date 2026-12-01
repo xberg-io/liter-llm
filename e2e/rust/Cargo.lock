@@ -1642,9 +1642,8 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "2.7.8"
+version = "2.8.0"
 dependencies = [
- "ahash",
  "arc-swap",
  "async-trait",
  "aws-credential-types",
@@ -1661,20 +1660,25 @@ dependencies = [
  "http",
  "httpdate",
  "ipnet",
+ "jiff 1.0.3",
  "jsonwebtoken",
  "memchr",
  "opendal",
  "opendal-http-transport-reqwest",
  "opentelemetry",
+ "pem",
+ "percent-encoding",
  "pin-project-lite",
  "rand 0.10.3",
  "regex",
  "reqwest",
+ "ring",
  "rust_decimal",
  "rustls",
  "secrecy",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "thiserror",
  "tokenizers",
@@ -1690,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "liter_llm-e2e-rust"
-version = "2.7.8"
+version = "2.8.0"
 dependencies = [
  "axum",
  "brotli",

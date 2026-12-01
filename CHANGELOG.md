@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [2.8.0] - 2026-12-01
+
 ### Added
 
 - `ProxyServer::with_layer` and `with_layer_for` wrap any Tower layer outside every model's cache state, `with_secret_manager` registers a secret backend under a scheme and resolves model, alias and classifier API keys through it at startup, `with_service_factory` replaces model client construction, and `into_router` returns the router plus its `BackgroundTasks` so the embedder owns the listener (#558).

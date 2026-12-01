@@ -191,7 +191,7 @@ packages:
       path: "../../packages/dart"
       relative: true
     source: path
-    version: "2.7.8"
+    version: "2.8.0"
   logging:
     dependency: transitive
     description:

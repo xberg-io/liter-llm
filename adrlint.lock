@@ -35,3 +35,8 @@ blake3 = "70bb6a9e07f00251b7b61a18cf81b065fee1d335b493db3b4f7d68c7d7c7beca"
 number = 6
 status = "accepted"
 blake3 = "e3d960a10d883652eac3f429994da6c7f7166fddaf5bde9f21373ddf38f60593"
+
+[adrs."adrs/0007-ship-the-2-8-api-breaks-as-a-documented-minor-release.md"]
+number = 7
+status = "accepted"
+blake3 = "7b3ee298b678416829b6bcf8bd2522bc76a35ce87bea7079c57f6031938bcd58"

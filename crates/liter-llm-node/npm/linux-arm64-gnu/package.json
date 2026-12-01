@@ -10,7 +10,7 @@
     }
   ],
   "name": "@xberg-io/liter-llm-linux-arm64-gnu",
-  "version": "2.7.8",
+  "version": "2.8.0",
   "license": "MIT",
   "repository": {
     "type": "git",
