@@ -21,17 +21,27 @@ impl RateLimitStore for CountingStore {
         key: &'a str,
         limits: RateLimitLimits,
         window: Duration,
-    ) -> BoxFuture<'a, RateLimitDecision> {
+    ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
         self.acquires.fetch_add(1, Ordering::Relaxed);
         self.inner.acquire(key, limits, window)
     }
 
-    fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
+    fn record<'a>(
+        &'a self,
+        key: &'a str,
+        tokens: u64,
+        window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
         self.records.fetch_add(1, Ordering::Relaxed);
         self.inner.record(key, tokens, window)
     }
 
-    fn observe<'a>(&'a self, key: &'a str, usd: f64, window: Duration) -> BoxFuture<'a, f64> {
+    fn observe<'a>(
+        &'a self,
+        key: &'a str,
+        usd: f64,
+        window: Duration,
+    ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
         self.inner.observe(key, usd, window)
     }
 }
@@ -46,21 +56,31 @@ impl RateLimitStore for RejectAllStore {
         _key: &'a str,
         _limits: RateLimitLimits,
         window: Duration,
-    ) -> BoxFuture<'a, RateLimitDecision> {
+    ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
         Box::pin(async move {
-            RateLimitDecision::Reject {
+            Ok(RateLimitDecision::Reject {
                 exceeded: RateLimitExceeded::Requests { limit: 0 },
                 retry_after: window,
-            }
+            })
         })
     }
 
-    fn record<'a>(&'a self, _key: &'a str, _tokens: u64, _window: Duration) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn record<'a>(
+        &'a self,
+        _key: &'a str,
+        _tokens: u64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
+        Box::pin(async { Ok(()) })
     }
 
-    fn observe<'a>(&'a self, _key: &'a str, _usd: f64, _window: Duration) -> BoxFuture<'a, f64> {
-        Box::pin(async { 0.0 })
+    fn observe<'a>(
+        &'a self,
+        _key: &'a str,
+        _usd: f64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
+        Box::pin(async { Ok(0.0) })
     }
 }
 
@@ -73,17 +93,60 @@ impl RateLimitStore for FixedSpendStore {
         _key: &'a str,
         _limits: RateLimitLimits,
         _window: Duration,
-    ) -> BoxFuture<'a, RateLimitDecision> {
-        Box::pin(async { RateLimitDecision::Admit })
+    ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
+        Box::pin(async { Ok(RateLimitDecision::Admit) })
     }
 
-    fn record<'a>(&'a self, _key: &'a str, _tokens: u64, _window: Duration) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn record<'a>(
+        &'a self,
+        _key: &'a str,
+        _tokens: u64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
+        Box::pin(async { Ok(()) })
     }
 
-    fn observe<'a>(&'a self, _key: &'a str, _usd: f64, _window: Duration) -> BoxFuture<'a, f64> {
+    fn observe<'a>(
+        &'a self,
+        _key: &'a str,
+        _usd: f64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
         let spend = self.0;
-        Box::pin(async move { spend })
+        Box::pin(async move { Ok(spend) })
+    }
+}
+
+/// Test double whose backend is down: every call reports
+/// [`RateLimitStoreError::Backend`].
+struct FailingStore;
+
+impl RateLimitStore for FailingStore {
+    fn acquire<'a>(
+        &'a self,
+        _key: &'a str,
+        _limits: RateLimitLimits,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
+        Box::pin(async { Err(RateLimitStoreError::Backend("connection refused".into())) })
+    }
+
+    fn record<'a>(
+        &'a self,
+        _key: &'a str,
+        _tokens: u64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
+        Box::pin(async { Err(RateLimitStoreError::Backend("connection refused".into())) })
+    }
+
+    fn observe<'a>(
+        &'a self,
+        _key: &'a str,
+        _usd: f64,
+        _window: Duration,
+    ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
+        Box::pin(async { Err(RateLimitStoreError::Backend("connection refused".into())) })
     }
 }
 
@@ -103,23 +166,34 @@ impl RateLimitStore for RemainingWindowStore {
         key: &'a str,
         limits: RateLimitLimits,
         window: Duration,
-    ) -> BoxFuture<'a, RateLimitDecision> {
+    ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>> {
         Box::pin(async move {
-            match self.0.acquire(key, limits, window).await {
+            let decision = self.0.acquire(key, limits, window).await?;
+            Ok(match decision {
                 RateLimitDecision::Reject { exceeded, retry_after } => RateLimitDecision::Reject {
                     exceeded,
                     retry_after: retry_after.saturating_sub(Duration::from_secs(1)),
                 },
                 admit => admit,
-            }
+            })
         })
     }
 
-    fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
+    fn record<'a>(
+        &'a self,
+        key: &'a str,
+        tokens: u64,
+        window: Duration,
+    ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
         self.0.record(key, tokens, window)
     }
 
-    fn observe<'a>(&'a self, key: &'a str, usd: f64, window: Duration) -> BoxFuture<'a, f64> {
+    fn observe<'a>(
+        &'a self,
+        key: &'a str,
+        usd: f64,
+        window: Duration,
+    ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
         self.0.observe(key, usd, window)
     }
 }
@@ -493,11 +567,7 @@ fn cost_window_rollover_under_concurrent_threads_does_not_undercount() {
     use std::thread;
 
     let window = Arc::new(CostWindow::new(Duration::from_secs(1)));
-    let future_now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        + 2;
+    let future_now = now_nanos() + 2_000_000_000;
 
     const WRITERS: usize = 200;
     let barrier = Arc::new(Barrier::new(WRITERS));
@@ -521,229 +591,4 @@ fn cost_window_rollover_under_concurrent_threads_does_not_undercount() {
     );
 }
 
-use std::collections::VecDeque;
-
-use futures_core::Stream;
-
-use crate::client::BoxStream;
-use crate::types::ChatCompletionChunk;
-
-struct ChunkStream(VecDeque<ChatCompletionChunk>);
-impl Stream for ChunkStream {
-    type Item = Result<ChatCompletionChunk>;
-    fn poll_next(
-        mut self: std::pin::Pin<&mut Self>,
-        _cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        std::task::Poll::Ready(self.0.pop_front().map(Ok))
-    }
-}
-
-fn usage_chunk(usage: Option<Usage>) -> ChatCompletionChunk {
-    ChatCompletionChunk {
-        id: "chunk".into(),
-        object: "chat.completion.chunk".into(),
-        created: 0,
-        model: "gpt-4".into(),
-        choices: vec![],
-        usage,
-        system_fingerprint: None,
-        service_tier: None,
-    }
-}
-
-#[derive(Clone)]
-struct StreamingUsageService;
-impl tower::Service<LlmRequest> for StreamingUsageService {
-    type Response = LlmResponse;
-    type Error = LiterLlmError;
-    type Future = BoxFuture<'static, Result<LlmResponse>>;
-    fn poll_ready(&mut self, _cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<()>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-    fn call(&mut self, _req: LlmRequest) -> Self::Future {
-        Box::pin(async move {
-            let usage = Usage {
-                prompt_tokens: 30,
-                completion_tokens: 20,
-                total_tokens: 50,
-                prompt_tokens_details: None,
-                completion_tokens_details: None,
-            };
-            let chunks = VecDeque::from([usage_chunk(None), usage_chunk(Some(usage))]);
-            let stream: BoxStream<'static, Result<ChatCompletionChunk>> = Box::pin(ChunkStream(chunks));
-            Ok(LlmResponse::ChatStream(stream))
-        })
-    }
-}
-
-/// Regression for the "streaming bypasses rate-limit accounting" bug:
-/// `LlmResponse::usage()` always returns `None` for `ChatStream`, so a
-/// naive post-response check never sees a streamed call's token count and
-/// `ModelRateLimitService` never updates its TPM window for it — a caller
-/// could stream unlimited tokens through a TPM-limited model.
-#[tokio::test]
-async fn model_rate_limit_records_tokens_for_streamed_response() {
-    use futures_util::StreamExt as _;
-
-    let config = RateLimitConfig {
-        rpm: None,
-        tpm: Some(50),
-        window: Duration::from_secs(60),
-    };
-    let layer = ModelRateLimitLayer::new(config);
-    let mut svc = layer.layer(StreamingUsageService);
-
-    let resp = svc
-        .call(LlmRequest::ChatStream(chat_req("gpt-4")))
-        .await
-        .expect("streamed call should succeed");
-    let LlmResponse::ChatStream(mut stream) = resp else {
-        panic!("expected a ChatStream response");
-    };
-    while stream.next().await.is_some() {}
-
-    // The TPM window is now at exactly its 50-token limit; a second call must be rejected.
-    let err = svc
-        .call(LlmRequest::ChatStream(chat_req("gpt-4")))
-        .await
-        .expect_err("second call must be rejected once the streamed call's 50 tokens are recorded");
-    assert!(
-        matches!(err, LiterLlmError::RateLimited { .. }),
-        "expected RateLimited once streamed tokens push the window to its TPM limit; got {err:?}"
-    );
-}
-
-/// A streamed call's spend is recorded when the stream completes, so the
-/// next request sees it even though `LlmResponse::usage()` is `None` for
-/// the `ChatStream` variant.
-#[tokio::test]
-async fn cost_rate_limit_records_spend_for_streamed_response() {
-    use futures_util::StreamExt as _;
-
-    let config = CostRateLimitConfig {
-        max_usd_per_minute: Some(0.000001),
-        ..Default::default()
-    };
-    let mut svc = CostRateLimitLayer::new(config).layer(StreamingUsageService);
-
-    let resp = svc
-        .call(LlmRequest::ChatStream(chat_req("gpt-4")))
-        .await
-        .expect("streamed call should succeed");
-    let LlmResponse::ChatStream(mut stream) = resp else {
-        panic!("expected a ChatStream response");
-    };
-    while stream.next().await.is_some() {}
-
-    let err = svc
-        .call(LlmRequest::ChatStream(chat_req("gpt-4")))
-        .await
-        .expect_err("the streamed call's spend must be recorded");
-    assert!(
-        matches!(err, LiterLlmError::RateLimited { .. }),
-        "expected RateLimited once streamed spend is recorded; got {err:?}"
-    );
-}
-
-/// A network-backed store's `observe` suspends, so the cost windows are only
-/// updated if the write outlives the caller.
-#[derive(Debug, Default)]
-struct SuspendingStore {
-    inner: InMemoryRateLimitStore,
-    observes: AtomicU64,
-}
-
-impl RateLimitStore for SuspendingStore {
-    fn acquire<'a>(
-        &'a self,
-        key: &'a str,
-        limits: RateLimitLimits,
-        window: Duration,
-    ) -> BoxFuture<'a, RateLimitDecision> {
-        self.inner.acquire(key, limits, window)
-    }
-
-    fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
-        self.inner.record(key, tokens, window)
-    }
-
-    fn observe<'a>(&'a self, key: &'a str, usd: f64, window: Duration) -> BoxFuture<'a, f64> {
-        self.observes.fetch_add(1, Ordering::Relaxed);
-        Box::pin(async move {
-            tokio::task::yield_now().await;
-            self.inner.observe(key, usd, window).await
-        })
-    }
-}
-
-/// A caller that drops the response future must not leave the hour and day
-/// windows short of spend the minute window already holds: `record_spend`
-/// updates three windows, and the update has to finish on its own.
-#[tokio::test]
-async fn cost_spend_reaches_every_window_when_the_caller_is_dropped() {
-    let store = Arc::new(SuspendingStore::default());
-    let config = CostRateLimitConfig {
-        max_usd_per_minute: Some(1_000.0),
-        ..Default::default()
-    };
-    let mut svc = CostRateLimitLayer::new(config)
-        .with_store(store.clone())
-        .layer(LlmService::new(MockClient::ok()));
-
-    let mut response = Box::pin(svc.call(LlmRequest::Chat(chat_req("gpt-4"))));
-    // The first observe checks the minute window; the second is the recorded
-    // spend. Once it has started, cancel the caller mid-update.
-    let mut polls = 0;
-    loop {
-        let polled = futures_util::poll!(response.as_mut());
-        if store.observes.load(Ordering::Relaxed) >= 2 {
-            break;
-        }
-        assert!(
-            matches!(polled, std::task::Poll::Pending),
-            "the response resolved before the spend update started"
-        );
-        tokio::task::yield_now().await;
-        polls += 1;
-        assert!(polls < 16, "the spend update never started");
-    }
-    drop(response);
-
-    for _ in 0..8 {
-        tokio::task::yield_now().await;
-    }
-
-    for (window, label) in COST_WINDOWS {
-        let spend = store.inner.observe(COST_KEY, 0.0, window).await;
-        assert!(
-            spend > 0.0,
-            "the {label} window must keep the recorded spend, got ${spend}"
-        );
-    }
-}
-
-/// The cost rate limiter prices cache reads and writes through the same
-/// path as every other layer, so its windows include the cache-write
-/// surcharge.
-#[tokio::test]
-async fn record_cost_window_prices_cache_creation_tokens() {
-    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
-    let usd = usage_spend(None, CACHE_PRICED_MODEL, &cache_priced_usage()).expect("the fixture model must be priced");
-    assert!((usd - CACHE_PRICED_USAGE_COST).abs() < 1e-12);
-
-    record_spend(Arc::clone(&store), usd).await;
-
-    for (window, label) in COST_WINDOWS {
-        let spend = store.observe(COST_KEY, 0.0, window).await;
-        assert!(
-            (spend - CACHE_PRICED_USAGE_COST).abs() < 1e-12,
-            "the {label} window should hold ${CACHE_PRICED_USAGE_COST}, got ${spend}"
-        );
-    }
-    assert_eq!(
-        store.observe(COST_KEY, 0.0, Duration::from_secs(7)).await,
-        0.0,
-        "a window the layer never records must stay empty"
-    );
-}
+mod accounting;
