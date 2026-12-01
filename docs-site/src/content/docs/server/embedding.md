@@ -78,6 +78,72 @@ every completed request (success or error) emits a `UsageEvent` to the sink.
 The sink receives request metadata, token counts, latency, and cache state.
 Default behaviour (no sink) is unchanged when unset.
 
+### `with_layer` / `with_layer_for`
+
+Apply any Tower `Layer` to every model's stack, or to one named model:
+
+```rust
+pub fn with_layer<L>(self, layer: L) -> Self
+pub fn with_layer_for<L>(self, model: impl Into<String>, layer: L) -> Self
+```
+
+Injected layers wrap the assembled stack outside `CacheStateLayer`, so they see
+every request — cache hit or live upstream — and can rewrite the request before
+the cache lookup and the response after it. Built-in layers still run
+underneath; from the injected layer inward the order is cache state, usage
+hooks, tracing, guardrails, global/per-model budget, cost tracking, per-key
+budget, per-key rate limits, per-model rate limits, cooldown, health check and
+cache. Layers registered later wrap those registered earlier, so the last one
+is outermost. `with_layer_for` matches the `[[models]]` name, not the provider
+model, and an unknown name is ignored.
+
+### `with_secret_manager`
+
+Register a secret backend under a URI scheme:
+
+```rust
+pub fn with_secret_manager(
+    self,
+    scheme: impl Into<String>,
+    manager: Arc<dyn SecretManager>,
+) -> Self
+```
+
+The registry routes `scheme://path` lookups to this manager and replaces the
+built-in backend for `env` if that scheme is reused. A scheme registered here is
+recognized by `SecretManagerRegistry::resolve_api_key`; an unregistered scheme
+stays a literal.
+
+### `with_service_factory`
+
+Replace how model clients are built:
+
+```rust
+pub fn with_service_factory<F>(self, factory: F) -> Self
+where
+    F: Fn(&ModelEntry, &ProxyConfig) -> Result<DefaultClient, String>
+        + Send + Sync + 'static
+```
+
+The factory runs for every `[[models]]` entry and replaces the default
+construction from the entry's `api_key`, `base_url`, timeout and the global
+retry count. Routing classifier clients are not model entries and keep their
+own construction.
+
+### `into_router`
+
+Take the assembled router instead of serving it:
+
+```rust
+pub async fn into_router(self) -> Result<(Router, BackgroundTasks), ProxyServerError>
+```
+
+The returned router is ready for any axum-compatible server, so the embedder
+owns the listener. `BackgroundTasks` owns the config watcher when a `WatchMode`
+is set: call `shutdown()` to stop it gracefully, `abort()` to stop it
+immediately, or drop it to detach the tasks. With no watch mode the set is
+empty.
+
 ## Wiring both builders
 
 Combine key resolver and usage sink overrides:

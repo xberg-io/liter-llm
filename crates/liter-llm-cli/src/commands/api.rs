@@ -115,6 +115,7 @@ async fn serve_until_shutdown(
             .with_watch_mode(watch_mode)
             .serve_with_shutdown(Some(server_handle))
             .await
+            .map_err(|e| e.to_string())
     });
 
     // ~keep A server that fails during startup ends its task with no shutdown signal, so the wait
