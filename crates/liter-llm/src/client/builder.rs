@@ -481,6 +481,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             provider_adapter: None,
             provider_registry: None,
             reasoning: None,
+            adapt_tool_schemas: true,
             pricing: self.pricing,
             load_env: self.load_env,
             transport: self.transport,

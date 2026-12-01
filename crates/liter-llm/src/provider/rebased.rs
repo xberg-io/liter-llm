@@ -188,6 +188,11 @@ impl Provider for BaseUrlOverride {
         self.inner.transform_request(body)
     }
 
+    /// The dialect belongs to the wrapped provider, whose transform builds the body.
+    fn tool_schema_policy(&self, model: &str) -> Option<crate::provider::tool_schema::Policy> {
+        self.inner.tool_schema_policy(model)
+    }
+
     fn transform_response(&self, body: &mut serde_json::Value) -> Result<()> {
         self.inner.transform_response(body)
     }

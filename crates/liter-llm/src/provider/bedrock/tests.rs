@@ -1777,3 +1777,30 @@ fn signing_without_environment_keys_reads_no_session_token() {
     assert!(!without, "no environment keys: the session token stays unread");
     assert!(with, "environment keys: the session token signs");
 }
+
+/// Bedrock `toolSpec.inputSchema.json` takes a JSON Schema document, so the adapter leaves it
+/// alone: `$defs`, `$ref`, `const`, `oneOf`, the nullable type array and `format` reach the wire.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_keeps_json_schema_tool_parameters() {
+    let p = provider();
+    let schema = crate::provider::tool_schema::representative_schema();
+    let mut body = json!({
+        "model": "anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "lookup", "strict": true, "parameters": schema}
+        }]
+    });
+
+    crate::provider::tool_schema::adapt_for_provider(&p, &mut body, "anthropic.claude-3-5-sonnet-20241022-v2:0")
+        .expect("Bedrock takes JSON Schema");
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"],
+        schema
+    );
+}

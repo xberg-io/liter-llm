@@ -752,3 +752,20 @@ async fn adapter_tool_call_indices_reach_the_caller_unchanged() {
         "choice 0's argument delta keeps its index"
     );
 }
+
+/// An adapter's transform owns the tool schemas it sends: the client never adapts them, even
+/// when the adapter sits behind a `base_url`.
+#[test]
+fn an_adapter_owns_its_tool_schemas() {
+    let adapter = AdapterProvider::new(gateway("http://gateway.test/v1".into()));
+    assert!(
+        adapter.tool_schema_policy("any-model").is_none(),
+        "a caller-supplied adapter must keep its tool schemas as written"
+    );
+
+    let rebased = crate::provider::on_base_url(Box::new(adapter), "http://other.test/v1");
+    assert!(
+        rebased.tool_schema_policy("any-model").is_none(),
+        "a base_url wrapper keeps the adapter's dialect"
+    );
+}

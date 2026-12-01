@@ -1949,6 +1949,16 @@ impl DefaultClient {
         }
         strip_unaccepted_message_fields(prov.as_ref(), &mut body);
         strip_unaccepted_cache_markers(prov.as_ref(), &bare_model, &mut body);
+        // ~keep Adaptation runs before the transform: the transform moves the schema to its own
+        // ~keep wire field (`input_schema`, `toolSpec.inputSchema.json`, `functionDeclarations`),
+        // ~keep after which the OpenAI-shaped tools are gone. `extra_body` is merged later, so a
+        // ~keep schema it carries is sent as written.
+        if endpoint == provider::Endpoint::Chat
+            && self.config.adapt_tool_schemas
+            && let Some(policy) = prov.tool_schema_policy(&bare_model)
+        {
+            provider::tool_schema::adapt_request_tools(&mut body, policy)?;
+        }
         if endpoint == provider::Endpoint::Embedding {
             prov.transform_embedding_request(&mut body)?;
         } else {
@@ -6855,6 +6865,112 @@ mod build_provider_tests {
         assert_eq!(
             prepared.body_json,
             serde_json::json!({"model": "model", "input": "what is rust?"})
+        );
+    }
+
+    /// The client adapts a tool schema to the provider's dialect before the transform, leaves the
+    /// caller's typed request untouched, and sends the schema as written when the option is off.
+    #[test]
+    fn tool_schema_adaptation_reaches_the_body_and_can_be_disabled() {
+        use crate::types::{ChatCompletionTool, FunctionDefinition, ToolType};
+
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+        });
+        let req = ChatCompletionRequest {
+            model: "openai/gpt-4o".into(),
+            messages: vec![],
+            tools: Some(vec![ChatCompletionTool {
+                tool_type: ToolType::Function,
+                function: FunctionDefinition {
+                    name: "lookup".into(),
+                    description: None,
+                    parameters: Some(schema.clone()),
+                    strict: Some(true),
+                },
+                cache_control: None,
+            }]),
+            ..Default::default()
+        };
+        let prepare = |config: ClientConfigBuilder| {
+            let client = DefaultClient::new(config.build(), Some("openai/gpt-4o")).expect("client builds");
+            client
+                .prepare_request(
+                    &req,
+                    |p| p.chat_completions_path(),
+                    &req.model,
+                    provider::Endpoint::Chat,
+                    Some(false),
+                )
+                .expect("prepare_request should not fail")
+        };
+
+        let adapted = prepare(ClientConfigBuilder::new("test-key"));
+        let parameters = &adapted.body_json["tools"][0]["function"]["parameters"];
+        assert_eq!(parameters["additionalProperties"], false);
+        assert_eq!(parameters["required"], serde_json::json!(["city"]));
+        assert_eq!(
+            req.tools.as_ref().expect("tools")[0].function.parameters.as_ref(),
+            Some(&schema),
+            "the caller's schema is never mutated"
+        );
+
+        let unchanged = prepare(ClientConfigBuilder::new("test-key").adapt_tool_schemas(false));
+        assert_eq!(unchanged.body_json["tools"][0]["function"]["parameters"], schema);
+    }
+
+    /// A schema the provider's dialect cannot express fails while the request is prepared, so
+    /// nothing reaches the wire.
+    #[test]
+    fn an_unrepresentable_tool_schema_fails_before_the_request() {
+        use crate::types::{ChatCompletionTool, FunctionDefinition, ToolType};
+
+        let req = ChatCompletionRequest {
+            model: "gemini/gemini-2.5-flash".into(),
+            messages: vec![],
+            tools: Some(vec![ChatCompletionTool {
+                tool_type: ToolType::Function,
+                function: FunctionDefinition {
+                    name: "tree".into(),
+                    description: None,
+                    parameters: Some(serde_json::json!({
+                        "type": "object",
+                        "properties": {"node": {"$ref": "#/$defs/Node"}},
+                        "$defs": {
+                            "Node": {
+                                "type": "object",
+                                "properties": {"next": {"$ref": "#/$defs/Node"}},
+                            },
+                        },
+                    })),
+                    strict: None,
+                },
+                cache_control: None,
+            }]),
+            ..Default::default()
+        };
+        let client = DefaultClient::new(
+            ClientConfigBuilder::new("test-key").load_env(false).build(),
+            Some("gemini/gemini-2.5-flash"),
+        )
+        .expect("client builds");
+
+        let error = client
+            .prepare_request(
+                &req,
+                |p| p.chat_completions_path(),
+                &req.model,
+                provider::Endpoint::Chat,
+                Some(false),
+            )
+            .map(|_| ())
+            .expect_err("a recursive `$ref` has no Gemini `parameters` spelling");
+        let message = error.to_string();
+        assert!(message.contains("tree"), "the error names the tool: {message}");
+        assert!(
+            message.contains("$defs/Node"),
+            "the error names the reference: {message}"
         );
     }
 }

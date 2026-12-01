@@ -120,6 +120,23 @@ Future<bool> unregisterCustomProvider({required String name}) =>
 Future<ProviderCapabilities> capabilities({required String providerName}) =>
     RustLib.instance.api.crateCapabilities(providerName: providerName);
 
+/// Check that `tools` are representable for `provider` without sending a request.
+///
+/// Runs the tool-name rule and the schema adapter of the provider's dialect, so a schema the
+/// request transform would reject fails here with the same `BadRequest`. `provider` is a provider
+/// or routing name, such as `"openai"`, `"anthropic"`, `"bedrock"`, `"gemini"`, `"vertex_ai"`,
+/// `"cohere"`, `"mistral"` or `"ollama"`. A name this library does not know is checked as
+/// OpenAI-compatible. Vertex AI is checked as Gemini, because the model is not known here; a
+/// Claude model on Vertex AI takes the Anthropic schema unchanged anyway.
+///
+/// **Errors:**
+///
+/// A `BadRequest` naming the tool and the rule or keyword it breaks.
+Future<void> validateTools({
+  required String provider,
+  required List<ChatCompletionTool> tools,
+}) => RustLib.instance.api.crateValidateTools(provider: provider, tools: tools);
+
 /// Return all provider configs from the registry.
 ///
 /// Useful for tooling, documentation generation, or runtime enumeration.
@@ -299,9 +316,12 @@ Future<void> clearCatalogOverlay() =>
 Future<RefreshOutcome> refreshCatalog({required CatalogRefreshConfig config}) =>
     RustLib.instance.api.crateRefreshCatalog(config: config);
 
-/// Remove all guardrails from the global registry.
+/// Deprecated: remove all guardrails from the process-global registry.
 ///
-/// Primarily useful in tests to reset state between test cases.
+/// Guardrail enforcement never reads this registry. Rust callers should pass a
+/// `GuardrailRegistry` to
+/// `with_registry` instead. Language
+/// bindings expose no replacement because they cannot construct a registry.
 ///
 /// If the lock was poisoned by a panicking guardrail on a previous access,
 /// the poisoned state is recovered rather than propagating the panic.

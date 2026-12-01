@@ -10512,9 +10512,12 @@ int32_t literllm_check_bound(const char *context,
                              uintptr_t limit);
 
 /**
- * Remove all guardrails from the global registry.
+ * Deprecated: remove all guardrails from the process-global registry.
  *
- * Primarily useful in tests to reset state between test cases.
+ * Guardrail enforcement never reads this registry. Rust callers should pass a
+ * `GuardrailRegistry` to
+ * `with_registry` instead. Language
+ * bindings expose no replacement because they cannot construct a registry.
  *
  * If the lock was poisoned by a panicking guardrail on a previous access,
  * the poisoned state is recovered rather than propagating the panic.
@@ -11016,6 +11019,41 @@ int32_t literllm_register_custom_provider(LITERLLMAlefHandle config);
  * freed with the appropriate free function.
  */
 int32_t literllm_unregister_custom_provider(const char *name);
+
+/**
+ * Check that `tools` are representable for `provider` without sending a request.
+ *
+ * Runs the tool-name rule and the schema adapter of the provider's dialect, so a schema the
+ * request transform would reject fails here with the same `BadRequest`. `provider` is a provider
+ * or routing name, such as `"openai"`, `"anthropic"`, `"bedrock"`, `"gemini"`, `"vertex_ai"`,
+ * `"cohere"`, `"mistral"` or `"ollama"`. A name this crate does not know is checked as
+ * OpenAI-compatible. Vertex AI is checked as Gemini, because the model is not known here; a
+ * Claude model on Vertex AI takes the Anthropic schema unchanged anyway.
+ * \note A `BadRequest` naming the tool and the rule or keyword it breaks.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
+ * freed with the appropriate free function.
+ * \code
+ * use liter_llm::provider::validate_tools;
+ * use liter_llm::types::{ChatCompletionTool, FunctionDefinition, ToolType};
+ *
+ * let tool = ChatCompletionTool {
+ *     tool_type: ToolType::Function,
+ *     function: FunctionDefinition {
+ *         name: "get_weather".into(),
+ *         description: None,
+ *         parameters: Some(serde_json::json!({
+ *             "type": "object",
+ *             "properties": {"city": {"type": "string"}},
+ *         })),
+ *         strict: Some(true),
+ *     },
+ *     cache_control: None,
+ * };
+ * validate_tools("openai", &`tool`).expect("the tool is representable");
+ * \endcode
+ */
+int32_t literllm_validate_tools(const char *provider,
+                                const char *tools);
 
 /**
  * Return the HTTP status code for the error pointed to by `err`.

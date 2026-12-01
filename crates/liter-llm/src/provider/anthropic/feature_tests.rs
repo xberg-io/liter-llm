@@ -1295,3 +1295,27 @@ fn is_hosted_tool_type_recognizes_all_types() {
     assert!(!is_hosted_tool_type("function"));
     assert!(!is_hosted_tool_type("custom_tool"));
 }
+
+/// Anthropic's `input_schema` takes JSON Schema, so the adapter leaves it alone: `$defs`,
+/// `$ref`, `const`, `oneOf`, the nullable type array and `format` all reach the wire.
+#[test]
+fn transform_request_keeps_json_schema_tool_parameters() {
+    let schema = crate::provider::tool_schema::representative_schema();
+    let model = "claude-3-5-sonnet-20241022";
+    let mut body = json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "Hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "lookup", "strict": true, "parameters": schema}
+        }]
+    });
+
+    crate::provider::tool_schema::adapt_for_provider(&provider(), &mut body, model)
+        .expect("Anthropic takes JSON Schema");
+    provider()
+        .transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["tools"][0]["input_schema"], schema);
+}
