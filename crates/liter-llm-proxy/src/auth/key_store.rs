@@ -171,14 +171,19 @@ impl KeyContext {
     /// the auth layer propagates the canonical tenant identity rather than
     /// using the raw key token as a stand-in.
     pub fn from_resolved(key_id: impl Into<String>, resolved: &ResolvedKey) -> Self {
+        let key_id = key_id.into();
         let allowed_models = if resolved.allowed_models.is_empty() {
             None
         } else {
             Some(resolved.allowed_models.clone())
         };
         Self {
-            key_id: key_id.into(),
-            api_key_id: resolved.key_id.clone(),
+            // A resolver that echoes the presented credential as its key id
+            // must not get it past this point: `tenant_context` falls back to
+            // `redacted_id` when the id is absent, and usage sinks have weaker
+            // access controls than the key store.
+            api_key_id: resolved.key_id.clone().filter(|id| id.as_str() != key_id.as_str()),
+            key_id,
             allowed_models,
             is_master: false,
             tenant_id: resolved.tenant_id.clone(),
@@ -460,6 +465,46 @@ mod tests {
         let found = result.expect("key lookup should succeed");
         assert_eq!(found.key, "vk-team-a");
         assert_eq!(found.models, vec!["gpt-4o"]);
+    }
+
+    fn resolved_key(key_id: Option<&str>) -> ResolvedKey {
+        ResolvedKey {
+            tenant_id: TenantId::from("acme"),
+            key_id: key_id.map(str::to_owned),
+            allowed_models: vec![],
+            monthly_budget: None,
+            currency: None,
+            metadata: std::collections::HashMap::new(),
+            active: true,
+        }
+    }
+
+    #[test]
+    fn tenant_context_uses_resolver_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(Some("key-prod-eu")));
+        assert_eq!(ctx.tenant_context().key_id.as_deref(), Some("key-prod-eu"));
+    }
+
+    /// A resolver that echoes the presented credential as its key id must not
+    /// put that credential into usage events.
+    #[test]
+    fn tenant_context_redacts_token_echoed_as_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(Some("sk-team-a")));
+        let redacted = ctx.redacted_id();
+        let api_key_id = ctx.tenant_context().key_id.expect("key id must be set");
+        assert_eq!(api_key_id, redacted);
+        assert_ne!(api_key_id, "sk-team-a");
+    }
+
+    #[test]
+    fn tenant_context_redacts_when_resolver_has_no_key_id() {
+        let ctx = KeyContext::from_resolved("sk-team-a", &resolved_key(None));
+        assert!(
+            ctx.tenant_context()
+                .key_id
+                .expect("key id must be set")
+                .starts_with("vk-")
+        );
     }
 
     #[test]
