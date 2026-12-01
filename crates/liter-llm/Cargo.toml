@@ -217,6 +217,9 @@ serde_json = { workspace = true }
 ctor = "1.0"
 etcd-client = { workspace = true }
 jsonschema = { workspace = true }
+# ~keep The `testing` feature supplies the in-memory metric exporter the metrics
+# ~keep tests read observations back from; it stays a dev-only dependency.
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
 reqwest = { workspace = true, features = ["gzip"] }
 serial_test = { workspace = true }
 tempfile = { workspace = true }

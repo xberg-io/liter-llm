@@ -1,12 +1,14 @@
-//! Global guardrail registry for runtime plugin discovery.
+//! Guardrail registry for runtime plugin discovery.
 //!
 //! The [`GuardrailRegistry`] holds an ordered list of [`Guardrail`] instances.
 //! Guardrails are evaluated in registration order; the first [`GuardrailDecision::Block`]
 //! short-circuits evaluation and is returned immediately.
 //!
-//! A global singleton is available via [`global`] for convenience. Applications
-//! that need isolation (e.g., per-tenant guardrails) should create local
-//! [`GuardrailRegistry`] instances instead.
+//! Create a local [`GuardrailRegistry`] and hand it to
+//! [`crate::tower::guardrail::GuardrailLayer::with_registry`]; that is the
+//! supported wiring path and keeps independent clients isolated. The
+//! process-global [`register`], [`clear`] and [`run_stage`] functions remain only
+//! as deprecated compatibility shims for bindings that exposed them.
 
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -115,7 +117,8 @@ impl GuardrailRegistry {
 
 /// Access the process-global [`GuardrailRegistry`].
 ///
-/// The registry is lazily initialized on first access.
+/// The registry is lazily initialized on first access. Only the deprecated
+/// compatibility functions below touch it; new code creates its own registry.
 static GLOBAL_REGISTRY: OnceLock<RwLock<GuardrailRegistry>> = OnceLock::new();
 
 fn global_lock() -> &'static RwLock<GuardrailRegistry> {
@@ -145,32 +148,27 @@ fn recover_read(lock: &RwLock<GuardrailRegistry>) -> std::sync::RwLockReadGuard<
     })
 }
 
-/// Register a guardrail in the global registry.
+/// Register a guardrail in the process-global registry.
 ///
-/// If the lock was poisoned by a panicking guardrail on a previous access,
-/// the poisoned state is recovered rather than propagating the panic.
-#[tracing::instrument(level = "debug", skip(guardrail), fields(guardrail_name = guardrail.name()))]
-pub fn register(guardrail: Arc<dyn Guardrail>) {
+/// Kept private so nothing in the crate depends on the deprecated global path;
+/// the public [`register`] shim delegates here for bindings.
+fn register_global(guardrail: Arc<dyn Guardrail>) {
     recover_write(global_lock()).register(guardrail);
 }
 
-/// Remove all guardrails from the global registry.
+/// Remove all guardrails from the process-global registry.
 ///
-/// Primarily useful in tests to reset state between test cases.
-///
-/// If the lock was poisoned by a panicking guardrail on a previous access,
-/// the poisoned state is recovered rather than propagating the panic.
-#[tracing::instrument(level = "debug")]
-pub fn clear() {
+/// Private twin of [`clear`], used by the compatibility tests so they do not
+/// call the deprecated shim themselves.
+fn clear_global() {
     recover_write(global_lock()).clear();
 }
 
-/// Run all globally registered guardrails for `stage` against `ctx`.
+/// Run all process-globally registered guardrails for `stage` against `ctx`.
 ///
-/// If the lock was poisoned by a panicking guardrail on a previous access,
-/// the poisoned state is recovered rather than propagating the panic.
-#[tracing::instrument(level = "debug", skip(ctx), fields(stage = ?stage))]
-pub async fn run_stage(stage: GuardrailStage, ctx: &GuardrailContext<'_>) -> GuardrailDecision {
+/// Private twin of [`run_stage`], used by the compatibility tests so they do not
+/// call the deprecated shim themselves.
+async fn run_global_stage(stage: GuardrailStage, ctx: &GuardrailContext<'_>) -> GuardrailDecision {
     let guardrails: Vec<Arc<dyn Guardrail>> = recover_read(global_lock()).guardrails.clone();
 
     let mut last_mutation: Option<GuardrailDecision> = None;
@@ -191,6 +189,63 @@ pub async fn run_stage(stage: GuardrailStage, ctx: &GuardrailContext<'_>) -> Gua
     }
 
     last_mutation.unwrap_or(GuardrailDecision::Allow)
+}
+
+/// Deprecated: register a guardrail in the process-global registry.
+///
+/// Guardrail enforcement never reads this registry. Rust callers should create a
+/// [`GuardrailRegistry`] and pass it to
+/// [`crate::tower::guardrail::GuardrailLayer::with_registry`] so clients stay
+/// isolated. Language bindings expose no replacement because they cannot
+/// construct a registry.
+///
+/// If the lock was poisoned by a panicking guardrail on a previous access,
+/// the poisoned state is recovered rather than propagating the panic.
+#[deprecated(
+    since = "2.7.8",
+    note = "the process-wide guardrail registry is deprecated; Rust callers should pass a \
+            GuardrailRegistry to GuardrailLayer::with_registry (bindings have no replacement)"
+)]
+#[tracing::instrument(level = "debug", skip(guardrail), fields(guardrail_name = guardrail.name()))]
+pub fn register(guardrail: Arc<dyn Guardrail>) {
+    register_global(guardrail);
+}
+
+/// Deprecated: remove all guardrails from the process-global registry.
+///
+/// Guardrail enforcement never reads this registry. Rust callers should pass a
+/// [`GuardrailRegistry`] to
+/// [`crate::tower::guardrail::GuardrailLayer::with_registry`] instead. Language
+/// bindings expose no replacement because they cannot construct a registry.
+///
+/// If the lock was poisoned by a panicking guardrail on a previous access,
+/// the poisoned state is recovered rather than propagating the panic.
+#[deprecated(
+    since = "2.7.8",
+    note = "the process-wide guardrail registry is deprecated; Rust callers should pass a \
+            GuardrailRegistry to GuardrailLayer::with_registry (bindings have no replacement)"
+)]
+#[tracing::instrument(level = "debug")]
+pub fn clear() {
+    clear_global();
+}
+
+/// Deprecated: run all globally registered guardrails for `stage` against `ctx`.
+///
+/// Guardrail enforcement never reads this registry. Rust callers should call
+/// [`GuardrailRegistry::run_stage`] on a registry they own. Language bindings
+/// expose no replacement.
+///
+/// If the lock was poisoned by a panicking guardrail on a previous access,
+/// the poisoned state is recovered rather than propagating the panic.
+#[deprecated(
+    since = "2.7.8",
+    note = "the process-wide guardrail registry is deprecated; Rust callers should run a \
+            GuardrailRegistry they own (bindings have no replacement)"
+)]
+#[tracing::instrument(level = "debug", skip(ctx), fields(stage = ?stage))]
+pub async fn run_stage(stage: GuardrailStage, ctx: &GuardrailContext<'_>) -> GuardrailDecision {
+    run_global_stage(stage, ctx).await
 }
 
 #[cfg(test)]
@@ -294,7 +349,7 @@ mod tests {
     /// propagating the panic to every subsequent caller.
     #[tokio::test]
     async fn global_registry_recovers_from_poisoned_lock() {
-        clear();
+        clear_global();
 
         let _ = std::thread::spawn(|| {
             let _guard = global_lock().write().unwrap();
@@ -302,17 +357,17 @@ mod tests {
         })
         .join();
 
-        register(Arc::new(PromptInjectionHeuristic::new("post-poison")));
+        register_global(Arc::new(PromptInjectionHeuristic::new("post-poison")));
 
         let req = serde_json::json!({ "messages": [{ "role": "user", "content": "hello" }] });
         let meta = HashMap::new();
         let ctx = empty_ctx(&req, &meta);
-        let decision = run_stage(GuardrailStage::Input, &ctx).await;
+        let decision = run_global_stage(GuardrailStage::Input, &ctx).await;
         assert!(
             decision.is_allow(),
             "recovered registry should evaluate normally, got {decision:?}"
         );
 
-        clear();
+        clear_global();
     }
 }

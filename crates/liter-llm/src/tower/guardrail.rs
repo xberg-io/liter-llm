@@ -773,6 +773,39 @@ mod tests {
         assert_eq!(call_count.load(Ordering::SeqCst), 0, "inner service must not be called");
     }
 
+    /// A guardrail registered in one registry must not be visible to a layer
+    /// built with another: the two stacks stay isolated, which is why the
+    /// per-layer registry is the supported wiring instead of process-global
+    /// registration.
+    #[tokio::test]
+    async fn guardrail_layers_with_separate_registries_do_not_share_guardrails() {
+        let banned: HashSet<String> = ["banned-user"].iter().map(|s| s.to_string()).collect();
+        let mut blocking_registry = GuardrailRegistry::new();
+        blocking_registry.register(Arc::new(DenyListGuardrail::new("ban", banned, "user_id")));
+
+        let mut meta = HashMap::new();
+        meta.insert("user_id".to_string(), "banned-user".to_string());
+
+        let mut blocked =
+            GuardrailLayer::new(Arc::new(blocking_registry), meta.clone()).layer(LlmService::new(MockClient::ok()));
+        let mut isolated =
+            GuardrailLayer::new(Arc::new(GuardrailRegistry::new()), meta).layer(LlmService::new(MockClient::ok()));
+
+        let err = blocked
+            .call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect_err("the registry with the deny list should block");
+        assert!(
+            matches!(err, LiterLlmError::HookRejected { .. }),
+            "guardrail block should surface as HookRejected"
+        );
+
+        isolated
+            .call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect("the other registry holds no guardrails and must allow");
+    }
+
     #[tokio::test]
     async fn guardrail_layer_allows_non_blocked_user() {
         let mut registry = GuardrailRegistry::new();

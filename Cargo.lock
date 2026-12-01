@@ -2969,6 +2969,7 @@ dependencies = [
  "opendal",
  "opendal-http-transport-reqwest",
  "opentelemetry",
+ "opentelemetry_sdk",
  "pem",
  "percent-encoding",
  "pin-project-lite",
