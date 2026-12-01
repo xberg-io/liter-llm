@@ -600,6 +600,8 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
     /// Charge a cache hit's stored usage to the ledger. Defaults to `false`:
     /// a hit costs no provider call, so it records no spend. Set to `true` to
     /// restore the pre-cache-aware accounting.
+    // ~keep See the `alef(skip)` note on `new`.
+    #[cfg_attr(alef, alef(skip))]
     #[must_use]
     pub fn with_charge_cache_hits(mut self, charge: bool) -> Self {
         self.charge_cache_hits = charge;
