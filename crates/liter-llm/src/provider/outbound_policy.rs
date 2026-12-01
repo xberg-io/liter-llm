@@ -97,6 +97,8 @@ impl TrustedCredentialEndpoint {
         same_origin(&self.origin, url)
     }
 
+    // ~keep Only the native resolver installs trusted hosts; a wasm build compiles no caller.
+    #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     fn host(&self) -> Option<&str> {
         self.origin.host_str()
     }
