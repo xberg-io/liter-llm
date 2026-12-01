@@ -11,7 +11,7 @@ use crate::types::chat::FinishReason;
 use super::tests::provider;
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn strip_model_prefix() {
     let p = provider();
     assert_eq!(p.strip_model_prefix("bedrock/anthropic.claude-3"), "anthropic.claude-3");
@@ -19,7 +19,7 @@ fn strip_model_prefix() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn matches_model() {
     let p = provider();
     assert!(p.matches_model("bedrock/anthropic.claude-3"));
@@ -28,16 +28,16 @@ fn matches_model() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn stream_format_is_eventstream() {
     let p = provider();
     assert_eq!(p.stream_format(), StreamFormat::AwsEventStream);
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn build_stream_url_chat_completions() {
-    // ~keep SAFETY: env vars are process-global; `#[serial]` ensures no parallel mutation.
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env)]` ensures no parallel mutation.
     unsafe { std::env::remove_var("BEDROCK_CROSS_REGION") };
     let p = provider();
     let url = p.build_stream_url("/chat/completions", "anthropic.claude-3-sonnet-20240229-v1:0");
@@ -48,7 +48,7 @@ fn build_stream_url_chat_completions() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn build_stream_url_non_chat_falls_back() {
     let p = provider();
     let url = p.build_stream_url("/embeddings", "amazon.titan-embed-text-v1");
@@ -166,7 +166,7 @@ fn parse_stream_event_unknown_returns_none() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_low() {
     let p = provider();
     let mut body = json!({
@@ -183,7 +183,7 @@ fn transform_request_reasoning_effort_low() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_medium() {
     let p = provider();
     let mut body = json!({
@@ -197,7 +197,7 @@ fn transform_request_reasoning_effort_medium() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_high() {
     let p = provider();
     let mut body = json!({
@@ -211,7 +211,7 @@ fn transform_request_reasoning_effort_high() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_none_disables_thinking() {
     let p = provider();
     let mut body = json!({
@@ -230,7 +230,7 @@ fn transform_request_reasoning_effort_none_disables_thinking() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_none_uses_low_adaptive_thinking() {
     let p = provider();
     for model in ["claude-opus-5-5", "claude-fable-5-1"] {
@@ -249,7 +249,7 @@ fn transform_request_reasoning_effort_none_uses_low_adaptive_thinking() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_no_reasoning_effort_omits_amf() {
     let p = provider();
     let mut body = json!({
@@ -262,7 +262,7 @@ fn transform_request_no_reasoning_effort_omits_amf() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_document_content_part() {
     let p = provider();
     let mut body = json!({
@@ -297,7 +297,7 @@ fn transform_request_document_content_part() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_document_csv_format() {
     let p = provider();
     let mut body = json!({
@@ -322,7 +322,7 @@ fn transform_request_document_csv_format() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_guardrails() {
     let p = provider();
     let mut body = json!({
@@ -345,7 +345,7 @@ fn transform_request_guardrails() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_no_guardrails_omits_config() {
     let p = provider();
     let mut body = json!({
@@ -358,7 +358,7 @@ fn transform_request_no_guardrails_omits_config() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_tool_choice_modes_map_to_converse() {
     let p = provider();
     for (choice, expected) in [("auto", json!({"auto": {}})), ("required", json!({"any": {}}))] {
@@ -378,7 +378,7 @@ fn transform_request_tool_choice_modes_map_to_converse() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_tool_choice_named_function_maps_to_converse_tool() {
     let p = provider();
     let mut body = json!({
@@ -398,7 +398,7 @@ fn transform_request_tool_choice_named_function_maps_to_converse_tool() {
 /// Converse has no `none`, so the field is omitted and the tools stay: history may
 /// hold `toolUse` blocks that need their definitions.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_tool_choice_none_omits_tool_choice_and_keeps_tools() {
     let p = provider();
     let mut body = json!({
@@ -424,7 +424,7 @@ fn transform_request_tool_choice_none_omits_tool_choice_and_keeps_tools() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_extra_body_keys_are_carried_and_nested_objects_merged() {
     let p = provider();
     let mut body = json!({
@@ -460,7 +460,7 @@ fn transform_request_extra_body_keys_are_carried_and_nested_objects_merged() {
 /// Control: a request with neither `tool_choice` nor `extra_body` keeps today's
 /// exact Converse shape, so the new mapping cannot leak fields into every request.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_without_tool_choice_or_extra_body_keeps_the_current_shape() {
     let p = provider();
     let mut body = json!({
@@ -498,7 +498,7 @@ fn transform_request_without_tool_choice_or_extra_body_keeps_the_current_shape()
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_json_object_response_format() {
     let p = provider();
     let mut body = json!({
@@ -516,7 +516,7 @@ fn transform_request_json_object_response_format() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_json_schema_response_format() {
     let p = provider();
     let mut body = json!({
@@ -551,7 +551,7 @@ fn transform_request_json_schema_response_format() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_text_response_format_no_injection() {
     let p = provider();
     let mut body = json!({
@@ -565,9 +565,9 @@ fn transform_request_text_response_format_no_injection() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn apply_cross_region_prefix_when_set() {
-    // ~keep SAFETY: env vars are process-global; `#[serial]` ensures no parallel mutation.
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env)]` ensures no parallel mutation.
     unsafe { std::env::set_var("BEDROCK_CROSS_REGION", "us") };
     let result = super::apply_cross_region_prefix("anthropic.claude-3-sonnet-20240229-v1:0");
     assert_eq!(result, "us.anthropic.claude-3-sonnet-20240229-v1:0");
@@ -575,9 +575,9 @@ fn apply_cross_region_prefix_when_set() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn apply_cross_region_prefix_no_double_prefix() {
-    // ~keep SAFETY: env vars are process-global; `#[serial]` ensures no parallel mutation.
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env)]` ensures no parallel mutation.
     unsafe { std::env::set_var("BEDROCK_CROSS_REGION", "eu") };
     let result = super::apply_cross_region_prefix("eu.anthropic.claude-3-sonnet-20240229-v1:0");
     assert_eq!(
@@ -588,9 +588,9 @@ fn apply_cross_region_prefix_no_double_prefix() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn apply_cross_region_prefix_unset() {
-    // ~keep SAFETY: env vars are process-global; `#[serial]` ensures no parallel mutation.
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env)]` ensures no parallel mutation.
     unsafe { std::env::remove_var("BEDROCK_CROSS_REGION") };
     let result = super::apply_cross_region_prefix("anthropic.claude-3-sonnet-20240229-v1:0");
     assert_eq!(result, "anthropic.claude-3-sonnet-20240229-v1:0");
@@ -616,7 +616,7 @@ fn format_from_media_type_extraction() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_titan_embedding_input_is_not_mangled_into_empty_messages() {
     // ~keep Regression test: before the embed/chat branch, `transform_request`
     // ~keep unconditionally rebuilt the body as `{"messages": []}` for any request,
@@ -642,7 +642,7 @@ fn transform_request_titan_embedding_input_is_not_mangled_into_empty_messages() 
 /// hand back one vector for an N-element batch — misaligned embeddings that
 /// surface much later as bad retrieval, not as an error. Reject instead.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_titan_embedding_batch_input_is_rejected_not_truncated() {
     let p = provider();
     let mut body = json!({
@@ -662,7 +662,7 @@ fn transform_request_titan_embedding_batch_input_is_rejected_not_truncated() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_titan_embedding_single_element_array_is_accepted() {
     let p = provider();
     let mut body = json!({
@@ -677,7 +677,7 @@ fn transform_request_titan_embedding_single_element_array_is_accepted() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_embedding_multimodal_input_is_rejected() {
     let p = provider();
     let mut body = json!({
@@ -693,7 +693,7 @@ fn transform_request_embedding_multimodal_input_is_rejected() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_cohere_embedding_maps_to_texts_and_input_type() {
     let p = provider();
     let mut body = json!({
@@ -712,7 +712,7 @@ fn transform_request_cohere_embedding_maps_to_texts_and_input_type() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_unknown_embedding_model_is_rejected() {
     let p = provider();
     let mut body = json!({
@@ -731,7 +731,7 @@ fn transform_request_unknown_embedding_model_is_rejected() {
 /// input-without-messages bodies. A normal chat body (messages present) must
 /// still go through the unchanged Converse transform.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_request_chat_path_unaffected_by_embedding_branch() {
     let p = provider();
     let mut body = json!({
@@ -748,7 +748,7 @@ fn transform_request_chat_path_unaffected_by_embedding_branch() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_response_titan_embedding_response_normalized() {
     let p = provider();
     let mut body = json!({
@@ -766,7 +766,7 @@ fn transform_response_titan_embedding_response_normalized() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_response_cohere_embedding_response_normalized() {
     let p = provider();
     let mut body = json!({
@@ -791,7 +791,7 @@ fn transform_response_cohere_embedding_response_normalized() {
 /// Revert line: make the default `transform_embedding_response` in `provider/mod.rs`
 /// return `Ok(())` to make this test fail.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_embedding_response_rebuilds_a_titan_reply_through_the_default_hook() {
     let p = provider();
     let mut body = json!({
@@ -812,7 +812,7 @@ fn transform_embedding_response_rebuilds_a_titan_reply_through_the_default_hook(
 /// Regression guard: a normal chat response (no `embedding`/`embeddings` key)
 /// must still go through the unchanged Converse response transform.
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn transform_response_chat_path_unaffected_by_embedding_branch() {
     let p = provider();
     let mut body = json!({
@@ -835,7 +835,7 @@ fn transform_response_chat_path_unaffected_by_embedding_branch() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn converse_uses_adaptive_thinking_for_modern_claude_models() {
     for model in [
         "us.anthropic.claude-opus-4-7-v1:0",
@@ -856,7 +856,7 @@ fn converse_uses_adaptive_thinking_for_modern_claude_models() {
 }
 
 #[test]
-#[serial]
+#[serial(bedrock_env)]
 fn converse_replays_signed_and_redacted_reasoning_in_order() {
     let blocks = json!([
         {"text": "Before"},

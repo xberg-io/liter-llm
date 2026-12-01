@@ -85,6 +85,13 @@ pub struct ClientConfig {
     /// a fresh credential.  When `None`, the static `api_key` is used.
     pub credential_provider: Option<Arc<dyn CredentialProvider>>,
 
+    /// The AWS credential chain installed automatically for a Bedrock client.
+    ///
+    /// Kept apart from [`Self::credential_provider`] so it is only consulted for
+    /// Bedrock requests: a `provider/model` request to another provider on the
+    /// same client keeps the static `api_key` and never resolves this chain.
+    pub(crate) automatic_credential_provider: Option<Arc<dyn CredentialProvider>>,
+
     /// Whether the Azure deployment serves a reasoning model, when set.
     ///
     /// Azure names the request model after the deployment, and the operator chooses that
@@ -219,6 +226,7 @@ impl ClientConfig {
             blocked_networks: None,
             extra_headers: Vec::new(),
             credential_provider: None,
+            automatic_credential_provider: None,
             reasoning: None,
             pricing: None,
             load_env: true,
@@ -303,6 +311,11 @@ impl std::fmt::Debug for ClientConfig {
                 "bedrock_session_token",
                 &self.bedrock_session_token.as_ref().map(|_| "[redacted]"),
             );
+
+        dbg.field(
+            "automatic_credential_provider",
+            &self.automatic_credential_provider.as_ref().map(|_| "[configured]"),
+        );
 
         #[cfg(feature = "tower")]
         {

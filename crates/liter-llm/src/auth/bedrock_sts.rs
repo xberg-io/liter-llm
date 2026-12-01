@@ -6,7 +6,9 @@
 //! Accounts (IRSA) and for other OIDC federation scenarios.
 //!
 //! Credentials are cached and refreshed automatically when they are within
-//! 5 minutes of expiry.
+//! 5 minutes of expiry.  The cache lifetime is the `Expiration` returned by
+//! STS, not the requested duration: a role session limit shorter than the
+//! request still refreshes on time.
 //!
 //! # Environment variables
 //!
@@ -15,6 +17,7 @@
 //! | `AWS_ROLE_ARN` | ARN of the IAM role to assume |
 //! | `AWS_WEB_IDENTITY_TOKEN_FILE` | Path to a file containing the OIDC JWT |
 //! | `AWS_ROLE_SESSION_NAME` | Session name (defaults to `liter-llm-session`) |
+//! | `AWS_ROLE_DURATION_SECONDS` | Session duration to request; omitted by default so STS uses the role default |
 //! | `AWS_REGION` or `AWS_DEFAULT_REGION` | AWS region (defaults to `us-east-1`) |
 
 use std::path::PathBuf;
@@ -36,16 +39,13 @@ const DEFAULT_REGION: &str = "us-east-1";
 /// Minimum remaining lifetime before cached credentials are considered expired.
 const EXPIRY_BUFFER_SECS: u64 = 300;
 
-/// Default credential duration in seconds (1 hour).
-const DEFAULT_DURATION_SECS: u64 = 3600;
-
 /// Cached temporary credentials.
-struct CachedCredentials {
-    access_key_id: SecretString,
-    secret_access_key: SecretString,
-    session_token: SecretString,
-    acquired_at: Instant,
-    expires_in_secs: u64,
+pub(crate) struct CachedCredentials {
+    pub(crate) access_key_id: SecretString,
+    pub(crate) secret_access_key: SecretString,
+    pub(crate) session_token: SecretString,
+    pub(crate) acquired_at: Instant,
+    pub(crate) expires_in_secs: u64,
 }
 
 impl CachedCredentials {
@@ -66,6 +66,8 @@ pub struct WebIdentityCredentialProvider {
     token_file: PathBuf,
     session_name: String,
     region: String,
+    endpoint: Option<String>,
+    duration_seconds: Option<u64>,
     cached: RwLock<Option<CachedCredentials>>,
     http_client: Option<reqwest::Client>,
 }
@@ -84,6 +86,8 @@ impl WebIdentityCredentialProvider {
             token_file: token_file.into(),
             session_name: session_name.into(),
             region: region.into(),
+            endpoint: None,
+            duration_seconds: None,
             cached: RwLock::new(None),
             http_client: None,
         }
@@ -105,7 +109,36 @@ impl WebIdentityCredentialProvider {
             .or_else(|_| std::env::var("AWS_DEFAULT_REGION"))
             .unwrap_or_else(|_| DEFAULT_REGION.to_owned());
 
-        Ok(Self::new(role_arn, token_file, session_name, region))
+        let mut provider = Self::new(role_arn, token_file, session_name, region);
+        if let Some(seconds) = std::env::var("AWS_ROLE_DURATION_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|seconds| *seconds > 0)
+        {
+            provider.duration_seconds = Some(seconds);
+        }
+
+        Ok(provider)
+    }
+
+    /// Override the STS endpoint.
+    ///
+    /// Intended for tests and private STS deployments.  The default is
+    /// `https://sts.{region}.amazonaws.com/`.
+    #[must_use]
+    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = Some(endpoint.into());
+        self
+    }
+
+    /// Request a specific session duration.
+    ///
+    /// By default no `DurationSeconds` is sent, so STS applies the role's own
+    /// maximum.  Set this only when the role allows the requested duration.
+    #[must_use]
+    pub fn with_duration_seconds(mut self, seconds: u64) -> Self {
+        self.duration_seconds = (seconds > 0).then_some(seconds);
+        self
     }
 
     /// Override the HTTP client used for STS requests.
@@ -120,7 +153,7 @@ impl WebIdentityCredentialProvider {
 
     /// Read the web identity token from the token file and exchange it for
     /// temporary AWS credentials.
-    async fn fetch_credentials(&self) -> Result<CachedCredentials, LiterLlmError> {
+    pub(crate) async fn fetch_credentials(&self) -> Result<CachedCredentials, LiterLlmError> {
         let token = tokio::fs::read_to_string(&self.token_file)
             .await
             .map_err(|e| LiterLlmError::Authentication {
@@ -133,24 +166,31 @@ impl WebIdentityCredentialProvider {
         let token = token.trim();
 
         validate_region(&self.region)?;
-        let url = format!("https://sts.{}.amazonaws.com/", self.region);
+        let url = self
+            .endpoint
+            .clone()
+            .unwrap_or_else(|| format!("https://sts.{}.amazonaws.com/", self.region));
         crate::provider::validate_outbound_url(&url).await?;
         let http_client = match &self.http_client {
             Some(client) => client.clone(),
             None => crate::provider::authenticated_outbound_client()?,
         };
 
+        let mut form = vec![
+            ("Action", "AssumeRoleWithWebIdentity".to_owned()),
+            ("Version", "2011-06-15".to_owned()),
+            ("RoleArn", self.role_arn.clone()),
+            ("RoleSessionName", self.session_name.clone()),
+            ("WebIdentityToken", token.to_owned()),
+        ];
+        if let Some(duration) = self.duration_seconds {
+            form.push(("DurationSeconds", duration.to_string()));
+        }
+
         let resp = http_client
             .post(&url)
             .header("Content-Type", "application/x-www-form-urlencoded")
-            .form(&[
-                ("Action", "AssumeRoleWithWebIdentity"),
-                ("Version", "2011-06-15"),
-                ("RoleArn", &self.role_arn),
-                ("RoleSessionName", &self.session_name),
-                ("WebIdentityToken", token),
-                ("DurationSeconds", &DEFAULT_DURATION_SECS.to_string()),
-            ])
+            .form(&form)
             .send()
             .await
             .map_err(|e| {
@@ -174,13 +214,21 @@ impl WebIdentityCredentialProvider {
         }
 
         let creds = parse_sts_response(&body)?;
+        let expires_in_secs =
+            super::aws_expiry::remaining_secs(&creds.expiration).ok_or_else(|| LiterLlmError::Authentication {
+                message: format!(
+                    "STS AssumeRoleWithWebIdentity returned an unusable Expiration: {}",
+                    creds.expiration
+                ),
+                status: 401,
+            })?;
 
         Ok(CachedCredentials {
             access_key_id: SecretString::from(creds.access_key_id),
             secret_access_key: SecretString::from(creds.secret_access_key),
             session_token: SecretString::from(creds.session_token),
             acquired_at: Instant::now(),
-            expires_in_secs: DEFAULT_DURATION_SECS,
+            expires_in_secs,
         })
     }
 }
@@ -250,19 +298,22 @@ struct StsCredentials {
     access_key_id: String,
     secret_access_key: String,
     session_token: String,
+    expiration: String,
 }
 
 /// Extract credential fields from the STS XML response using simple string
-/// matching.  We avoid pulling in a full XML parser for three fixed elements.
+/// matching.  We avoid pulling in a full XML parser for four fixed elements.
 fn parse_sts_response(xml: &str) -> Result<StsCredentials, LiterLlmError> {
     let access_key_id = extract_xml_element(xml, "AccessKeyId")?;
     let secret_access_key = extract_xml_element(xml, "SecretAccessKey")?;
     let session_token = extract_xml_element(xml, "SessionToken")?;
+    let expiration = extract_xml_element(xml, "Expiration")?;
 
     Ok(StsCredentials {
         access_key_id,
         secret_access_key,
         session_token,
+        expiration,
     })
 }
 
@@ -340,6 +391,24 @@ mod tests {
         assert_eq!(creds.access_key_id, "AKIAIOSFODNN7EXAMPLE");
         assert_eq!(creds.secret_access_key, "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
         assert_eq!(creds.session_token, "FwoGZXIvYXdzEBYaDGlY...");
+        assert_eq!(creds.expiration, "2024-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn session_duration_is_opt_in() {
+        let provider = WebIdentityCredentialProvider::new("arn:aws:iam::1:role/R", "/token", "s", "eu-west-1");
+        assert_eq!(
+            provider.duration_seconds, None,
+            "STS must use the role default by default"
+        );
+        assert_eq!(provider.with_duration_seconds(900).duration_seconds, Some(900));
+        assert_eq!(
+            WebIdentityCredentialProvider::new("arn:aws:iam::1:role/R", "/token", "s", "eu-west-1")
+                .with_duration_seconds(0)
+                .duration_seconds,
+            None,
+            "zero is not a requestable duration"
+        );
     }
 
     #[test]
