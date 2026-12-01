@@ -1092,6 +1092,53 @@ fn transform_request_drops_the_ttl_for_a_model_without_one_hour_support() {
     assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
 }
 
+/// Opus 4.1 takes cache checkpoints but its model card lists only the five-minute TTL,
+/// so the checkpoint stays and the `ttl` is dropped.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_keeps_the_opus_4_1_checkpoint_but_drops_its_ttl() {
+    let p = provider();
+    let mut body = json!({
+        "model": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
+}
+
+/// Sonnet 4 also documents five-minute caching only.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_drops_the_ttl_for_sonnet_4() {
+    let p = provider();
+    let mut body = json!({
+        "model": "anthropic.claude-sonnet-4-20250514-v1:0",
+        "messages": [
+            {
+                "role": "system",
+                "content": "Long static instructions",
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            },
+            {"role": "user", "content": "hi"}
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["system"][1], json!({"cachePoint": {"type": "default"}}));
+}
+
 #[test]
 #[serial(bedrock_env)]
 fn transform_request_system_part_cache_control_emits_cache_point_after_that_part() {

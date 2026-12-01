@@ -43,11 +43,29 @@ impl CachePoints {
             "nova-",
         ];
         let enabled = CACHE_POINT_FAMILIES.iter().any(|prefix| family.starts_with(prefix));
-        let claude = family.starts_with("claude-");
+        // ~keep The one-hour lifetime is a separate model capability: Opus 4.1 and
+        // ~keep Sonnet 4 accept checkpoints but document five-minute caching only, so
+        // ~keep a `ttl` reaches them as a `ValidationException`. The families below are
+        // ~keep the ones whose model card lists "5 minutes, 1 hour".
+        const ONE_HOUR_TTL_FAMILIES: &[&str] = &[
+            "claude-haiku-4-5",
+            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
+            "claude-haiku-5-5",
+            "claude-sonnet-5",
+            "claude-opus-4-5",
+            "claude-opus-4-6",
+            "claude-opus-4-7",
+            "claude-opus-4-8",
+            "claude-opus-5",
+            "claude-fable-5",
+            "claude-mythos-5",
+        ];
+        let one_hour_ttl = ONE_HOUR_TTL_FAMILIES.iter().any(|prefix| family.starts_with(prefix));
         Self {
             enabled,
-            tools: enabled && claude,
-            one_hour_ttl: enabled && claude,
+            tools: enabled && family.starts_with("claude-"),
+            one_hour_ttl,
         }
     }
 
