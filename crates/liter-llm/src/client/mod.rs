@@ -1401,7 +1401,7 @@ impl DefaultClient {
 
     /// The options for a request that goes to `provider`. The provider is the one that
     /// serves the model, which can differ from `self.provider`.
-    fn response_read_options(&self, provider: &dyn Provider) -> http::request::ResponseReadOptions<'_> {
+    fn response_read_options<'a>(&'a self, provider: &'a dyn Provider) -> http::request::ResponseReadOptions<'a> {
         self.response_read_options_with(provider, &CallOptions::new(), &[])
     }
 
