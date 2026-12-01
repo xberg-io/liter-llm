@@ -45,21 +45,21 @@ impl EnvGuard {
             .map(|name| (*name, std::env::var(name).ok()))
             .collect::<Vec<_>>();
         for name in AWS_ENV {
-            // ~keep SAFETY: every chain test is `#[serial]`, so no other test mutates env here.
+            // ~keep SAFETY: every chain test is `#[serial(bedrock_env)]`, so no other test mutates env here.
             unsafe { std::env::remove_var(name) };
         }
         // ~keep Point the profile source at a path that does not exist so an ambient
         // ~keep ~/.aws/credentials cannot decide the result on a developer machine.
         let absent = std::env::temp_dir().join("liter-llm-absent-aws-profile");
         for name in ["AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"] {
-            // ~keep SAFETY: every chain test is `#[serial]`.
+            // ~keep SAFETY: every chain test is `#[serial(bedrock_env)]`.
             unsafe { std::env::set_var(name, &absent) };
         }
         Self { saved }
     }
 
     fn set(&self, name: &str, value: &str) {
-        // ~keep SAFETY: every chain test is `#[serial]`.
+        // ~keep SAFETY: every chain test is `#[serial(bedrock_env)]`.
         unsafe { std::env::set_var(name, value) };
     }
 }
@@ -255,7 +255,7 @@ fn aws_keys(credential: Credential) -> (String, String, Option<String>) {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn environment_source_uses_static_keys() {
     let env = EnvGuard::clear();
     env.set("AWS_ACCESS_KEY_ID", "AKIAENVIRONMENT");
@@ -270,7 +270,7 @@ async fn environment_source_uses_static_keys() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn shared_profile_source_reads_credentials_file() {
     let _env = EnvGuard::clear();
     let directory = tempfile::tempdir().expect("tempdir");
@@ -294,7 +294,7 @@ async fn shared_profile_source_reads_credentials_file() {
 
 #[cfg(unix)]
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn credential_process_source_runs_the_command_and_honours_its_expiry() {
     let _env = EnvGuard::clear();
     let directory = tempfile::tempdir().expect("tempdir");
@@ -321,7 +321,7 @@ async fn credential_process_source_runs_the_command_and_honours_its_expiry() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn sso_source_fetches_role_credentials_and_sends_the_cached_token() {
     let env = EnvGuard::clear();
     env.set("AWS_PROFILE", "sso");
@@ -387,7 +387,7 @@ async fn sso_source_fetches_role_credentials_and_sends_the_cached_token() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn web_identity_source_exchanges_the_token_without_forcing_a_duration() {
     let env = EnvGuard::clear();
     let directory = tempfile::tempdir().expect("tempdir");
@@ -423,7 +423,7 @@ async fn web_identity_source_exchanges_the_token_without_forcing_a_duration() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn container_source_reads_full_uri_and_authorization_token() {
     let env = EnvGuard::clear();
     env.set("AWS_CONTAINER_AUTHORIZATION_TOKEN", "container-token");
@@ -471,7 +471,7 @@ fn relative_container_uri_targets_the_ecs_credentials_endpoint() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn eks_pod_identity_source_reads_the_token_file() {
     let env = EnvGuard::clear();
     let directory = tempfile::tempdir().expect("tempdir");
@@ -501,7 +501,7 @@ async fn eks_pod_identity_source_reads_the_token_file() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn imds_source_uses_imdsv2_token_and_role_credentials() {
     let _env = EnvGuard::clear();
     let expiration = rfc3339_after(3_600);
@@ -541,7 +541,7 @@ async fn imds_source_uses_imdsv2_token_and_role_credentials() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn credentials_within_the_refresh_buffer_are_refetched() {
     let env = EnvGuard::clear();
     env.set(
@@ -577,7 +577,7 @@ async fn credentials_within_the_refresh_buffer_are_refetched() {
 }
 
 #[tokio::test]
-#[serial]
+#[serial(bedrock_env, outbound_policy)]
 async fn credentials_outside_the_refresh_buffer_are_cached() {
     let env = EnvGuard::clear();
     let expiration = rfc3339_after(3_600);
@@ -595,7 +595,7 @@ async fn credentials_outside_the_refresh_buffer_are_cached() {
 }
 
 #[tokio::test]
-#[serial(outbound_policy)]
+#[serial(bedrock_env, outbound_policy)]
 async fn blocked_metadata_address_is_refused_by_the_outbound_policy() {
     crate::provider::set_outbound_policy(crate::provider::OutboundPolicy::DenyPrivate);
     let result = AwsCredentialChain::new("us-east-1")
@@ -633,4 +633,67 @@ fn session_validity_uses_the_reported_expiry() {
         ..session
     };
     assert!(long_lived.is_valid(Instant::now()), "static credentials do not expire");
+}
+
+#[test]
+fn unparseable_metadata_expiration_is_treated_as_expired() {
+    let unparseable = serde_json::json!({
+        "AccessKeyId": "AKIAMETADATA",
+        "SecretAccessKey": "metadata-secret",
+        "Expiration": "not-a-time",
+    });
+    let session = session_from_json(&unparseable).expect("the credential fields are present");
+    assert_eq!(
+        session.expires_in_secs,
+        Some(0),
+        "an unreadable Expiration must expire at once so the source is refetched"
+    );
+    assert!(!session.is_valid(Instant::now()));
+
+    let absent = serde_json::json!({
+        "AccessKeyId": "AKIAMETADATA",
+        "SecretAccessKey": "metadata-secret",
+    });
+    let session = session_from_json(&absent).expect("the credential fields are present");
+    assert_eq!(
+        session.expires_in_secs, None,
+        "a missing Expiration leaves long-lived credentials alone"
+    );
+}
+
+#[test]
+#[serial(bedrock_env, outbound_policy)]
+fn unparseable_environment_expiration_is_treated_as_expired() {
+    let env = EnvGuard::clear();
+    env.set("AWS_ACCESS_KEY_ID", "AKIAENVEXPIRY");
+    env.set("AWS_SECRET_ACCESS_KEY", "env-secret");
+    env.set("AWS_CREDENTIAL_EXPIRATION", "not-a-time");
+
+    let session = AwsCredentialChain::new("us-east-1")
+        .environment_session()
+        .expect("the environment keys are present");
+
+    assert_eq!(session.expires_in_secs, Some(0));
+    assert!(!session.is_valid(Instant::now()));
+}
+
+#[test]
+fn unparseable_sso_expiration_is_treated_as_expired() {
+    let value = serde_json::json!({
+        "roleCredentials": {
+            "accessKeyId": "AKIASSOKEY",
+            "secretAccessKey": "sso-secret",
+            "sessionToken": "sso-session",
+            "expiration": "not-a-millisecond-timestamp",
+        }
+    });
+
+    let session = sso_session_from_json(&value).expect("the role credentials are present");
+
+    assert_eq!(
+        session.expires_in_secs,
+        Some(0),
+        "a non-integer SSO expiration must expire at once so the source is refetched"
+    );
+    assert!(!session.is_valid(Instant::now()));
 }

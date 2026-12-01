@@ -9,8 +9,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Seconds between `expiration` and now.
 ///
-/// Returns `None` when `expiration` is not an RFC 3339 UTC timestamp.  A value
-/// already in the past yields `0`, which the caches treat as expired.
+/// Returns `None` when `expiration` is not an RFC 3339 timestamp, which accepts
+/// `Z`, `UTC` and numeric `±HH:MM` offsets.  A value already in the past yields
+/// `0`, which the caches treat as expired.
 pub(crate) fn remaining_secs(expiration: &str) -> Option<u64> {
     let expires = parse_rfc3339(expiration)?;
     Some(
@@ -20,7 +21,7 @@ pub(crate) fn remaining_secs(expiration: &str) -> Option<u64> {
     )
 }
 
-/// Parse `YYYY-MM-DDTHH:MM:SS[.fraction](Z|+00:00)` into a [`SystemTime`].
+/// Parse `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM|UTC)` into a [`SystemTime`].
 pub(crate) fn parse_rfc3339(value: &str) -> Option<SystemTime> {
     let value = value.trim();
     let bytes = value.as_bytes();
@@ -39,17 +40,19 @@ pub(crate) fn parse_rfc3339(value: &str) -> Option<SystemTime> {
     let second: i64 = value.get(17..19)?.parse().ok()?;
 
     let offset = &value[19..];
-    let utc = match offset {
-        "Z" | "+00:00" | "-00:00" | "UTC" => true,
-        _ => {
+    let offset_secs = match parse_offset(offset) {
+        Some(offset_secs) => offset_secs,
+        None => {
             // ~keep Fractional seconds are allowed before the timezone marker.
-            offset.strip_prefix('.').is_some_and(|fraction| {
-                let rest = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
-                fraction.len() > rest.len() && matches!(rest, "Z" | "+00:00" | "-00:00" | "UTC")
-            })
+            let fraction = offset.strip_prefix('.')?;
+            let rest = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
+            if fraction.len() == rest.len() {
+                return None;
+            }
+            parse_offset(rest)?
         }
     };
-    if !utc || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
     if hour > 23 || minute > 59 || second > 60 {
@@ -59,12 +62,35 @@ pub(crate) fn parse_rfc3339(value: &str) -> Option<SystemTime> {
     let days = days_from_civil(year, month, day);
     let seconds = days
         .checked_mul(86_400)?
-        .checked_add(hour * 3_600 + minute * 60 + second)?;
+        .checked_add(hour * 3_600 + minute * 60 + second)?
+        .checked_sub(offset_secs)?;
     if seconds >= 0 {
         UNIX_EPOCH.checked_add(Duration::from_secs(u64::try_from(seconds).ok()?))
     } else {
         UNIX_EPOCH.checked_sub(Duration::from_secs(u64::try_from(-seconds).ok()?))
     }
+}
+
+/// Parse a `Z`, `UTC` or numeric `±HH:MM` suffix into seconds east of UTC.
+fn parse_offset(value: &str) -> Option<i64> {
+    if matches!(value, "Z" | "UTC") {
+        return Some(0);
+    }
+    let (sign, rest) = match value.as_bytes().first()? {
+        b'+' => (1, &value[1..]),
+        b'-' => (-1, &value[1..]),
+        _ => return None,
+    };
+    let (hours, minutes) = rest.split_once(':')?;
+    if hours.len() != 2 || minutes.len() != 2 {
+        return None;
+    }
+    let hours: i64 = hours.parse().ok()?;
+    let minutes: i64 = minutes.parse().ok()?;
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    Some(sign * (hours * 3_600 + minutes * 60))
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
@@ -100,8 +126,24 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_utc_or_malformed_timestamps() {
-        assert!(parse_rfc3339("2024-01-02T03:04:05+02:00").is_none());
+    fn numeric_offsets_denote_the_same_instant() {
+        assert_eq!(
+            parse_rfc3339("2030-01-02T03:04:05+02:00"),
+            parse_rfc3339("2030-01-02T01:04:05Z"),
+            "a +02:00 local time is two hours behind the same UTC instant"
+        );
+        assert_eq!(
+            parse_rfc3339("2030-01-02T03:04:05-05:30"),
+            parse_rfc3339("2030-01-02T08:34:05Z"),
+            "a fractional-hour offset must be subtracted as a whole"
+        );
+        assert!(parse_rfc3339("2030-01-02T03:04:05.500+02:00").is_some());
+    }
+
+    #[test]
+    fn rejects_malformed_timestamps_or_out_of_range_offsets() {
+        assert!(parse_rfc3339("2030-01-02T03:04:05+24:00").is_none());
+        assert!(parse_rfc3339("2030-01-02T03:04:05+02:60").is_none());
         assert!(parse_rfc3339("not-a-time").is_none());
         assert!(parse_rfc3339("2024-13-02T03:04:05Z").is_none());
     }

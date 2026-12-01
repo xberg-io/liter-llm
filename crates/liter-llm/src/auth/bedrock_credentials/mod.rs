@@ -28,6 +28,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use secrecy::SecretString;
 use tokio::sync::RwLock;
 
+use super::aws_expiry::remaining_secs;
 use super::bedrock_sts::WebIdentityCredentialProvider;
 use super::{Credential, CredentialProvider};
 use crate::client::BoxFuture;
@@ -194,8 +195,9 @@ impl AwsCredentialChain {
     fn environment_session(&self) -> Option<AwsSession> {
         let access_key_id = env_nonempty("AWS_ACCESS_KEY_ID")?;
         let secret_access_key = env_nonempty("AWS_SECRET_ACCESS_KEY")?;
-        let expires_in_secs = env_nonempty("AWS_CREDENTIAL_EXPIRATION")
-            .and_then(|expiration| super::aws_expiry::remaining_secs(&expiration));
+        // ~keep A present but unparseable expiration is expired, never long-lived.
+        let expires_in_secs =
+            env_nonempty("AWS_CREDENTIAL_EXPIRATION").map(|expiration| remaining_secs(&expiration).unwrap_or(0));
         Some(AwsSession {
             access_key_id: SecretString::from(access_key_id),
             secret_access_key: SecretString::from(secret_access_key),
@@ -373,7 +375,7 @@ impl AwsCredentialChain {
             let usable = value
                 .get("expiresAt")
                 .and_then(|value| value.as_str())
-                .and_then(super::aws_expiry::remaining_secs)
+                .and_then(remaining_secs)
                 .is_some_and(|remaining| remaining > 0);
             if usable {
                 return Ok(Some(access_token.to_owned()));
@@ -631,10 +633,10 @@ fn sso_session_from_json(value: &serde_json::Value) -> Result<AwsSession, LiterL
         .and_then(|value| value.as_str())
         .ok_or_else(|| auth_error("AWS SSO response is missing secretAccessKey"))?;
     let session_token = role.get("sessionToken").and_then(|value| value.as_str());
+    // ~keep A present but unparseable expiration is expired, never long-lived.
     let expires_in_secs = role
         .get("expiration")
-        .and_then(|value| value.as_i64())
-        .and_then(remaining_millis);
+        .map(|value| value.as_i64().and_then(remaining_millis).unwrap_or(0));
     Ok(AwsSession {
         access_key_id: SecretString::from(access_key_id.to_owned()),
         secret_access_key: SecretString::from(secret_access_key.to_owned()),
@@ -655,10 +657,10 @@ fn session_from_json(value: &serde_json::Value) -> Option<AwsSession> {
         .and_then(|value| value.as_str())
         .filter(|token| !token.is_empty())
         .map(ToOwned::to_owned);
+    // ~keep A present but unparseable expiration is expired, never long-lived.
     let expires_in_secs = value
         .get("Expiration")
-        .and_then(|value| value.as_str())
-        .and_then(super::aws_expiry::remaining_secs);
+        .map(|value| value.as_str().and_then(remaining_secs).unwrap_or(0));
     Some(AwsSession {
         access_key_id: SecretString::from(access_key_id),
         secret_access_key: SecretString::from(secret_access_key),
