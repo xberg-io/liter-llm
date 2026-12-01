@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::error::{LiterLlmError, Result};
-use crate::provider::custom::{AuthHeaderFormat, CustomProviderConfig};
+use crate::provider::custom::{CustomProviderConfig, auth_header_from_name};
 
 /// TOML file representation of client configuration.
 ///
@@ -119,18 +119,10 @@ impl FileProviderConfig {
     /// that carries the raw key.
     #[must_use]
     pub fn to_custom_provider_config(&self) -> CustomProviderConfig {
-        let auth_header = match self.auth_header.as_deref() {
-            None => AuthHeaderFormat::Bearer,
-            Some(h) if h.eq_ignore_ascii_case("bearer") || h.eq_ignore_ascii_case("authorization") => {
-                AuthHeaderFormat::Bearer
-            }
-            Some(h) if h.eq_ignore_ascii_case("none") => AuthHeaderFormat::None,
-            Some(h) => AuthHeaderFormat::ApiKey(h.to_owned()),
-        };
         CustomProviderConfig {
             name: self.name.clone(),
             base_url: self.base_url.clone(),
-            auth_header,
+            auth_header: auth_header_from_name(self.auth_header.as_deref()),
             model_prefixes: self.model_prefixes.clone(),
         }
     }
@@ -299,6 +291,7 @@ impl FileConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider::custom::AuthHeaderFormat;
 
     #[test]
     fn parse_minimal_config() {

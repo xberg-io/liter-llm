@@ -3,16 +3,23 @@
 //! [`LlmConfig`] is plain serde data (no secrets, no trait objects, no
 //! `Duration`) so it can be constructed directly from JSON/TOML/YAML in any
 //! language binding and converted into a [`super::ClientConfigBuilder`] via
-//! [`LlmConfig::into_client_builder`].
+//! [`LlmConfig::into_client_builder`]. A configured `providers` list becomes
+//! that client's own [`ProviderRegistry`], so loading a configuration never
+//! writes the process-wide registry.
 //!
 //! Unlike [`super::FileConfig`] (which is `Deserialize`-only and hidden from
 //! bindings), every type in this module is `Serialize + Deserialize` and
 //! generates binding surface in every target language.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::error::Result;
+use crate::provider::ProviderRegistry;
+use crate::provider::custom::{CustomProviderConfig, auth_header_from_name};
 
 /// Canonical configuration for an LLM client.
 ///
@@ -170,6 +177,23 @@ pub struct LlmProviderConfig {
     pub model_prefixes: Vec<String>,
 }
 
+impl LlmProviderConfig {
+    /// This entry as the runtime config that a
+    /// [`ProviderRegistry`](crate::provider::ProviderRegistry) registers.
+    ///
+    /// `auth_header` is matched case-insensitively, as
+    /// [`FileProviderConfig::to_custom_provider_config`](super::FileProviderConfig::to_custom_provider_config)
+    /// does for the TOML file config.
+    pub(crate) fn to_custom_provider_config(&self) -> CustomProviderConfig {
+        CustomProviderConfig {
+            name: self.name.clone(),
+            base_url: self.base_url.clone(),
+            auth_header: auth_header_from_name(self.auth_header.as_deref()),
+            model_prefixes: self.model_prefixes.clone(),
+        }
+    }
+}
+
 /// AWS Bedrock configuration.
 ///
 /// All fields are optional; anything left unset falls back to the standard
@@ -266,8 +290,23 @@ impl LlmConfig {
     /// `model`, `temperature`, and `max_tokens` are request-time parameters
     /// and are not mapped onto the builder; read them directly from this
     /// struct when constructing individual requests.
+    ///
+    /// A non-empty `providers` list becomes this client's own
+    /// [`ProviderRegistry`], consulted before the process-wide registry that
+    /// [`register_custom_provider`](crate::register_custom_provider) writes.
+    /// Loading a configuration therefore says nothing about any other client
+    /// and never mutates the process-wide registry; call
+    /// [`register_custom_provider`](crate::register_custom_provider) itself to
+    /// share a provider with every client.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LiterLlmError::BadRequest`](crate::error::LiterLlmError::BadRequest)
+    /// when a configured provider has an empty name, base URL or model prefix, an
+    /// API-key header name that is not a valid HTTP header, or a base URL the
+    /// outbound policy refuses.
     #[tracing::instrument(level = "debug", skip(self), fields(model = %self.model))]
-    pub fn into_client_builder(self) -> super::ClientConfigBuilder {
+    pub fn into_client_builder(self) -> Result<super::ClientConfigBuilder> {
         let api_key = self.api_key.unwrap_or_default();
         let mut builder = super::ClientConfigBuilder::new(api_key);
 
@@ -380,7 +419,17 @@ impl LlmConfig {
             }
         }
 
-        builder
+        if let Some(providers) = self.providers
+            && !providers.is_empty()
+        {
+            let registry = ProviderRegistry::new();
+            for provider in &providers {
+                registry.register(provider.to_custom_provider_config())?;
+            }
+            builder = builder.provider_registry(Arc::new(registry));
+        }
+
+        Ok(builder)
     }
 
     /// Get the custom provider configurations from this config.
@@ -490,7 +539,7 @@ model_prefixes = ["my-provider/"]
             max_retries: Some(2),
             ..Default::default()
         };
-        let client_config = config.into_client_builder().build();
+        let client_config = config.into_client_builder().expect("the config maps").build();
         assert_eq!(client_config.timeout, Duration::from_secs(30));
         assert_eq!(client_config.connect_timeout, Duration::from_secs(3));
         assert_eq!(client_config.max_retries, 2);
@@ -506,7 +555,7 @@ model_prefixes = ["my-provider/"]
             }),
             ..Default::default()
         };
-        let client_config = config.into_client_builder().build();
+        let client_config = config.into_client_builder().expect("the config maps").build();
         assert_eq!(client_config.bedrock_region.as_deref(), Some("eu-central-1"));
     }
 
@@ -522,10 +571,157 @@ model_prefixes = ["my-provider/"]
             }),
             ..Default::default()
         };
-        let client_config = config.into_client_builder().build();
+        let client_config = config.into_client_builder().expect("the config maps").build();
         assert_eq!(client_config.bedrock_access_key_id.as_deref(), Some("AKIAEXAMPLE"));
         assert_eq!(client_config.bedrock_secret_access_key.as_deref(), Some("secret"));
         assert_eq!(client_config.bedrock_session_token.as_deref(), Some("token"));
+    }
+
+    fn config_with_provider(base_url: &str) -> LlmConfig {
+        LlmConfig {
+            model: "my-provider/some-model".to_owned(),
+            api_key: Some("sk-test".to_owned()),
+            providers: Some(vec![LlmProviderConfig {
+                name: "my-provider".to_owned(),
+                base_url: base_url.to_owned(),
+                auth_header: None,
+                model_prefixes: vec!["my-provider/".to_owned()],
+            }]),
+            ..Default::default()
+        }
+    }
+
+    /// Revert line: drop the `providers` block from `into_client_builder` and the model falls back
+    /// to the built-in OpenAI provider instead of the configured host.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_configured_provider_routes_its_prefix_without_touching_the_global_registry() {
+        let client = crate::DefaultClient::new(
+            config_with_provider("https://a.example.com/v1")
+                .into_client_builder()
+                .expect("the config maps")
+                .build(),
+            None,
+        )
+        .expect("client construction should succeed");
+
+        let routed = client
+            .resolve_provider_for_model("my-provider/some-model")
+            .expect("the configured provider claims the prefix it names");
+        assert_eq!(routed.name(), "my-provider");
+        assert_eq!(routed.base_url(), "https://a.example.com/v1");
+        assert!(
+            crate::provider::custom::detect_custom_provider("my-provider/some-model").is_none(),
+            "applying a config must not write the process-wide registry"
+        );
+    }
+
+    /// Revert line: register config providers globally in `into_client_builder`, and the second
+    /// config's host replaces the first one's for both clients.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn two_configs_with_the_same_provider_name_keep_their_own_hosts() {
+        let clients: Vec<crate::DefaultClient> = ["https://first.example/v1", "https://second.example/v1"]
+            .into_iter()
+            .map(|base_url| {
+                crate::DefaultClient::new(
+                    config_with_provider(base_url)
+                        .into_client_builder()
+                        .expect("the config maps")
+                        .build(),
+                    None,
+                )
+                .expect("client construction should succeed")
+            })
+            .collect();
+
+        for (client, expected) in clients
+            .iter()
+            .zip(["https://first.example/v1", "https://second.example/v1"])
+        {
+            let routed = client
+                .resolve_provider_for_model("my-provider/some-model")
+                .expect("each client routes its own provider");
+            assert_eq!(routed.base_url(), expected);
+        }
+    }
+
+    /// Revert line: drop the `providers` block from `into_client_builder` and the hinted client
+    /// resolves to the built-in OpenAI provider.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_model_hint_names_a_configured_provider() {
+        let client = crate::DefaultClient::new(
+            config_with_provider("https://a.example.com/v1")
+                .into_client_builder()
+                .expect("the config maps")
+                .build(),
+            Some("my-provider/some-model"),
+        )
+        .expect("the hint names the configured provider");
+
+        let routed = client
+            .resolve_provider_for_model("my-provider/some-model")
+            .expect("the hinted provider serves the model");
+        assert_eq!(routed.name(), "my-provider");
+        assert_eq!(routed.base_url(), "https://a.example.com/v1");
+
+        let bare = client
+            .resolve_provider_for_model("some-model")
+            .expect("the hint pins a bare model to the configured provider");
+        assert_eq!(bare.base_url(), "https://a.example.com/v1");
+    }
+
+    #[test]
+    fn an_invalid_configured_provider_is_refused() {
+        let mut config = config_with_provider("https://a.example.com/v1");
+        config.providers = Some(vec![LlmProviderConfig {
+            name: "my-provider".to_owned(),
+            base_url: "https://a.example.com/v1".to_owned(),
+            auth_header: None,
+            model_prefixes: Vec::new(),
+        }]);
+
+        let error = config
+            .into_client_builder()
+            .err()
+            .expect("a provider with no model prefix must be refused");
+        assert!(matches!(
+            error,
+            crate::error::LiterLlmError::BadRequest { status: 400, .. }
+        ));
+    }
+
+    /// Revert line: consult only a client registry and drop the process-wide fallback, and a
+    /// client built from a config without `providers` no longer sees a global registration.
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn a_global_registration_still_answers_a_client_built_from_a_config() {
+        let provider =
+            CustomProviderConfig::new("my-provider", "https://global.example/v1").with_model_prefix("my-provider/");
+        crate::register_custom_provider(provider).expect("global registration should succeed");
+
+        let client = crate::DefaultClient::new(
+            LlmConfig {
+                api_key: Some("sk-test".to_owned()),
+                ..minimal()
+            }
+            .into_client_builder()
+            .expect("the config maps")
+            .build(),
+            None,
+        )
+        .expect("client construction should succeed");
+        let routed = client
+            .resolve_provider_for_model("my-provider/some-model")
+            .expect("the process-wide registry still answers");
+        assert_eq!(routed.base_url(), "https://global.example/v1");
+
+        crate::unregister_custom_provider("my-provider").expect("cleanup should succeed");
     }
 
     #[test]
