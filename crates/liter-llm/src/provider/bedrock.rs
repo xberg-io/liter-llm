@@ -489,6 +489,15 @@ impl Provider for BedrockProvider {
         StreamFormat::AwsEventStream
     }
 
+    /// Bedrock's event type selects the parse: a delta carries text, a stop ends the reply.
+    fn parse_eventstream_event(
+        &self,
+        event_type: &str,
+        payload: &str,
+    ) -> Result<Option<crate::types::ChatCompletionChunk>> {
+        crate::provider::bedrock::parse_bedrock_stream_event(event_type, payload)
+    }
+
     /// Build the full URL for a Bedrock Converse API request.
     ///
     /// Chat completions map to `/model/{encoded_model}/converse`.

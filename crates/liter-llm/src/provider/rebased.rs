@@ -216,6 +216,14 @@ impl Provider for BaseUrlOverride {
         self.inner.parse_stream_event(event_data)
     }
 
+    fn parse_eventstream_event(
+        &self,
+        event_type: &str,
+        payload: &str,
+    ) -> Result<Option<crate::types::ChatCompletionChunk>> {
+        self.inner.parse_eventstream_event(event_type, payload)
+    }
+
     fn stream_format(&self) -> StreamFormat {
         self.inner.stream_format()
     }
@@ -500,6 +508,16 @@ mod tests {
             })
         }
 
+        fn parse_eventstream_event(
+            &self,
+            event_type: &str,
+            payload: &str,
+        ) -> Result<Option<crate::types::ChatCompletionChunk>> {
+            Err(LiterLlmError::Streaming {
+                message: format!("every-hook: {event_type}: {payload}"),
+            })
+        }
+
         fn stream_format(&self) -> StreamFormat {
             StreamFormat::Ndjson
         }
@@ -559,6 +577,7 @@ mod tests {
         next_models_page_url: Option<String>,
         transform_error: String,
         stream_events: Vec<String>,
+        eventstream_events: Vec<String>,
         stream_format: StreamFormat,
         stream_has_final_event: bool,
         reports_invalid_key_as_400: bool,
@@ -677,6 +696,10 @@ mod tests {
             message: r#"{"error":"boom"}"#.to_owned(),
             status: 500,
         };
+        let eventstream_events = ["contentBlockDelta", "messageStop"]
+            .into_iter()
+            .map(|event_type| format!("{:?}", provider.parse_eventstream_event(event_type, r#"{"x":1}"#)))
+            .collect();
         Hooks {
             validate: format!("{:?}", provider.validate()),
             auth_header: provider
@@ -698,6 +721,7 @@ mod tests {
             ),
             transform_error: format!("{:?}", provider.transform_error(error)),
             stream_events,
+            eventstream_events,
             stream_format: provider.stream_format(),
             stream_has_final_event: provider.stream_has_final_event(),
             reports_invalid_key_as_400: provider.reports_invalid_key_as_400(),

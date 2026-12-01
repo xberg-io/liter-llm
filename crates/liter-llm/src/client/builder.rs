@@ -464,6 +464,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             extra_headers: Vec::new(),
             credential_provider: self.credential_provider,
             automatic_credential_provider: None,
+            provider_adapter: None,
             reasoning: None,
             pricing: self.pricing,
             load_env: self.load_env,

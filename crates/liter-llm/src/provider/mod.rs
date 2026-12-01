@@ -492,6 +492,48 @@ pub(crate) fn stream_error_event(
     ))
 }
 
+/// Parse one OpenAI-compatible stream event, the default for [`Provider::parse_stream_event`]
+/// and [`ProviderAdapter::parse_stream_event`](crate::provider::ProviderAdapter::parse_stream_event).
+///
+/// `invalid_key_as_400` is the calling provider's `reports_invalid_key_as_400`: for Google AI and
+/// Vertex AI a `400 API_KEY_INVALID` event is an authentication error, not a bad request.
+pub(crate) fn parse_openai_stream_event(
+    event_data: &str,
+    invalid_key_as_400: bool,
+) -> Result<Option<crate::types::ChatCompletionChunk>> {
+    // ~keep An OpenAI-compatible provider may accept a stream (HTTP 200,
+    // `text/event-stream`) and then abort mid-stream by sending a `data:`
+    // line carrying an error object — `{"error": {"message": ..., "code":
+    // ..., "status_code": ...}}` — before closing the connection. Groq does
+    // this when a model emits a malformed tool call. The status lives in the
+    // payload, not the response code, so it must be recovered here.
+    //
+    // This check must run BEFORE deserialization: `ChatCompletionChunk`
+    // defaults every field (so providers may omit `id`/`choices`/etc. on
+    // legitimate events — see #155), which means an error object would
+    // otherwise decode into a valid-looking, content-free chunk and the
+    // failure would vanish, leaving callers awaiting content that is never
+    // sent.
+    //
+    // ~keep The error kind comes from `LiterLlmError::from_status`, the same
+    // classifier the HTTP path uses, so an error event is the same kind
+    // mid-stream as the same body in an HTTP reply. A payload status in
+    // 400..=599 goes to that classifier as is. A payload status outside that
+    // range keeps its raw number in a bad-request error. With no usable status,
+    // `status_for_error_kind` reads one from the error code or type.
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(event_data)
+        && let Some(err) = stream_error_event(&value, status_code_field(&value), invalid_key_as_400)
+    {
+        return Err(err);
+    }
+
+    serde_json::from_str::<crate::types::ChatCompletionChunk>(event_data)
+        .map(Some)
+        .map_err(|e| LiterLlmError::Streaming {
+            message: format!("failed to parse SSE data: {e}"),
+        })
+}
+
 /// A provider defines how to reach an LLM API endpoint.
 pub(crate) trait Provider: Send + Sync {
     /// Validate provider configuration at construction time.
@@ -777,37 +819,24 @@ pub(crate) trait Provider: Send + Sync {
     /// Returns `Ok(None)` to skip this event (continue reading the stream).
     /// Returns `Err` when the event cannot be parsed.
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<crate::types::ChatCompletionChunk>> {
-        // ~keep An OpenAI-compatible provider may accept a stream (HTTP 200,
-        // `text/event-stream`) and then abort mid-stream by sending a `data:`
-        // line carrying an error object — `{"error": {"message": ..., "code":
-        // ..., "status_code": ...}}` — before closing the connection. Groq does
-        // this when a model emits a malformed tool call. The status lives in the
-        // payload, not the response code, so it must be recovered here.
-        //
-        // This check must run BEFORE deserialization: `ChatCompletionChunk`
-        // defaults every field (so providers may omit `id`/`choices`/etc. on
-        // legitimate events — see #155), which means an error object would
-        // otherwise decode into a valid-looking, content-free chunk and the
-        // failure would vanish, leaving callers awaiting content that is never
-        // sent.
-        //
-        // ~keep The error kind comes from `LiterLlmError::from_status`, the same
-        // classifier the HTTP path uses, so an error event is the same kind
-        // mid-stream as the same body in an HTTP reply. A payload status in
-        // 400..=599 goes to that classifier as is. A payload status outside that
-        // range keeps its raw number in a bad-request error. With no usable status,
-        // `status_for_error_kind` reads one from the error code or type.
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(event_data)
-            && let Some(err) = stream_error_event(&value, status_code_field(&value), self.reports_invalid_key_as_400())
-        {
-            return Err(err);
-        }
+        parse_openai_stream_event(event_data, self.reports_invalid_key_as_400())
+    }
 
-        serde_json::from_str::<crate::types::ChatCompletionChunk>(event_data)
-            .map(Some)
-            .map_err(|e| LiterLlmError::Streaming {
-                message: format!("failed to parse SSE data: {e}"),
-            })
+    /// Parse one event of an [`StreamFormat::AwsEventStream`] chat stream.
+    ///
+    /// `event_type` is the frame's `:event-type` header and `payload` its body. The default drops
+    /// the header and runs [`Provider::parse_stream_event`], so a provider whose events carry
+    /// everything they need in the payload parses them like any other stream event. Bedrock
+    /// overrides it because its event type selects the parse.
+    ///
+    /// Returns the same values as [`Provider::parse_stream_event`].
+    fn parse_eventstream_event(
+        &self,
+        event_type: &str,
+        payload: &str,
+    ) -> Result<Option<crate::types::ChatCompletionChunk>> {
+        let _ = event_type;
+        self.parse_stream_event(payload)
     }
 
     /// The streaming wire format this provider uses.
@@ -933,6 +962,7 @@ pub(crate) fn carry_extra_body(from: &mut serde_json::Value, to: &mut serde_json
     }
 }
 
+pub mod adapter;
 pub(crate) mod anthropic;
 pub(crate) mod azure;
 pub(crate) mod bedrock;
@@ -955,6 +985,9 @@ pub(crate) mod voyage;
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use tool_call_numbering::ToolCallNumbering;
+
+pub(crate) use adapter::AdapterProvider;
+pub use adapter::ProviderAdapter;
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use network_rule::NetworkRule;
