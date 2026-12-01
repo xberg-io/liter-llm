@@ -11,6 +11,20 @@ use crate::tower::tests_common::{MockClient, chat_req};
 use crate::tower::types::LlmRequest;
 use crate::types::ChatCompletionChunk;
 
+/// How long a test waits for accounting it expects to finish.
+const ACCOUNTING_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Await `signal`, panicking with `what` when accounting never gets there.
+///
+/// Accounting runs on its own task once the caller is gone, so a test that
+/// waits a fixed number of yields can report a lost write while the task is
+/// still scheduled; the write itself signals completion instead.
+async fn await_accounting<T>(signal: impl std::future::Future<Output = T>, what: &str) -> T {
+    tokio::time::timeout(ACCOUNTING_TIMEOUT, signal)
+        .await
+        .unwrap_or_else(|_| panic!("{what}"))
+}
+
 struct ChunkStream(VecDeque<ChatCompletionChunk>);
 impl Stream for ChunkStream {
     type Item = LiterResult<ChatCompletionChunk>;
@@ -139,6 +153,7 @@ struct SuspendingStore {
     inner: InMemoryRateLimitStore,
     observes: AtomicU64,
     gate: Arc<AtomicBool>,
+    writes: Option<tokio::sync::mpsc::UnboundedSender<()>>,
 }
 
 impl Default for SuspendingStore {
@@ -154,6 +169,7 @@ impl SuspendingStore {
             inner: InMemoryRateLimitStore::new(),
             observes: AtomicU64::new(0),
             gate: Arc::new(AtomicBool::new(false)),
+            writes: None,
         }
     }
 
@@ -167,6 +183,12 @@ impl SuspendingStore {
 
     fn open_gate(&self) {
         self.gate.store(true, Ordering::Release);
+    }
+
+    /// Signal every completed spend write on `writes`.
+    fn reporting(mut self, writes: tokio::sync::mpsc::UnboundedSender<()>) -> Self {
+        self.writes = Some(writes);
+        self
     }
 }
 
@@ -197,6 +219,7 @@ impl RateLimitStore for SuspendingStore {
     ) -> BoxFuture<'a, Result<f64, RateLimitStoreError>> {
         self.observes.fetch_add(1, Ordering::Relaxed);
         let gate = Arc::clone(&self.gate);
+        let writes = self.writes.clone();
         Box::pin(async move {
             if usd > 0.0 {
                 while !gate.load(Ordering::Acquire) {
@@ -204,7 +227,14 @@ impl RateLimitStore for SuspendingStore {
                 }
             }
             tokio::task::yield_now().await;
-            self.inner.observe(key, usd, window).await
+            let spend = self.inner.observe(key, usd, window).await;
+            // ~keep Only a charged window is a write; the admission check reads with 0.0.
+            if usd > 0.0
+                && let Some(writes) = &writes
+            {
+                let _ = writes.send(());
+            }
+            spend
         })
     }
 }
@@ -214,7 +244,8 @@ impl RateLimitStore for SuspendingStore {
 /// updates three windows, and the update has to finish on its own.
 #[tokio::test]
 async fn cost_spend_reaches_every_window_when_the_caller_is_dropped() {
-    let store = Arc::new(SuspendingStore::default());
+    let (writes, mut completed) = tokio::sync::mpsc::unbounded_channel();
+    let store = Arc::new(SuspendingStore::default().reporting(writes));
     let config = CostRateLimitConfig {
         max_usd_per_minute: Some(1_000.0),
         ..Default::default()
@@ -242,8 +273,13 @@ async fn cost_spend_reaches_every_window_when_the_caller_is_dropped() {
     }
     drop(response);
 
-    for _ in 0..8 {
-        tokio::task::yield_now().await;
+    for window in 0..COST_WINDOWS.len() {
+        await_accounting(
+            completed.recv(),
+            "the dropped caller's spend update never reached every window",
+        )
+        .await
+        .unwrap_or_else(|| panic!("the store must report the write to window {window}"));
     }
 
     for (window, label) in COST_WINDOWS {
@@ -381,6 +417,7 @@ struct SuspendingRecordStore {
     inner: InMemoryRateLimitStore,
     records: AtomicU64,
     gate: Arc<AtomicBool>,
+    writes: Option<tokio::sync::mpsc::UnboundedSender<()>>,
 }
 
 impl Default for SuspendingRecordStore {
@@ -396,6 +433,7 @@ impl SuspendingRecordStore {
             inner: InMemoryRateLimitStore::new(),
             records: AtomicU64::new(0),
             gate: Arc::new(AtomicBool::new(false)),
+            writes: None,
         }
     }
 
@@ -409,6 +447,12 @@ impl SuspendingRecordStore {
 
     fn open_gate(&self) {
         self.gate.store(true, Ordering::Release);
+    }
+
+    /// Signal every completed spend write on `writes`.
+    fn reporting(mut self, writes: tokio::sync::mpsc::UnboundedSender<()>) -> Self {
+        self.writes = Some(writes);
+        self
     }
 }
 
@@ -430,11 +474,16 @@ impl RateLimitStore for SuspendingRecordStore {
     ) -> BoxFuture<'a, Result<(), RateLimitStoreError>> {
         self.records.fetch_add(1, Ordering::Relaxed);
         let gate = Arc::clone(&self.gate);
+        let writes = self.writes.clone();
         Box::pin(async move {
             while !gate.load(Ordering::Acquire) {
                 tokio::task::yield_now().await;
             }
-            self.inner.record(key, tokens, window).await
+            let recorded = self.inner.record(key, tokens, window).await;
+            if let Some(writes) = &writes {
+                let _ = writes.send(());
+            }
+            recorded
         })
     }
 
@@ -503,7 +552,8 @@ async fn unary_token_write_commits_before_the_response_resolves() {
 /// already billed those tokens, and the next admission check must see them.
 #[tokio::test]
 async fn unary_token_write_survives_a_cancelled_caller() {
-    let store = Arc::new(SuspendingRecordStore::default());
+    let (writes, mut completed) = tokio::sync::mpsc::unbounded_channel();
+    let store = Arc::new(SuspendingRecordStore::default().reporting(writes));
     let config = RateLimitConfig {
         rpm: None,
         tpm: Some(1_000_000),
@@ -530,9 +580,9 @@ async fn unary_token_write_survives_a_cancelled_caller() {
     }
     drop(response);
 
-    for _ in 0..8 {
-        tokio::task::yield_now().await;
-    }
+    await_accounting(completed.recv(), "the cancelled caller's token write never committed")
+        .await
+        .expect("the store must report the token write");
 
     let decision = store
         .inner
@@ -677,9 +727,11 @@ fn a_ready_store_write_completes_without_a_runtime() {
 /// reports it as uncounted after it committed.
 #[tokio::test]
 async fn a_committed_detached_write_is_not_polled_again() {
-    /// Reports `Pending` once, then completes, counting every poll.
+    /// Reports `Pending` once, then completes, counting every poll and
+    /// signalling any poll that arrives after completion.
     struct DelayedWrite {
         polls: Arc<std::sync::atomic::AtomicU64>,
+        repolled: Arc<tokio::sync::Notify>,
     }
 
     impl std::future::Future for DelayedWrite {
@@ -688,16 +740,20 @@ async fn a_committed_detached_write_is_not_polled_again() {
         fn poll(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
             let poll = self.polls.fetch_add(1, Ordering::AcqRel);
             if poll == 0 {
-                std::task::Poll::Pending
-            } else {
-                std::task::Poll::Ready(())
+                return std::task::Poll::Pending;
             }
+            if poll > 1 {
+                self.repolled.notify_one();
+            }
+            std::task::Poll::Ready(())
         }
     }
 
     let polls = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let repolled = Arc::new(tokio::sync::Notify::new());
     let write: BoxFuture<'static, ()> = Box::pin(DelayedWrite {
         polls: Arc::clone(&polls),
+        repolled: Arc::clone(&repolled),
     });
 
     let mut state = StoreWrite::start(write, None);
@@ -711,13 +767,13 @@ async fn a_committed_detached_write_is_not_polled_again() {
     assert_eq!(state.poll_commit(&mut cx), std::task::Poll::Ready(()));
     drop(state);
 
-    for _ in 0..8 {
-        tokio::task::yield_now().await;
-    }
+    // Absence cannot be signalled: wait for the poll that must never arrive.
+    let repolled = tokio::time::timeout(Duration::from_millis(100), repolled.notified()).await;
+    assert!(repolled.is_err(), "a committed write must not be polled again");
     assert_eq!(
         polls.load(Ordering::Acquire),
         2,
-        "a committed write must not be polled again"
+        "a committed write must be polled exactly twice"
     );
 }
 
@@ -726,12 +782,14 @@ async fn a_committed_detached_write_is_not_polled_again() {
 #[tokio::test]
 async fn a_cancelled_detached_commit_finishes_the_rest_of_the_write() {
     let completed = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (finished, finished_rx) = tokio::sync::oneshot::channel();
     let progress = Arc::clone(&completed);
     let write: BoxFuture<'static, ()> = Box::pin(async move {
         for step in 1..=3 {
             tokio::task::yield_now().await;
             progress.store(step, Ordering::Release);
         }
+        let _ = finished.send(());
     });
 
     // No captured runtime, so the write starts detached; cancelling the commit
@@ -743,9 +801,9 @@ async fn a_cancelled_detached_commit_finishes_the_rest_of_the_write() {
     );
     drop(commit);
 
-    for _ in 0..16 {
-        tokio::task::yield_now().await;
-    }
+    await_accounting(finished_rx, "the cancelled caller's unfinished write never finished")
+        .await
+        .expect("the write must reach its end after the handoff");
     assert_eq!(
         completed.load(Ordering::Acquire),
         3,

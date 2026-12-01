@@ -182,11 +182,17 @@ pub enum RateLimitStoreError {
 ///   checks `limits.requests` and then `limits.tokens`, and counts the request
 ///   only when it returns [`RateLimitDecision::Admit`].  A rejected acquire
 ///   must not consume capacity.
-/// - [`record`](Self::record) adds tokens to an existing window and must not
-///   create one: tokens arrive after a response, and a response cannot exist
-///   without a preceding acquire.  It is a no-op when `key` has no window.
+/// - [`record`](Self::record) adds tokens to `key`'s `window` and must not
+///   create a window for a key that was never acquired with it.  Tokens arrive
+///   after the response they belong to, so they can arrive after that window
+///   elapsed: they must then count in the window that starts now, which is what
+///   [`InMemoryRateLimitStore`] does by rolling the counter over on write.
+///   Only a key that was never acquired is a no-op, so an implementation that
+///   deletes expired entries must keep enough state to tell the two apart.
 /// - [`observe`](Self::observe) adds spend and returns the window total;
-///   `usd == 0.0` reads the total without adding.
+///   `usd == 0.0` reads the total without adding.  Totals are only as precise
+///   as the store says: [`InMemoryRateLimitStore`] keeps whole microdollars, so
+///   a positive amount below half a microdollar adds nothing.
 /// - Concurrent callers — service clones, or separate replicas for an external
 ///   store — must observe limits consistently.  An implementation that is not
 ///   atomic can admit more than the configured cap; the contract checker only
@@ -213,7 +219,11 @@ pub trait RateLimitStore: Send + Sync + 'static {
         window: Duration,
     ) -> BoxFuture<'a, Result<RateLimitDecision, RateLimitStoreError>>;
 
-    /// Add `tokens` to `key`'s window.
+    /// Add `tokens` to `key`'s `window`.
+    ///
+    /// A key that was never acquired with `window` is a no-op.  Tokens that
+    /// arrive after the window elapsed count in the window that starts now;
+    /// see the contract above.
     #[cfg_attr(alef, alef(skip))]
     fn record<'a>(
         &'a self,
@@ -224,7 +234,10 @@ pub trait RateLimitStore: Send + Sync + 'static {
 
     /// Add `usd` to `key`'s `window` and return the accumulated spend.
     ///
-    /// Passing `0.0` reads the current total without recording.
+    /// Passing `0.0` reads the current total without recording.  The store
+    /// decides the precision of the total: [`InMemoryRateLimitStore`] keeps
+    /// whole microdollars, so a positive amount below half a microdollar adds
+    /// nothing.
     #[cfg_attr(alef, alef(skip))]
     fn observe<'a>(
         &'a self,
@@ -265,13 +278,16 @@ impl ModelRateState {
     }
 }
 
-/// In-process [`RateLimitStore`], the default for every rate-limit layer.
+/// In-process [`RateLimitStore`], the default for [`ModelRateLimitLayer`] and
+/// [`CostRateLimitLayer`].
 ///
 /// Request and token windows use the monotonic clock; spend windows use
 /// wall-clock nanoseconds so a long-running process observes the same
 /// boundaries as a reader of [`SystemTime`].  Every window is keyed by
 /// `(key, window)`, so one key limited over two windows keeps two independent
-/// counters — including two windows that differ by less than a second.
+/// counters — including two windows that differ by less than a second.  Spend
+/// is kept in whole microdollars (`USD × 1_000_000`, rounded), so a positive
+/// amount below half a microdollar adds nothing.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Default)]
 pub struct InMemoryRateLimitStore {

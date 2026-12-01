@@ -95,19 +95,30 @@ async fn assert_request_windows(store: &dyn RateLimitStore) {
     );
 }
 
-/// Recorded tokens count against the token cap, and `record` never creates the
-/// window it would add to.
+/// Recorded tokens count against the token cap, only for the window they were
+/// recorded into, and `record` never creates the window it would add to.
 async fn assert_token_window(store: &dyn RateLimitStore) {
     let limits = RateLimitLimits {
         requests: None,
         tokens: Some(10),
     };
+    let short_window = Duration::from_secs(60);
+
     let first = expect_decision(store, "contract/tokens", limits).await;
     assert_eq!(
         first,
         RateLimitDecision::Admit,
         "the first acquire against a token cap must be admitted"
     );
+    // ~keep A second duration for the same key gives the token write somewhere
+    // ~keep else to leak; without it, a store that charges every window passes.
+    let other_window = expect_decision_with_window(store, "contract/tokens", limits, short_window).await;
+    assert_eq!(
+        other_window,
+        RateLimitDecision::Admit,
+        "one key used with two windows must keep two token counters"
+    );
+
     store
         .record("contract/tokens", 10, CONTRACT_WINDOW)
         .await
@@ -117,6 +128,12 @@ async fn assert_token_window(store: &dyn RateLimitStore) {
         token_rejection,
         RateLimitExceeded::Tokens { limit: 10 },
         "record must add tokens that count against the token cap",
+    );
+    let uncharged_window = expect_decision_with_window(store, "contract/tokens", limits, short_window).await;
+    assert_eq!(
+        uncharged_window,
+        RateLimitDecision::Admit,
+        "record must charge only the window it was given, not every window of the key"
     );
 
     let orphans = RateLimitLimits {

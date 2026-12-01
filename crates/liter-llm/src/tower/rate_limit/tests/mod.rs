@@ -155,6 +155,46 @@ async fn in_memory_store_satisfies_the_store_contract() {
     assert_rate_limit_store_contract(&InMemoryRateLimitStore::new()).await;
 }
 
+/// Tokens reported after the window they were admitted in elapsed count in the
+/// window that starts now, not nowhere: `record` rolls the counter over instead
+/// of treating the key as one it has never seen.
+#[tokio::test(start_paused = true)]
+async fn record_after_the_window_elapsed_counts_in_the_new_window() {
+    let store = InMemoryRateLimitStore::new();
+    let window = Duration::from_secs(60);
+    let limits = RateLimitLimits {
+        requests: None,
+        tokens: Some(10),
+    };
+
+    let admitted = store
+        .acquire("model:gpt-4", limits, window)
+        .await
+        .expect("the store cannot fail");
+    assert_eq!(admitted, RateLimitDecision::Admit);
+
+    tokio::time::advance(Duration::from_secs(61)).await;
+    store
+        .record("model:gpt-4", 10, window)
+        .await
+        .expect("the store cannot fail");
+
+    let decision = store
+        .acquire("model:gpt-4", limits, window)
+        .await
+        .expect("the store cannot fail");
+    assert!(
+        matches!(
+            decision,
+            RateLimitDecision::Reject {
+                exceeded: RateLimitExceeded::Tokens { limit: 10 },
+                ..
+            }
+        ),
+        "a late token report must count against the window it lands in, got {decision:?}"
+    );
+}
+
 /// Delegates to an in-memory store but reports what is left of the window,
 /// as a store that subtracts the elapsed time from a rejection may.
 #[derive(Debug, Default)]
