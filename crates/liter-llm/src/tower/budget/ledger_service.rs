@@ -352,6 +352,19 @@ impl CallCosting {
         self.unknown_cost.charge_usd()
     }
 
+    /// The amount to reserve before dispatch.
+    ///
+    /// An unpriced model estimates to zero, which would admit every concurrent
+    /// call against the same headroom; hold the configured unknown-call charge
+    /// instead so a hard limit cannot be overshot by one charge per call.
+    fn reservation_estimate(&self, meta: &LedgerCallMeta, estimate_usd: f64) -> f64 {
+        if meta.is_priced(self.pricing.as_deref()) {
+            estimate_usd
+        } else {
+            self.unknown_charge().unwrap_or(estimate_usd)
+        }
+    }
+
     /// The refusal a hard `Reject` policy returns for an unpriced model.
     fn reject_unpriced(&self, meta: &LedgerCallMeta, enforcement: Enforcement) -> Option<LiterLlmError> {
         (enforcement == Enforcement::Hard
@@ -511,7 +524,6 @@ where
 
     fn call(&mut self, req: LlmRequest) -> Self::Future {
         let meta = LedgerCallMeta::from_request(&req);
-        let estimate_usd = estimate_request_cost_usd(&req, self.pricing.as_deref());
         let ledger = Arc::clone(&self.ledger);
         let enforcement = self.enforcement;
         let charge_cache_hits = self.charge_cache_hits;
@@ -520,6 +532,8 @@ where
             pricing: self.pricing.clone(),
             unknown_cost: self.unknown_cost,
         };
+        let request_estimate = estimate_request_cost_usd(&req, self.pricing.as_deref());
+        let estimate_usd = costing.reservation_estimate(&meta, request_estimate);
 
         // ~keep The pre-flight reservation is async (ledger-backed), so it must run inside the returned
         // ~keep future, before `inner.call(req)`. Consume the polled-ready instance and leave a fresh
