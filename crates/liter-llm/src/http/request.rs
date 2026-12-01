@@ -36,12 +36,7 @@ fn sensitive_header_values<'a>(
 }
 
 fn redact_sensitive_values(message: &str, sensitive_values: &[&str]) -> String {
-    sensitive_values
-        .iter()
-        .filter(|value| !value.is_empty())
-        .fold(message.to_owned(), |redacted, value| {
-            redacted.replace(value, "[REDACTED]")
-        })
+    crate::error::redact_sensitive_text(message, sensitive_values)
 }
 
 /// Copy reply headers for [`crate::error::UpstreamError`], redacting request credentials.
@@ -81,7 +76,7 @@ pub(crate) fn reply_detail(
 ) -> crate::error::UpstreamError {
     let body = redact_sensitive_values(body, sensitive_values);
     let headers = upstream_headers(headers, sensitive_values);
-    crate::error::UpstreamError::from_reply(provider, status, &body, headers)
+    crate::error::UpstreamError::from_reply(provider, status, &body, headers, sensitive_values)
 }
 
 /// Build the `Authentication` error for a failed token-endpoint reply.
@@ -655,7 +650,7 @@ where
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             sensitive_values,
         );
-        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers);
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers, sensitive_values);
         return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,
@@ -977,7 +972,7 @@ pub(crate) async fn post_multipart_bounded(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             &secrets,
         );
-        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers);
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers, &secrets);
         return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,

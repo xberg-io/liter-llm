@@ -318,8 +318,8 @@ pub struct AssistantMessage {
     ///
     /// Leave them on the message when you send the turn back: Gemini rejects a replayed
     /// function-call turn whose part lost its signature. A streaming reply carries each
-    /// signature on the streamed tool call's signature field instead. Other providers
-    /// never receive them.
+    /// signature on the streamed tool call's `thought_signature` field instead. Other
+    /// providers never receive them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_signatures: Option<Vec<String>>,
 }

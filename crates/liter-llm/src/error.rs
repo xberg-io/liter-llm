@@ -64,10 +64,27 @@ impl std::fmt::Debug for UpstreamError {
 }
 
 impl UpstreamError {
-    /// Build the detail from a reply whose body has already been redacted.
+    /// Build the detail from a reply whose body has already been literally redacted.
+    ///
+    /// A JSON body can encode a credential with escapes (`\u0073k-live-123`) that the
+    /// literal replacement never matches, so every decoded string is redacted again
+    /// before a field is read from it or the body is stored.
     #[must_use]
-    pub(crate) fn from_reply(provider: Option<&str>, status: u16, body: &str, headers: Vec<(String, String)>) -> Self {
+    pub(crate) fn from_reply(
+        provider: Option<&str>,
+        status: u16,
+        body: &str,
+        headers: Vec<(String, String)>,
+        sensitive_values: &[&str],
+    ) -> Self {
         let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
+        let (parsed, redacted) = match parsed {
+            Some(value) => {
+                let (value, changed) = redact_json_strings(value, sensitive_values);
+                (Some(value), changed)
+            }
+            None => (None, false),
+        };
         let error = parsed.as_ref().and_then(|response| response.get("error"));
         let code = error.and_then(provider_code);
         let error_type = error
@@ -80,15 +97,63 @@ impl UpstreamError {
                 .any(|candidate| name.eq_ignore_ascii_case(candidate))
                 .then(|| value.clone())
         });
+        let body = match (parsed.as_ref(), redacted) {
+            (Some(value), true) => serde_json::to_string(value).unwrap_or_else(|_| body.to_owned()),
+            _ => body.to_owned(),
+        };
         Self {
             provider: provider.map(str::to_owned),
             status,
             code,
             error_type,
             request_id,
-            body: bounded_body(body),
+            body: bounded_body(&body),
             headers,
         }
+    }
+}
+
+/// Redact a credential from free text, keeping ordinary content untouched.
+pub(crate) fn redact_sensitive_text(text: &str, sensitive_values: &[&str]) -> String {
+    sensitive_values
+        .iter()
+        .filter(|value| !value.is_empty())
+        .fold(text.to_owned(), |redacted, value| redacted.replace(value, "[REDACTED]"))
+}
+
+/// Redact every string in a decoded reply, so an escape cannot smuggle a credential through.
+fn redact_json_strings(value: serde_json::Value, sensitive_values: &[&str]) -> (serde_json::Value, bool) {
+    match value {
+        serde_json::Value::String(text) => {
+            let redacted = redact_sensitive_text(&text, sensitive_values);
+            let changed = redacted != text;
+            (serde_json::Value::String(redacted), changed)
+        }
+        serde_json::Value::Array(items) => {
+            let mut changed = false;
+            let items = items
+                .into_iter()
+                .map(|item| {
+                    let (item, item_changed) = redact_json_strings(item, sensitive_values);
+                    changed |= item_changed;
+                    item
+                })
+                .collect();
+            (serde_json::Value::Array(items), changed)
+        }
+        serde_json::Value::Object(map) => {
+            let mut changed = false;
+            let map = map
+                .into_iter()
+                .map(|(key, item)| {
+                    let (item, item_changed) = redact_json_strings(item, sensitive_values);
+                    changed |= item_changed;
+                    (key, item)
+                })
+                .collect();
+            (serde_json::Value::Object(map), changed)
+        }
+        other => (other, false),
     }
 }
 

@@ -221,16 +221,7 @@ impl WebIdentityCredentialProvider {
             ));
         }
 
-        let creds = parse_sts_response(&body)?;
-        let expires_in_secs =
-            super::aws_expiry::remaining_secs(&creds.expiration).ok_or_else(|| LiterLlmError::Authentication {
-                message: format!(
-                    "STS AssumeRoleWithWebIdentity returned an unusable Expiration: {}",
-                    creds.expiration
-                ),
-                status: 401,
-                upstream: None,
-            })?;
+        let (creds, expires_in_secs) = validate_sts_reply(status, &body, &headers, token)?;
 
         Ok(CachedCredentials {
             access_key_id: SecretString::from(creds.access_key_id),
@@ -310,6 +301,65 @@ struct StsCredentials {
     expiration: String,
 }
 
+/// Validate an HTTP 200 STS reply, keeping its detail on any failure.
+fn validate_sts_reply(
+    status: reqwest::StatusCode,
+    body: &str,
+    headers: &reqwest::header::HeaderMap,
+    token: &str,
+) -> Result<(StsCredentials, u64), LiterLlmError> {
+    let creds = parse_sts_response(body)
+        .map_err(|err| sts_validation_error(status, body, headers, token, None, err.to_string()))?;
+    let expires_in_secs = super::aws_expiry::remaining_secs(&creds.expiration).ok_or_else(|| {
+        sts_validation_error(
+            status,
+            body,
+            headers,
+            token,
+            Some(&creds),
+            format!(
+                "STS AssumeRoleWithWebIdentity returned an unusable Expiration: {}",
+                creds.expiration
+            ),
+        )
+    })?;
+    Ok((creds, expires_in_secs))
+}
+
+/// Turn a reply that arrived with HTTP 200 but failed validation into an auth error.
+///
+/// The body is retained with every credential value redacted, including the values
+/// already present in a partially parsed reply.
+fn sts_validation_error(
+    status: reqwest::StatusCode,
+    body: &str,
+    headers: &reqwest::header::HeaderMap,
+    token: &str,
+    creds: Option<&StsCredentials>,
+    message: String,
+) -> LiterLlmError {
+    let values = sts_credential_values(body);
+    let mut sensitive: Vec<&str> = values.iter().map(String::as_str).collect();
+    sensitive.push(token);
+    if let Some(creds) = creds {
+        sensitive.push(creds.access_key_id.as_str());
+        sensitive.push(creds.secret_access_key.as_str());
+        sensitive.push(creds.session_token.as_str());
+    }
+    crate::http::request::auth_reply_error("bedrock", status, body, headers, &sensitive, message)
+}
+
+/// Credential values an STS reply may carry, for redaction before the body is stored.
+///
+/// The scan does not depend on a successful parse: a partial reply can already carry
+/// a credential element.
+fn sts_credential_values(xml: &str) -> Vec<String> {
+    ["AccessKeyId", "SecretAccessKey", "SessionToken"]
+        .into_iter()
+        .filter_map(|tag| extract_xml_element(xml, tag).ok())
+        .collect()
+}
+
 /// Extract credential fields from the STS XML response using simple string
 /// matching.  We avoid pulling in a full XML parser for four fixed elements.
 fn parse_sts_response(xml: &str) -> Result<StsCredentials, LiterLlmError> {
@@ -382,6 +432,12 @@ mod tests {
             expires_in_secs: 0,
         };
         assert!(!cached.is_valid());
+    }
+
+    #[test]
+    fn a_partial_sts_reply_exposes_its_credential_values_for_redaction() {
+        let body = "<AccessKeyId>AKIA1</AccessKeyId><SecretAccessKey>SECRET</SecretAccessKey>";
+        assert_eq!(sts_credential_values(body), vec!["AKIA1", "SECRET"]);
     }
 
     #[test]

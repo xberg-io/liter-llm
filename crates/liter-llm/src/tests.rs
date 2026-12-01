@@ -1943,6 +1943,7 @@ mod error_tests {
             429,
             r#"{"error":{"code":429,"message":"quota"}}"#,
             Vec::new(),
+            &[],
         );
         assert_eq!(detail.code.as_deref(), Some("429"));
     }
@@ -1954,8 +1955,23 @@ mod error_tests {
             400,
             r#"{"error":"access_denied"}"#,
             Vec::new(),
+            &[],
         );
         assert_eq!(detail.code.as_deref(), Some("access_denied"));
+    }
+
+    #[test]
+    fn upstream_detail_redacts_a_json_escaped_credential() {
+        let detail = crate::error::UpstreamError::from_reply(
+            Some("openai"),
+            401,
+            r#"{"error":{"code":"\u0073k-live-123","message":"denied"}}"#,
+            Vec::new(),
+            &["sk-live-123"],
+        );
+        assert_eq!(detail.code.as_deref(), Some("[REDACTED]"));
+        assert!(!detail.body.contains("sk-live-123"), "{}", detail.body);
+        assert!(!detail.body.contains("\\u0073k-live-123"), "{}", detail.body);
     }
 }
 
