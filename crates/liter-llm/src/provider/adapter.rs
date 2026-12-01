@@ -171,8 +171,9 @@ pub trait ProviderAdapter: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Returns [`LiterLlmError::Streaming`] when the event cannot be parsed. An error ends the
-    /// stream and reaches the caller as an item of it.
+    /// Returns [`LiterLlmError::Streaming`] when the event cannot be parsed. The error reaches
+    /// the caller as an item of the stream, and the transport keeps reading the events that
+    /// follow, so a later well-formed event can still parse.
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
         parse_openai_stream_event(event_data, false)
     }
@@ -823,5 +824,113 @@ mod tests {
             }
             other => panic!("expected the adapter's mapped error, got {other:?}"),
         }
+    }
+
+    /// An adapter that streams a chunk of its own shaping, tool-call indices included.
+    struct PlainChunks {
+        base_url: String,
+    }
+
+    impl ProviderAdapter for PlainChunks {
+        fn name(&self) -> &str {
+            "acme"
+        }
+
+        fn base_url(&self) -> &str {
+            &self.base_url
+        }
+
+        fn build_url(&self, endpoint_path: &str, _model: &str) -> String {
+            format!("{}{endpoint_path}", self.base_url)
+        }
+
+        fn stream_format(&self) -> StreamFormat {
+            StreamFormat::AwsEventStream
+        }
+
+        fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
+            // ~keep Parse the adapter's own event, not the default OpenAI chunk parser, so the
+            // ~keep indices below reach the transport exactly as the adapter wrote them.
+            serde_json::from_str(event_data)
+                .map(Some)
+                .map_err(|error| LiterLlmError::Streaming {
+                    message: format!("acme sent an unreadable event: {error}"),
+                })
+        }
+    }
+
+    /// Revert line: renumber every event-stream provider's tool calls, and choice 1's call moves
+    /// to index 1, which choice 0's argument delta then also takes.
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn adapter_tool_call_indices_reach_the_caller_unchanged() {
+        set_outbound_policy(OutboundPolicy::Off);
+        let start = json!({
+            "id": "acme-1",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": "fast-1",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"tool_calls": [
+                        {"index": 0, "id": "call_a", "type": "function",
+                         "function": {"name": "first", "arguments": ""}},
+                    ]},
+                    "finish_reason": null,
+                },
+                {
+                    "index": 1,
+                    "delta": {"tool_calls": [
+                        {"index": 0, "id": "call_b", "type": "function",
+                         "function": {"name": "second", "arguments": ""}},
+                    ]},
+                    "finish_reason": null,
+                },
+            ],
+        });
+        let delta = json!({
+            "id": "acme-1",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": "fast-1",
+            "choices": [{
+                "index": 0,
+                "delta": {"tool_calls": [
+                    {"index": 0, "function": {"arguments": "{\"city\":\"Paris\"}"}},
+                ]},
+                "finish_reason": "tool_calls",
+            }],
+        });
+        let mut reply = frame("acme", &start.to_string());
+        reply.extend(frame("acme", &delta.to_string()));
+        let (base_url, server) = serve(reply, "application/vnd.amazon.eventstream", 1);
+        let adapter: Arc<dyn ProviderAdapter> = Arc::new(PlainChunks { base_url });
+
+        let chunks: Vec<ChatCompletionChunk> = client(ClientConfigBuilder::new("acme-key"), adapter)
+            .chat_stream(chat_request("fast-1"))
+            .await
+            .expect("the stream should open")
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>>>()
+            .expect("every event should parse");
+        server.join().expect("join the local server");
+
+        let indices = |chunk: &ChatCompletionChunk| -> Vec<u32> {
+            chunk
+                .choices
+                .iter()
+                .flat_map(|choice| choice.delta.tool_calls.iter().flatten())
+                .map(|call| call.index)
+                .collect()
+        };
+        assert_eq!(indices(&chunks[0]), vec![0, 0], "each choice starts its own call at 0");
+        assert_eq!(
+            indices(&chunks[1]),
+            vec![0],
+            "choice 0's argument delta keeps its index"
+        );
     }
 }

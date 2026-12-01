@@ -330,23 +330,28 @@ fn parse_chat_stream_event(
 
 /// The event reader of one chat stream that uses [`provider::StreamFormat::AwsEventStream`].
 ///
-/// The reader owns the tool call numbering of its stream, and numbers the tool calls of every
-/// event it reads among the tool calls of the stream. Make one reader for each stream.
+/// The reader owns the tool call numbering of its stream and, for a provider that numbers its
+/// tool calls by content block, numbers the tool calls of every event it reads among the tool
+/// calls of the stream. A provider that numbers them itself, an adapter included, keeps its
+/// indices. Make one reader for each stream.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn eventstream_reader(
     provider: Arc<dyn Provider>,
 ) -> impl Fn(&str, &str) -> Result<Option<ChatCompletionChunk>> + Send + 'static {
     let tool_calls = std::sync::Mutex::new(provider::ToolCallNumbering::default());
+    let renumbers = provider.numbers_eventstream_tool_calls_by_block();
     move |event_type: &str, payload: &str| {
         let Some(mut chunk) = provider.parse_eventstream_event(event_type, payload)? else {
             return Ok(None);
         };
-        tool_calls
-            .lock()
-            .map_err(|_| LiterLlmError::InternalError {
-                message: "chat stream state lock poisoned".into(),
-            })?
-            .renumber(&mut chunk);
+        if renumbers {
+            tool_calls
+                .lock()
+                .map_err(|_| LiterLlmError::InternalError {
+                    message: "chat stream state lock poisoned".into(),
+                })?
+                .renumber(&mut chunk);
+        }
         Ok(Some(chunk))
     }
 }

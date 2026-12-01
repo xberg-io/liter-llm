@@ -840,6 +840,17 @@ pub(crate) trait Provider: Send + Sync {
         self.parse_stream_event(payload)
     }
 
+    /// Whether this provider numbers EventStream tool calls by content block.
+    ///
+    /// Bedrock reports one content-block number per tool call across the whole stream, so the
+    /// event-stream reader turns those numbers into per-choice tool-call indices. A provider
+    /// that numbers its own tool calls, an adapter included, keeps its indices unchanged.
+    ///
+    /// Default: `false`.
+    fn numbers_eventstream_tool_calls_by_block(&self) -> bool {
+        false
+    }
+
     /// The streaming wire format this provider uses.
     ///
     /// Default: [`StreamFormat::Sse`].  Override for providers that use

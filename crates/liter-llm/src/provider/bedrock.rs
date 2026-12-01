@@ -498,6 +498,11 @@ impl Provider for BedrockProvider {
         crate::provider::bedrock::parse_bedrock_stream_event(event_type, payload)
     }
 
+    /// Bedrock numbers tool calls by content block, so the reader renumbers them.
+    fn numbers_eventstream_tool_calls_by_block(&self) -> bool {
+        true
+    }
+
     /// Build the full URL for a Bedrock Converse API request.
     ///
     /// Chat completions map to `/model/{encoded_model}/converse`.
