@@ -751,6 +751,7 @@ mod tests {
                 LiterLlmError::Streaming { message } => LiterLlmError::BadRequest {
                     message: format!("acme: {message}"),
                     status: 400,
+                    upstream: None,
                 },
                 other => other,
             }
@@ -782,7 +783,7 @@ mod tests {
         server.join().expect("join the local server");
 
         match items.first() {
-            Some(Err(LiterLlmError::BadRequest { message, status })) => {
+            Some(Err(LiterLlmError::BadRequest { message, status, .. })) => {
                 assert_eq!(*status, 400);
                 assert!(message.starts_with("acme: "), "mapped message, got {message}");
             }
