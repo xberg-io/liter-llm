@@ -3545,6 +3545,9 @@ mod per_client_rule_tests;
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod transport_tests;
 
+#[cfg(all(test, feature = "native-http", feature = "tower", not(target_arch = "wasm32")))]
+mod composed_stack_tests;
+
 #[cfg(all(test, any(feature = "native-http", feature = "wasm-http")))]
 mod stream_termination_tests {
     use futures_util::StreamExt;
