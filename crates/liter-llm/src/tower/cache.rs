@@ -1024,6 +1024,16 @@ pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) ->
     Some((key, body, tenant_id))
 }
 
+/// Whether the semantic tier may run for this decision.
+///
+/// A budget-denied request may only search when the configured embedding
+/// provider is local and free; a paid embedding call is skipped.
+fn semantic_lookup_allowed(decision: &CacheDecision, provider: Option<&Arc<dyn EmbeddingProvider>>) -> bool {
+    decision.use_semantic
+        && (super::budget::budget_denial().is_none()
+            || provider.is_some_and(|provider| !provider.incurs_provider_charge()))
+}
+
 impl<S> Service<LlmRequest> for CacheService<S>
 where
     S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Clone + Send + 'static,
@@ -1073,9 +1083,11 @@ where
         // ~keep Consume the poll-ready service instance and leave a fresh standby clone.
         let standby = self.inner.clone();
         let mut inner = std::mem::replace(&mut self.inner, standby);
-        let fut = inner.call(req);
 
         Box::pin(async move {
+            // ~keep A cache lookup can wait on a remote store or an embedding call; a hedged
+            // ~keep attempt cancelled there has not reached the provider and owes no estimate.
+            super::budget::begin_attempt_preflight();
             if decision.use_exact
                 && let Some((k, ref body, _)) = key_and_body
                 && let Some(cached) = store.get(k, body).await
@@ -1090,7 +1102,9 @@ where
                 crate::tower::metrics::record_cache_tier_miss("", &model, "exact");
             }
 
-            if decision.use_semantic
+            // ~keep A denied request may still run a semantic lookup when the embedding
+            // ~keep provider is local and charges nothing; a paid lookup is skipped.
+            if semantic_lookup_allowed(&decision, embedding_provider.as_ref())
                 && let (Some(ep), Some(vs)) = (&embedding_provider, &vector_store)
                 && let Some((_, ref body, ref tenant_id)) = key_and_body
             {
@@ -1126,7 +1140,13 @@ where
             } else {
                 CacheState::Miss
             });
-            let resp = fut.await?;
+            // ~keep A rejected call may still be served from cache, but must not dispatch.
+            if let Some(super::budget::BudgetVerdict::Reject { reason, dimension }) = super::budget::budget_denial() {
+                return Err(super::budget::rejection_error(&reason, &dimension));
+            }
+            // ~keep The lookup completed without a hit, so the provider call begins at `await`.
+            super::budget::mark_attempt_dispatched();
+            let resp = inner.call(req).await?;
 
             if let Some((k, body, tenant_id)) = key_and_body {
                 let cached = match &resp {
@@ -2491,6 +2511,109 @@ mod tests {
         assert_ne!(
             acme.0, globex.0,
             "different `tenant:<id>` users must not share a cache key"
+        );
+    }
+
+    /// A cache lookup clears the hedged attempt's dispatch flag and forwarding a
+    /// miss sets it again, so a loser cancelled during lookup is not charged.
+    #[tokio::test]
+    async fn cache_lookup_clears_dispatch_until_the_provider_miss() {
+        use std::sync::Mutex;
+        use std::sync::atomic::AtomicBool;
+
+        use crate::tower::budget::{attempt_dispatch, current_attempt_dispatch, scope_attempt};
+
+        struct ObservingStore {
+            inner: Arc<InMemoryStore>,
+            lookups: Arc<Mutex<Vec<bool>>>,
+        }
+
+        impl CacheStore for ObservingStore {
+            fn get(
+                &self,
+                key: u64,
+                request_body: &str,
+            ) -> Pin<Box<dyn Future<Output = Option<CachedResponse>> + Send + '_>> {
+                self.lookups
+                    .lock()
+                    .expect("test mutex")
+                    .push(current_attempt_dispatch().is_some_and(|dispatch| dispatch.is_dispatched()));
+                self.inner.get(key, request_body)
+            }
+
+            fn put(
+                &self,
+                key: u64,
+                request_body: String,
+                response: CachedResponse,
+            ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+                self.inner.put(key, request_body, response)
+            }
+
+            fn remove(&self, key: u64) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+                self.inner.remove(key)
+            }
+        }
+
+        #[derive(Clone)]
+        struct DispatchProbe {
+            started: Arc<Mutex<Vec<bool>>>,
+        }
+
+        impl tower::Service<LlmRequest> for DispatchProbe {
+            type Response = LlmResponse;
+            type Error = LiterLlmError;
+            type Future = crate::client::BoxFuture<'static, crate::error::Result<LlmResponse>>;
+
+            fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<crate::error::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+
+            fn call(&mut self, _req: LlmRequest) -> Self::Future {
+                let started = Arc::clone(&self.started);
+                Box::pin(async move {
+                    started
+                        .lock()
+                        .expect("test mutex")
+                        .push(current_attempt_dispatch().is_some_and(|dispatch| dispatch.is_dispatched()));
+                    Ok(LlmResponse::Chat(crate::tower::tests_common::make_chat_response(
+                        "gpt-4",
+                    )))
+                })
+            }
+        }
+
+        let config = CacheConfig::default();
+        let lookups = Arc::new(Mutex::new(Vec::new()));
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let store = Arc::new(ObservingStore {
+            inner: Arc::new(InMemoryStore::new(&config)),
+            lookups: Arc::clone(&lookups),
+        });
+        let mut cache = CacheLayer::with_store_and_config(store, &config).layer(DispatchProbe {
+            started: Arc::clone(&started),
+        });
+
+        let dispatch = attempt_dispatch(Arc::new(AtomicBool::new(false)));
+        scope_attempt(dispatch, async move {
+            // ~keep Let `CacheService` clear the flag itself; clearing it here would mask a
+            // ~keep missing production transition and still pass both assertions.
+            cache
+                .call(LlmRequest::Chat(chat_req("gpt-4")))
+                .await
+                .expect("the miss must reach the provider");
+        })
+        .await;
+
+        assert_eq!(
+            *lookups.lock().expect("test mutex"),
+            vec![false],
+            "the lookup must run with dispatch cleared"
+        );
+        assert_eq!(
+            *started.lock().expect("test mutex"),
+            vec![true],
+            "forwarding a miss must mark dispatch before the provider"
         );
     }
 }

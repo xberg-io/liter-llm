@@ -79,6 +79,12 @@ where
             None => req.options().cloned().unwrap_or_default(),
         };
         Box::pin(async move {
+            // ~keep The budget layer can reject admission but let a cache answer first; this is
+            // ~keep the provider boundary, so refuse a denied call before invoking the client.
+            if let Some(super::budget::BudgetVerdict::Reject { reason, dimension }) = super::budget::budget_denial() {
+                return Err(super::budget::rejection_error(&reason, &dimension));
+            }
+            super::budget::mark_attempt_dispatched();
             match req.kind {
                 LlmRequestKind::Chat(r) if options.is_empty() => {
                     let resp = client.chat(r).await?;
