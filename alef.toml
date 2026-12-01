@@ -506,7 +506,7 @@ sources = [
   "crates/liter-llm/src/cost/refresh.rs",
   "crates/liter-llm/src/tower/budget.rs",
   "crates/liter-llm/src/tower/cache.rs",
-  "crates/liter-llm/src/tower/rate_limit.rs",
+  "crates/liter-llm/src/tower/rate_limit/mod.rs",
 ]
 version_from = "Cargo.toml"
 workspace_root = "."

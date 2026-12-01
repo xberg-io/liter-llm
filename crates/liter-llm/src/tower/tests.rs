@@ -579,7 +579,7 @@ fn tower_cost_paths_route_through_the_shared_helper() {
         "tower/hooks.rs",
         "tower/budget.rs",
         "tower/budget/ledger_service.rs",
-        "tower/rate_limit.rs",
+        "tower/rate_limit/mod.rs",
         "tower/router.rs",
     ];
 

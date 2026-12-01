@@ -162,8 +162,9 @@ pub use idempotency::{
 pub use in_flight::{InFlightLimitConfig, InFlightLimitLayer, InFlightLimitService};
 pub use metrics::{MetricsLayer, MetricsService};
 pub use rate_limit::{
-    CostRateLimitConfig, CostRateLimitLayer, CostRateLimitService, ModelRateLimitLayer, ModelRateLimitService,
-    RateLimitConfig,
+    CostRateLimitConfig, CostRateLimitLayer, CostRateLimitService, InMemoryRateLimitStore, ModelRateLimitLayer,
+    ModelRateLimitService, RateLimitConfig, RateLimitDecision, RateLimitExceeded, RateLimitLimits, RateLimitStore,
+    RateLimitStoreError, assert_rate_limit_store_contract,
 };
 pub use route_classify::{
     CascadeClassifier, ClassifierVerdictCache, ClassifyContext, EmbeddingSimilarityClassifier, IntentPrototype,
