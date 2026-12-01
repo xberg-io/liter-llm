@@ -26,10 +26,12 @@ use crate::types::ChatCompletionChunk;
 ///
 /// # What the client does around an adapter
 ///
-/// - The client validates the request, resolves the credential, applies the outbound policy,
-///   retries and enforces its budgets. The adapter never sees the HTTP client.
-/// - [`transform_request`](Self::transform_request) runs on the already-validated body, after
-///   the model prefix is stripped and the `stream` flag is set.
+/// - The client runs the checks it runs for every provider (a non-empty `model`), resolves the
+///   credential, applies the outbound policy, retries and enforces its budgets. The adapter never
+///   sees the HTTP client.
+/// - [`transform_request`](Self::transform_request) runs after the model prefix is stripped and
+///   the `stream` flag is set. No provider-specific field has been range-checked: a range the
+///   endpoint enforces, such as `presence_penalty` in `[-2.0, 2.0]`, is the adapter's to check.
 /// - [`transform_response`](Self::transform_response) runs on the raw reply, before
 ///   deserialization into the canonical types.
 /// - [`build_url`](Self::build_url) and [`build_stream_url`](Self::build_stream_url) are the
@@ -128,9 +130,11 @@ pub trait ProviderAdapter: Send + Sync {
 
     /// Rewrite the request body before the client sends it.
     ///
-    /// The body starts as the canonical OpenAI chat request, validated and with `model` and
-    /// `stream` set. Rebuilding it into the gateway's own shape is expected; a key the caller
-    /// put in `extra_body` is merged back after this step, so it survives a rebuild.
+    /// The body starts as the canonical OpenAI chat request with `model` and `stream` set. The
+    /// client has checked only what it checks for every provider (that `model` is non-empty), so
+    /// a range the endpoint enforces, such as `presence_penalty` in `[-2.0, 2.0]`, is still
+    /// yours to check. Rebuilding the body into the gateway's own shape is expected; a key the
+    /// caller put in `extra_body` is merged back after this step, so it survives a rebuild.
     ///
     /// # Errors
     ///
@@ -177,7 +181,10 @@ pub trait ProviderAdapter: Send + Sync {
     ///
     /// The client classifies an HTTP status and a mid-stream error object into a
     /// [`LiterLlmError`]. This is where a gateway's own code or message is mapped onto that
-    /// vocabulary. The default returns the error unchanged.
+    /// vocabulary. It runs on the error of a request that failed to open, and on each error item
+    /// of an open chat stream, whether the event parser rejected a payload or the transport
+    /// failed; a successful chunk passes through untouched. The default returns the error
+    /// unchanged.
     fn map_error(&self, error: LiterLlmError) -> LiterLlmError {
         error
     }
@@ -185,7 +192,8 @@ pub trait ProviderAdapter: Send + Sync {
     /// The framing of a chat stream.
     ///
     /// The default is [`StreamFormat::Sse`]. [`StreamFormat::AwsEventStream`] sends each frame's
-    /// `:event-type` with its payload to [`parse_stream_event`](Self::parse_stream_event).
+    /// payload to [`parse_stream_event`](Self::parse_stream_event); the `:event-type` header is
+    /// not passed.
     fn stream_format(&self) -> StreamFormat {
         StreamFormat::Sse
     }
@@ -557,20 +565,28 @@ mod tests {
 
     /// Build one AWS EventStream frame: prelude, headers, payload, message CRC.
     fn frame(event_type: &str, payload: &str) -> Vec<u8> {
+        frame_with(&[(":message-type", "event"), (":event-type", event_type)], payload)
+    }
+
+    /// Build one AWS EventStream frame from its own headers.
+    fn frame_with(headers: &[(&str, &str)], payload: &str) -> Vec<u8> {
         // Frame prelude: total length, headers length, prelude CRC.
         const PRELUDE: usize = 12;
         // Message CRC that closes the frame.
         const MESSAGE_CRC: usize = 4;
         // Header value type byte for a string value.
         const HEADER_TYPE_STRING: u8 = 7;
-        let mut headers = Vec::new();
-        for (name, value) in [(":message-type", "event"), (":event-type", event_type)] {
-            headers.push(u8::try_from(name.len()).expect("a short header name"));
-            headers.extend_from_slice(name.as_bytes());
-            headers.push(HEADER_TYPE_STRING);
-            headers.extend_from_slice(&u16::try_from(value.len()).expect("a short header value").to_be_bytes());
-            headers.extend_from_slice(value.as_bytes());
-        }
+        let headers = {
+            let mut encoded = Vec::new();
+            for (name, value) in headers {
+                encoded.push(u8::try_from(name.len()).expect("a short header name"));
+                encoded.extend_from_slice(name.as_bytes());
+                encoded.push(HEADER_TYPE_STRING);
+                encoded.extend_from_slice(&u16::try_from(value.len()).expect("a short header value").to_be_bytes());
+                encoded.extend_from_slice(value.as_bytes());
+            }
+            encoded
+        };
         let total = PRELUDE + headers.len() + payload.len() + MESSAGE_CRC;
         let mut frame = Vec::with_capacity(total);
         frame.extend_from_slice(&u32::try_from(total).expect("a short frame").to_be_bytes());
@@ -701,5 +717,111 @@ mod tests {
             .filter_map(|choice| choice.delta.content.clone())
             .collect();
         assert_eq!(text, "Hi!");
+    }
+
+    /// An adapter whose parser rejects every event and whose error mapping marks the rejection,
+    /// so a mapped error is distinguishable from a raw one.
+    struct RejectingEvents {
+        base_url: String,
+        format: StreamFormat,
+    }
+
+    impl ProviderAdapter for RejectingEvents {
+        fn name(&self) -> &str {
+            "acme"
+        }
+
+        fn base_url(&self) -> &str {
+            &self.base_url
+        }
+
+        fn build_url(&self, endpoint_path: &str, _model: &str) -> String {
+            format!("{}{endpoint_path}", self.base_url)
+        }
+
+        fn parse_stream_event(&self, _event_data: &str) -> Result<Option<ChatCompletionChunk>> {
+            Err(LiterLlmError::Streaming {
+                message: "acme rejected the event".into(),
+            })
+        }
+
+        fn map_error(&self, error: LiterLlmError) -> LiterLlmError {
+            match error {
+                LiterLlmError::Streaming { message } => LiterLlmError::BadRequest {
+                    message: format!("acme: {message}"),
+                    status: 400,
+                },
+                other => other,
+            }
+        }
+
+        fn stream_format(&self) -> StreamFormat {
+            self.format
+        }
+    }
+
+    /// Revert line: map only the error of a stream that fails to open, and the event parser's
+    /// error reaches the caller unmapped.
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn a_parser_error_mid_stream_goes_through_the_adapter_error_mapping() {
+        set_outbound_policy(OutboundPolicy::Off);
+        let (base_url, server) = serve(b"data: {\"text\":\"Hel\"}\n\n".to_vec(), "text/event-stream", 1);
+        let adapter: Arc<dyn ProviderAdapter> = Arc::new(RejectingEvents {
+            base_url,
+            format: StreamFormat::Sse,
+        });
+
+        let items: Vec<Result<ChatCompletionChunk>> = client(ClientConfigBuilder::new("acme-key"), adapter)
+            .chat_stream(chat_request("fast-1"))
+            .await
+            .expect("the stream should open")
+            .collect()
+            .await;
+        server.join().expect("join the local server");
+
+        match items.first() {
+            Some(Err(LiterLlmError::BadRequest { message, status })) => {
+                assert_eq!(*status, 400);
+                assert!(message.starts_with("acme: "), "mapped message, got {message}");
+            }
+            other => panic!("expected the adapter's mapped error, got {other:?}"),
+        }
+    }
+
+    /// Revert line: map the event parser's errors only, and the exception frame stays the
+    /// EventStream decoder's own error, which never reaches the adapter's mapping.
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn an_eventstream_exception_frame_goes_through_the_adapter_error_mapping() {
+        set_outbound_policy(OutboundPolicy::Off);
+        let frame = frame_with(
+            &[(":message-type", "exception"), (":exception-type", "unknownException")],
+            r#"{"message":"acme said no"}"#,
+        );
+        let (base_url, server) = serve(frame, "application/vnd.amazon.eventstream", 1);
+        let adapter: Arc<dyn ProviderAdapter> = Arc::new(RejectingEvents {
+            base_url,
+            format: StreamFormat::AwsEventStream,
+        });
+
+        let items: Vec<Result<ChatCompletionChunk>> = client(ClientConfigBuilder::new("acme-key"), adapter)
+            .chat_stream(chat_request("fast-1"))
+            .await
+            .expect("the stream should open")
+            .collect()
+            .await;
+        server.join().expect("join the local server");
+
+        match items.first() {
+            Some(Err(LiterLlmError::BadRequest { message, .. })) => {
+                assert!(message.starts_with("acme: "), "mapped message, got {message}");
+                assert!(
+                    message.contains("acme said no"),
+                    "the frame's message survives: {message}"
+                );
+            }
+            other => panic!("expected the adapter's mapped error, got {other:?}"),
+        }
     }
 }

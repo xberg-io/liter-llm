@@ -760,9 +760,10 @@ pub(crate) trait Provider: Send + Sync {
         Ok(())
     }
 
-    /// Rewrite an error built from an HTTP status reply before the caller sees it.
+    /// Rewrite an error from this provider's endpoint before the caller sees it.
     ///
-    /// The default implementation returns the error unchanged.
+    /// The client applies it to an error built from an HTTP status reply and to every error item
+    /// of an open chat stream. The default implementation returns the error unchanged.
     fn transform_error(&self, error: crate::error::LiterLlmError) -> crate::error::LiterLlmError {
         error
     }

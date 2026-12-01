@@ -394,6 +394,45 @@ fn requires_terminal_chat_chunk(provider: &dyn Provider) -> bool {
         || matches!(provider.stream_format(), provider::StreamFormat::AwsEventStream)
 }
 
+/// Applies a provider's error mapping to every error item of its chat stream.
+///
+/// A mid-stream error is produced after the response was accepted, so the mapping that runs
+/// around the request must also run on the stream's error items: the event parser's rejection
+/// and the EventStream decoder's exception and error frames both reach the caller this way.
+/// Successful chunks pass through unchanged.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+struct MapStreamError {
+    inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+    provider: Arc<dyn Provider>,
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+impl MapStreamError {
+    fn wrap(
+        inner: BoxStream<'static, Result<ChatCompletionChunk>>,
+        provider: Arc<dyn Provider>,
+    ) -> BoxStream<'static, Result<ChatCompletionChunk>> {
+        Box::pin(Self { inner, provider })
+    }
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+impl Stream for MapStreamError {
+    type Item = Result<ChatCompletionChunk>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
+        use std::task::Poll;
+
+        match self.inner.as_mut().poll_next(cx) {
+            Poll::Ready(Some(Err(error))) => {
+                let mapped = self.provider.transform_error(error);
+                Poll::Ready(Some(Err(mapped)))
+            }
+            other => other,
+        }
+    }
+}
+
 /// Turns a clean end of a chat stream into [`LiterLlmError::Streaming`] when no
 /// chunk carried a finish reason, so a response truncated by a dropped
 /// connection, proxy timeout or upstream crash is not reported as complete.
@@ -1813,6 +1852,11 @@ impl DefaultClient {
             .await
             .map_err(|e| prepared.provider.transform_error(e))?,
         };
+        // ~keep A mid-stream error reaches the caller as a stream item, after the response was
+        // ~keep accepted, so the provider's error mapping runs on the items too, not only on the
+        // ~keep open failure above. This sits outside the match so both framings are covered, and
+        // ~keep before the terminal-chunk wrapper so only provider-produced errors are mapped.
+        let stream = MapStreamError::wrap(stream, Arc::clone(&prepared.provider));
         Ok(if require_terminal {
             RequireTerminalChunk::wrap(stream, provider_name)
         } else {
