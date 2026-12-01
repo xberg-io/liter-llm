@@ -90,6 +90,7 @@ impl Default for WaitForBatchConfig {
 /// every language binding without a shim. `Duration` fields are expressed
 /// as `f64` seconds; `LiterLlmError` is flattened to `message` + `code`.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum BatchWaitError {
     /// Batch reached a terminal failure state.
     #[error("batch reached terminal failure state: {status:?}")]

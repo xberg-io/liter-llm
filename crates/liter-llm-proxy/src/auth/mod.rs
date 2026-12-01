@@ -38,6 +38,7 @@ pub async fn validate_api_key(
     let resolved = state.key_resolver.resolve(token_owned).await.map_err(|e| match e {
         KeyResolverError::NotFound | KeyResolverError::Inactive => ProxyError::authentication("Invalid API key"),
         KeyResolverError::Backend(msg) => ProxyError::internal(format!("key resolver backend error: {msg}")),
+        _ => ProxyError::internal("key resolver backend error"),
     })?;
 
     let ctx = KeyContext::from_resolved(token, &resolved);

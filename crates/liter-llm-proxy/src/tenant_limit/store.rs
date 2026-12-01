@@ -38,12 +38,11 @@ pub(super) async fn acquire_key_window(
     window: Duration,
 ) -> LlmResult<()> {
     let key = key_window_key(tenant_id);
-    let limits = RateLimitLimits {
-        requests: limits.rpm,
-        tokens: limits.tpm,
-    };
+    let mut rate_limits = RateLimitLimits::default();
+    rate_limits.requests = limits.rpm;
+    rate_limits.tokens = limits.tpm;
 
-    match store.acquire(&key, limits, window).await {
+    match store.acquire(&key, rate_limits, window).await {
         Ok(RateLimitDecision::Admit) => Ok(()),
         Ok(RateLimitDecision::Reject { exceeded, retry_after }) => {
             Err(rate_limited_error(tenant_id, window, exceeded, retry_after))

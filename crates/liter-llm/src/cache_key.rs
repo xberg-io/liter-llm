@@ -42,6 +42,7 @@ fn key_and_body(body: String) -> (u64, String) {
 /// Constructed by [`CacheService`][crate::tower::cache::CacheService] from the
 /// incoming [`LlmRequest`][crate::tower::types::LlmRequest] before the strategy
 /// is consulted.
+#[non_exhaustive]
 pub struct CacheKeyInput<'a> {
     /// Model identifier, e.g. `"openai/gpt-4o"`.
     pub model: &'a str,
@@ -54,6 +55,37 @@ pub struct CacheKeyInput<'a> {
     /// Optional system prompt that has been resolved (expanded, loaded from a
     /// file, etc.) before the request reaches the cache layer.
     pub system_prompt: Option<&'a str>,
+}
+
+impl<'a> CacheKeyInput<'a> {
+    /// Build an input with no tenant and no system prompt.
+    ///
+    /// Set the remaining fields through [`Self::with_tenant_id`] and
+    /// [`Self::with_system_prompt`].
+    #[must_use]
+    pub fn new(model: &'a str, messages_json: &'a str, params_json: &'a str) -> Self {
+        Self {
+            model,
+            messages_json,
+            params_json,
+            tenant_id: None,
+            system_prompt: None,
+        }
+    }
+
+    /// Scope the key to a tenant.
+    #[must_use]
+    pub fn with_tenant_id(mut self, tenant_id: Option<&'a str>) -> Self {
+        self.tenant_id = tenant_id;
+        self
+    }
+
+    /// Include a resolved system prompt in the key inputs.
+    #[must_use]
+    pub fn with_system_prompt(mut self, system_prompt: Option<&'a str>) -> Self {
+        self.system_prompt = system_prompt;
+        self
+    }
 }
 
 /// Pluggable key derivation strategy for the response cache.

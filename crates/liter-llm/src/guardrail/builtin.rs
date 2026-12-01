@@ -78,6 +78,7 @@ fn extract_text<'a>(stage: GuardrailStage, ctx: &'a GuardrailContext<'a>) -> std
 /// Action taken when a [`RegexGuardrail`] finds a match.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum OnMatch {
     /// Block the request/response with the given error code and reason prefix.
     Block {

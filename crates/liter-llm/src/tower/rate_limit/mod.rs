@@ -121,6 +121,7 @@ impl Default for RateLimitConfig {
 /// The caps a [`RateLimitStore`] enforces for one key's fixed window.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RateLimitLimits {
     /// Maximum requests per window.  `None` means unlimited.
     pub requests: Option<u32>,

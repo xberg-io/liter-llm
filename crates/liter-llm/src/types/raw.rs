@@ -4,6 +4,7 @@
 /// Returned by every `_raw` method on [`crate::LlmClientRaw`]. Useful for
 /// debugging provider-specific transformations or implementing custom parsing.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RawExchange<T> {
     /// The typed, normalized response.
     pub data: T,
@@ -14,6 +15,18 @@ pub struct RawExchange<T> {
     pub raw_response: Option<serde_json::Value>,
 }
 
+impl<T> RawExchange<T> {
+    /// Pair a typed response with the raw request body and no raw response.
+    #[must_use]
+    pub fn new(data: T, raw_request: serde_json::Value) -> Self {
+        Self {
+            data,
+            raw_request,
+            raw_response: None,
+        }
+    }
+}
+
 /// Raw exchange data for streaming responses.
 ///
 /// Returned by [`crate::LlmClientRaw::chat_stream_raw`]. The stream itself is
@@ -21,9 +34,18 @@ pub struct RawExchange<T> {
 /// `RawStreamExchange` intentionally does not implement `Clone` because streams
 /// cannot be duplicated.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct RawStreamExchange<S> {
     /// The chunk stream, unchanged.
     pub stream: S,
     /// The final request body sent to the provider.
     pub raw_request: serde_json::Value,
+}
+
+impl<S> RawStreamExchange<S> {
+    /// Pair a chunk stream with the request body that produced it.
+    #[must_use]
+    pub fn new(stream: S, raw_request: serde_json::Value) -> Self {
+        Self { stream, raw_request }
+    }
 }

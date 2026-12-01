@@ -39,17 +39,7 @@ const RERANK_BODY: &str =
 
 /// Build a `ResolvedKey` for a given `tenant_id` that has unrestricted model access.
 fn resolved_key(tenant_id: impl Into<String>) -> ResolvedKey {
-    ResolvedKey {
-        tenant_id: TenantId::from(tenant_id.into().as_str()),
-        key_id: None,
-        allowed_models: vec![],
-        rpm: None,
-        tpm: None,
-        monthly_budget: None,
-        currency: None,
-        metadata: std::collections::HashMap::new(),
-        active: true,
-    }
+    ResolvedKey::new(tenant_id.into())
 }
 
 /// Build a `TestProxy` with:

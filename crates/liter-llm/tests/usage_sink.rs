@@ -405,28 +405,27 @@ use tower::Service as _;
 async fn vec_sink_collects_events() {
     let sink = Arc::new(VecSink::default());
 
-    let event = UsageEvent {
-        tenant_id: Some(TenantId::from("acme-corp")),
-        user_id: None,
-        api_key_id: None,
-        request_id: "req-1".into(),
-        model: "gpt-4".into(),
-        provider: "openai".into(),
-        prompt_tokens: 10,
-        completion_tokens: 5,
-        cached_tokens: 0,
-        cache_creation_tokens: 0,
-        reasoning_tokens: 0,
-        total_tokens: 15,
-        cost_usd: rust_decimal::Decimal::ZERO,
-        cache_state: CacheState::Miss,
-        effective_model: None,
-        finish_reason: Some("stop".into()),
-        outcome: UsageEventOutcome::Success,
-        latency_ms: 42,
-        metadata: Default::default(),
-        received_at: std::time::SystemTime::now(),
-    };
+    let mut event = UsageEvent::default();
+    event.tenant_id = Some(TenantId::from("acme-corp"));
+    event.user_id = None;
+    event.api_key_id = None;
+    event.request_id = "req-1".into();
+    event.model = "gpt-4".into();
+    event.provider = "openai".into();
+    event.prompt_tokens = 10;
+    event.completion_tokens = 5;
+    event.cached_tokens = 0;
+    event.cache_creation_tokens = 0;
+    event.reasoning_tokens = 0;
+    event.total_tokens = 15;
+    event.cost_usd = rust_decimal::Decimal::ZERO;
+    event.cache_state = CacheState::Miss;
+    event.effective_model = None;
+    event.finish_reason = Some("stop".into());
+    event.outcome = UsageEventOutcome::Success;
+    event.latency_ms = 42;
+    event.metadata = Default::default();
+    event.received_at = std::time::SystemTime::now();
 
     sink.emit(event).await.expect("sink must not error");
 
@@ -590,28 +589,27 @@ async fn multi_usage_sink_fans_out() {
     let mut multi = MultiUsageSink::from_sinks(vec![Arc::clone(&a)]);
     multi.push(Arc::clone(&b));
 
-    let event = UsageEvent {
-        tenant_id: None,
-        user_id: None,
-        api_key_id: None,
-        request_id: "r".into(),
-        model: "m".into(),
-        provider: "p".into(),
-        prompt_tokens: 0,
-        completion_tokens: 0,
-        cached_tokens: 0,
-        cache_creation_tokens: 0,
-        reasoning_tokens: 0,
-        total_tokens: 0,
-        cost_usd: rust_decimal::Decimal::ZERO,
-        cache_state: CacheState::Bypass,
-        effective_model: None,
-        finish_reason: None,
-        outcome: UsageEventOutcome::Success,
-        latency_ms: 0,
-        metadata: Default::default(),
-        received_at: std::time::SystemTime::now(),
-    };
+    let mut event = UsageEvent::default();
+    event.tenant_id = None;
+    event.user_id = None;
+    event.api_key_id = None;
+    event.request_id = "r".into();
+    event.model = "m".into();
+    event.provider = "p".into();
+    event.prompt_tokens = 0;
+    event.completion_tokens = 0;
+    event.cached_tokens = 0;
+    event.cache_creation_tokens = 0;
+    event.reasoning_tokens = 0;
+    event.total_tokens = 0;
+    event.cost_usd = rust_decimal::Decimal::ZERO;
+    event.cache_state = CacheState::Bypass;
+    event.effective_model = None;
+    event.finish_reason = None;
+    event.outcome = UsageEventOutcome::Success;
+    event.latency_ms = 0;
+    event.metadata = Default::default();
+    event.received_at = std::time::SystemTime::now();
 
     multi.emit(event).await.expect("multi sink must not error");
 
@@ -623,28 +621,27 @@ async fn multi_usage_sink_fans_out() {
 #[tokio::test]
 async fn logging_sink_does_not_error() {
     let sink = LoggingUsageSink;
-    let event = UsageEvent {
-        tenant_id: None,
-        user_id: None,
-        api_key_id: None,
-        request_id: "x".into(),
-        model: "gpt-4".into(),
-        provider: "openai".into(),
-        prompt_tokens: 1,
-        completion_tokens: 2,
-        cached_tokens: 0,
-        cache_creation_tokens: 0,
-        reasoning_tokens: 0,
-        total_tokens: 3,
-        cost_usd: rust_decimal::Decimal::ZERO,
-        cache_state: CacheState::Miss,
-        effective_model: None,
-        finish_reason: None,
-        outcome: UsageEventOutcome::Success,
-        latency_ms: 10,
-        metadata: Default::default(),
-        received_at: std::time::SystemTime::now(),
-    };
+    let mut event = UsageEvent::default();
+    event.tenant_id = None;
+    event.user_id = None;
+    event.api_key_id = None;
+    event.request_id = "x".into();
+    event.model = "gpt-4".into();
+    event.provider = "openai".into();
+    event.prompt_tokens = 1;
+    event.completion_tokens = 2;
+    event.cached_tokens = 0;
+    event.cache_creation_tokens = 0;
+    event.reasoning_tokens = 0;
+    event.total_tokens = 3;
+    event.cost_usd = rust_decimal::Decimal::ZERO;
+    event.cache_state = CacheState::Miss;
+    event.effective_model = None;
+    event.finish_reason = None;
+    event.outcome = UsageEventOutcome::Success;
+    event.latency_ms = 10;
+    event.metadata = Default::default();
+    event.received_at = std::time::SystemTime::now();
     sink.emit(event).await.expect("logging sink must not error");
 }
 

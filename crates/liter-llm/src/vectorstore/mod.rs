@@ -31,6 +31,7 @@ use crate::types::{ContentPart, ImageUrl};
 /// Metadata stored alongside each vector entry.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct VectorMetadata {
     /// The exact-cache key this vector corresponds to.
     ///
@@ -57,6 +58,19 @@ pub struct VectorMetadata {
 }
 
 impl VectorMetadata {
+    /// Build metadata for a vector inserted at `inserted_at`.
+    #[must_use]
+    pub fn new(cache_key: u64, original_request_body: impl Into<String>, inserted_at: SystemTime) -> Self {
+        Self {
+            cache_key,
+            original_request_body: original_request_body.into(),
+            image_url: None,
+            tenant_id: None,
+            inserted_at,
+            extra: HashMap::new(),
+        }
+    }
+
     /// Convert the stored image payload into a chat content part.
     #[must_use]
     pub fn image_content_part(&self) -> Option<ContentPart> {
@@ -83,6 +97,7 @@ pub(crate) fn tenant_matches(entry_tenant: Option<&str>, query_tenant: Option<&s
 
 /// A single result returned by [`VectorStore::search`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct VectorMatch {
     /// Unique identifier of the matched vector.
     pub id: String,
@@ -90,6 +105,18 @@ pub struct VectorMatch {
     pub similarity: f32,
     /// Metadata associated with the matched vector.
     pub metadata: VectorMetadata,
+}
+
+impl VectorMatch {
+    /// Build a match for `id` at `similarity`.
+    #[must_use]
+    pub fn new(id: impl Into<String>, similarity: f32, metadata: VectorMetadata) -> Self {
+        Self {
+            id: id.into(),
+            similarity,
+            metadata,
+        }
+    }
 }
 
 /// Pluggable vector store for the semantic cache tier.

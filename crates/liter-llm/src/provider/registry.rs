@@ -18,6 +18,7 @@ use crate::error::{LiterLlmError, Result};
 /// so one registry can hold either.
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum RegisteredProvider {
     /// A provider declared as configuration.
     Config(CustomProviderConfig),

@@ -304,6 +304,7 @@ impl Default for CacheConfig {
 /// that must serialise on every read anyway.
 #[derive(Clone, Debug)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum CachedResponse {
     /// A cached chat completion response.
     Chat(ChatCompletionResponse),
@@ -387,6 +388,7 @@ impl CachedResponse {
 /// all fields (e.g. because the backing store does not expose TTL or hit
 /// counts) may return approximate values.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct CacheMetadata {
     /// When the entry was written into the cache.
     pub inserted_at: Instant,
@@ -396,6 +398,19 @@ pub struct CacheMetadata {
     pub size_bytes: usize,
     /// Number of times this entry has been served since insertion.
     pub hit_count: u64,
+}
+
+impl CacheMetadata {
+    /// Build metadata for a freshly inserted entry with no recorded hits.
+    #[must_use]
+    pub fn new(inserted_at: Instant, ttl: Duration, size_bytes: usize) -> Self {
+        Self {
+            inserted_at,
+            ttl,
+            size_bytes,
+            hit_count: 0,
+        }
+    }
 }
 
 /// Pluggable cache backend.

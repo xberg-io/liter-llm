@@ -45,6 +45,7 @@ use crate::error::{LiterLlmError, Result};
 /// valid JSON.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum InvalidToolArguments {
     /// Return [`LiterLlmError::Streaming`] naming the call, so a caller never runs a tool with
     /// arguments it cannot parse. The default.

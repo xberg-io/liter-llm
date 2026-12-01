@@ -23,17 +23,13 @@ fn resolved_key_with_id(
     tpm: Option<u64>,
     budget: Option<f64>,
 ) -> ResolvedKey {
-    ResolvedKey {
-        tenant_id: TenantId::from(tenant),
-        key_id: key_id.map(str::to_owned),
-        allowed_models: vec![],
-        rpm,
-        tpm,
-        monthly_budget: budget.map(|usd| rust_decimal::Decimal::from_f64_retain(usd).expect("finite budget")),
-        currency: None,
-        metadata: HashMap::new(),
-        active: true,
-    }
+    ResolvedKey::new(tenant)
+        .with_key_id(key_id.map(str::to_owned))
+        .with_limits(rpm, tpm)
+        .with_monthly_budget(
+            budget.map(|usd| rust_decimal::Decimal::from_f64_retain(usd).expect("finite budget")),
+            None,
+        )
 }
 
 fn resolved_context(key: &ResolvedKey) -> TenantContext {
@@ -197,15 +193,11 @@ async fn configured_budget_limit_wins_over_resolved_budget() {
     ledger.record(&record_cost("gpt-4o", tenant, 1.5)).await;
 
     let verdict = ledger
-        .check(&CostCheckContext {
-            model: "gpt-4o",
-            provider: "openai",
-            tenant_id: Some(tenant),
-            user_id: None,
-            api_key_id: Some("key-a"),
-            budget_limit_usd: Some(100.0),
-            timestamp: std::time::SystemTime::now(),
-        })
+        .check(
+            &CostCheckContext::new("gpt-4o", "openai", std::time::SystemTime::now())
+                .with_identities(Some(tenant), None, Some("key-a"))
+                .with_budget_limit_usd(Some(100.0)),
+        )
         .await;
 
     assert!(
@@ -224,17 +216,11 @@ async fn resolved_key_budget_rejects_once_spent() {
     let ctx = resolved_context(&resolved_key("acme", None, None, Some(1.0)));
     let key_id = ctx.key_id.clone().expect("tenant context always carries a key id");
     ledger
-        .record(&CostRecordContext {
-            model: "gpt-4o",
-            provider: "openai",
-            tenant_id: Some("acme"),
-            user_id: None,
-            api_key_id: Some(&key_id),
-            cost_usd: 1.5,
-            tokens_in: 0,
-            tokens_out: 0,
-            timestamp: std::time::SystemTime::now(),
-        })
+        .record(
+            &CostRecordContext::new("gpt-4o", "openai", std::time::SystemTime::now())
+                .with_identities(Some("acme"), None, Some(&key_id))
+                .with_usage(1.5, 0, 0),
+        )
         .await;
 
     let mut svc = BudgetLedgerLayer::new(Arc::clone(&ledger), Enforcement::Hard).layer(ReachedInner);

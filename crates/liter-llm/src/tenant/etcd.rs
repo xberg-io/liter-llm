@@ -31,6 +31,7 @@ use super::resolver::{KeyResolver, KeyResolverError, ResolvedKey};
 
 /// Configuration for [`EtcdKeyResolver`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct EtcdKeyResolverConfig {
     /// etcd endpoint URLs, e.g. `["http://127.0.0.1:2379"]`.
     pub endpoints: Vec<String>,

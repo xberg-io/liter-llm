@@ -17,7 +17,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 use liter_llm::observability::{UsageEvent, UsageSink, UsageSinkErased, UsageSinkError};
-use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantId};
+use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey};
 
 use common::test_proxy::TestProxy;
 
@@ -66,17 +66,7 @@ impl KeyResolver for MockKeyResolver {
         let expected = self.expected_key.clone();
         Box::pin(async move {
             if api_key == expected {
-                Ok(ResolvedKey {
-                    tenant_id: TenantId::from(api_key),
-                    key_id: None,
-                    allowed_models: vec![],
-                    rpm: None,
-                    tpm: None,
-                    monthly_budget: None,
-                    currency: None,
-                    metadata: std::collections::HashMap::new(),
-                    active: true,
-                })
+                Ok(ResolvedKey::new(api_key))
             } else {
                 Err(KeyResolverError::NotFound)
             }

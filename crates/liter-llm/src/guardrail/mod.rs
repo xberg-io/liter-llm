@@ -89,6 +89,7 @@ pub trait Guardrail: Send + Sync + 'static {
 /// The lifecycle stage at which a guardrail runs.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum GuardrailStage {
     /// The outgoing prompt / request, before forwarding to the upstream provider.
     Input,
@@ -109,6 +110,7 @@ pub enum GuardrailStage {
 /// full response is not yet available) and each non-`None` `chunk_*` field
 /// holds a bounded window of recent streamed text ending at this chunk.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct GuardrailContext<'a> {
     /// The full JSON request body sent to the provider.
     pub request: &'a serde_json::Value,
@@ -129,6 +131,51 @@ pub struct GuardrailContext<'a> {
 }
 
 impl<'a> GuardrailContext<'a> {
+    /// Build an `Input`-stage context with no response or streaming fields.
+    ///
+    /// Attach the fields a later stage needs through [`Self::with_response`],
+    /// [`Self::with_chunk`], [`Self::with_chunk_tool_calls`] and
+    /// [`Self::with_chunk_reasoning`].
+    #[must_use]
+    pub fn new(request: &'a serde_json::Value, metadata: &'a HashMap<String, String>) -> Self {
+        Self {
+            request,
+            response: None,
+            chunk: None,
+            chunk_tool_calls: None,
+            chunk_reasoning: None,
+            metadata,
+        }
+    }
+
+    /// Attach the full response body for an `Output`-stage check.
+    #[must_use]
+    pub fn with_response(mut self, response: Option<&'a serde_json::Value>) -> Self {
+        self.response = response;
+        self
+    }
+
+    /// Attach the current chunk's text for an `OutputChunk`-stage check.
+    #[must_use]
+    pub fn with_chunk(mut self, chunk: Option<&'a str>) -> Self {
+        self.chunk = chunk;
+        self
+    }
+
+    /// Attach the current chunk's tool-call argument fragments.
+    #[must_use]
+    pub fn with_chunk_tool_calls(mut self, chunk_tool_calls: Option<&'a str>) -> Self {
+        self.chunk_tool_calls = chunk_tool_calls;
+        self
+    }
+
+    /// Attach the current chunk's reasoning text.
+    #[must_use]
+    pub fn with_chunk_reasoning(mut self, chunk_reasoning: Option<&'a str>) -> Self {
+        self.chunk_reasoning = chunk_reasoning;
+        self
+    }
+
     /// Every streamed text field present at the `OutputChunk` stage.
     ///
     /// Content, tool-call arguments and reasoning text are kept as separate
@@ -144,6 +191,7 @@ impl<'a> GuardrailContext<'a> {
 /// The outcome of a guardrail check.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum GuardrailDecision {
     /// The check passed. Continue to the next guardrail or to the inner service.
     Allow,

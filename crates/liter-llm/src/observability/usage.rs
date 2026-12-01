@@ -41,6 +41,7 @@ use crate::tenant::TenantId;
 /// observability stack. Sinks receive it and translate as needed.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct UsageEvent {
     /// Tenant that issued the request, when tenant context was attached via
     /// [`crate::tower::types::LlmRequest::with_context`] (or
@@ -124,10 +125,38 @@ pub struct UsageEvent {
     pub received_at: SystemTime,
 }
 
+impl Default for UsageEvent {
+    fn default() -> Self {
+        Self {
+            tenant_id: None,
+            user_id: None,
+            api_key_id: None,
+            request_id: String::new(),
+            model: String::new(),
+            provider: String::new(),
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cache_creation_tokens: 0,
+            reasoning_tokens: 0,
+            total_tokens: 0,
+            cost_usd: Decimal::ZERO,
+            cache_state: CacheState::default(),
+            effective_model: None,
+            finish_reason: None,
+            outcome: UsageEventOutcome::Success,
+            latency_ms: 0,
+            metadata: HashMap::new(),
+            received_at: SystemTime::now(),
+        }
+    }
+}
+
 /// Cache outcome for a single request.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CacheState {
     /// No cache entry found; request was sent to the provider.
     Miss,
@@ -156,6 +185,7 @@ impl CacheState {
 #[cfg_attr(alef, alef(skip))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum UsageEventOutcome {
     /// Inner service returned a successful response.
     Success,
@@ -207,6 +237,7 @@ impl<T: UsageSink> UsageSinkErased for T {
 /// Error returned by a [`UsageSink`] implementation.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum UsageSinkError {
     /// The sink's backend failed to accept the event.
     #[error("usage sink backend error: {0}")]

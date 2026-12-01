@@ -13,7 +13,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use common::mock_upstream::{MockRoute, MockUpstream};
 use common::test_proxy::TestProxy;
-use liter_llm::tenant::{InMemoryKeyResolver, ResolvedKey, TenantId};
+use liter_llm::tenant::{InMemoryKeyResolver, ResolvedKey};
 use liter_llm_proxy::config::ProxyConfig;
 use rust_decimal::Decimal;
 use tower::ServiceExt;
@@ -42,17 +42,9 @@ base_url = "{mock_url}"
 }
 
 fn resolved_key(tenant: &str, rpm: Option<u32>, monthly_budget: Option<Decimal>) -> ResolvedKey {
-    ResolvedKey {
-        tenant_id: TenantId::from(tenant),
-        key_id: None,
-        allowed_models: vec![],
-        rpm,
-        tpm: None,
-        monthly_budget,
-        currency: None,
-        metadata: std::collections::HashMap::new(),
-        active: true,
-    }
+    ResolvedKey::new(tenant)
+        .with_limits(rpm, None)
+        .with_monthly_budget(monthly_budget, None)
 }
 
 fn proxy_with_resolver(mock_url: &str, key: &'static str, resolved: ResolvedKey) -> TestProxy {

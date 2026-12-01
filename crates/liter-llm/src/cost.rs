@@ -310,6 +310,7 @@ fn catalog_info_from_str(catalog_json: &str, origin: &str) -> std::result::Resul
 /// e.g. via direct deserialization in tests.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct ModelPricing {
     /// Whether the catalog has meaningful per-token pricing for this model.
     #[serde(default)]
@@ -393,6 +394,7 @@ pub struct ModelPricing {
 /// prompt/context token count reaches `min_context_tokens`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct PricingTier {
     /// The tier applies when the prompt/context token count is at least
     /// this value.

@@ -346,6 +346,7 @@ where
 /// version negotiation. All fields have defaults that preserve the current
 /// behavior and do not require explicit configuration.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct TransportConfig {
     /// Maximum number of idle connections per host in the connection pool.
     ///

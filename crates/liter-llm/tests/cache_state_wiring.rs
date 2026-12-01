@@ -5,7 +5,6 @@
 
 mod common;
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -400,25 +399,17 @@ async fn semantic_hit_records_semantic_hit() {
     vs.upsert(
         "v".into(),
         vec![0.0],
-        VectorMetadata {
-            cache_key: sentinel_key,
-            original_request_body: sentinel_body.into(),
-            image_url: None,
-            tenant_id: None,
-            inserted_at: SystemTime::now(),
-            extra: HashMap::new(),
-        },
+        VectorMetadata::new(sentinel_key, sentinel_body, SystemTime::now()),
     )
     .await
     .expect("vector upsert must succeed");
 
     let ep: Arc<dyn EmbeddingProvider> = Arc::new(NoOpEmbeddingProvider { dim: 1 });
 
-    let policy = Arc::new(StandardCachePolicy {
-        semantic_ttl: Some(Duration::from_secs(60)),
-        similarity_threshold: 0.0,
-        ..Default::default()
-    });
+    let mut policy_config = StandardCachePolicy::default();
+    policy_config.semantic_ttl = Some(Duration::from_secs(60));
+    policy_config.similarity_threshold = 0.0;
+    let policy = Arc::new(policy_config);
 
     let cache_layer = CacheLayer::with_store(Arc::clone(&store))
         .with_policy(policy)

@@ -39,9 +39,10 @@ use crate::provider::custom::{CustomProviderConfig, auth_header_from_name};
 /// base_url = "https://my-llm.example.com/v1"
 /// model_prefixes = ["my-provider/"]
 /// ```
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileConfig {
     pub api_key: Option<String>,
     pub base_url: Option<String>,
@@ -63,9 +64,10 @@ pub struct FileConfig {
     pub providers: Option<Vec<FileProviderConfig>>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileCacheConfig {
     pub max_entries: Option<usize>,
     pub ttl_seconds: Option<u64>,
@@ -73,27 +75,30 @@ pub struct FileCacheConfig {
     pub backend_config: Option<HashMap<String, String>>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileBudgetConfig {
     pub global_limit: Option<f64>,
     pub model_limits: Option<HashMap<String, f64>>,
     pub enforcement: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileRateLimitConfig {
     pub rpm: Option<u32>,
     pub tpm: Option<u64>,
     pub window_seconds: Option<u64>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileInFlightLimitConfig {
     pub max_in_flight: Option<usize>,
 }
@@ -101,6 +106,7 @@ pub struct FileInFlightLimitConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct FileProviderConfig {
     pub name: String,
     pub base_url: String,
@@ -110,6 +116,17 @@ pub struct FileProviderConfig {
 
 #[cfg_attr(alef, alef(skip))]
 impl FileProviderConfig {
+    /// Build a provider entry with no auth header and no model prefixes.
+    #[must_use]
+    pub fn new(name: impl Into<String>, base_url: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            base_url: base_url.into(),
+            auth_header: None,
+            model_prefixes: Vec::new(),
+        }
+    }
+
     /// Convert into the runtime [`CustomProviderConfig`] accepted by
     /// [`register_custom_provider`](crate::register_custom_provider).
     ///

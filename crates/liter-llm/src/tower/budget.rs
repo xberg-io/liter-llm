@@ -77,6 +77,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
+#[cfg(test)]
 use std::time::SystemTime;
 
 use dashmap::DashMap;
@@ -101,6 +102,7 @@ pub(crate) use dispatch::{
 
 /// The dimension along which a budget rejection was triggered.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BudgetDimension {
     /// Cumulative spend across all dimensions.
     Global,
@@ -116,6 +118,7 @@ pub enum BudgetDimension {
 
 /// Decision returned by [`BudgetLedger::check`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum BudgetVerdict {
     /// The request may proceed.
     Allow,
@@ -148,49 +151,7 @@ pub enum BudgetMetricsLabels {
     TrackedPrincipals,
 }
 
-/// Contextual metadata passed to [`BudgetLedger::record`] after a successful
-/// completion.
-pub struct CostRecordContext<'a> {
-    /// The model name (e.g. `"gpt-4"`).
-    pub model: &'a str,
-    /// The provider name (e.g. `"openai"`).
-    pub provider: &'a str,
-    /// Optional organisation / tenant identifier.
-    pub tenant_id: Option<&'a str>,
-    /// Optional end-user identifier.
-    pub user_id: Option<&'a str>,
-    /// Optional API-key identifier (not the raw secret — an opaque handle).
-    pub api_key_id: Option<&'a str>,
-    /// Actual cost of this call in US dollars.
-    pub cost_usd: f64,
-    /// Number of prompt (input) tokens consumed.
-    pub tokens_in: u64,
-    /// Number of completion (output) tokens consumed.
-    pub tokens_out: u64,
-    /// Wall-clock time at which the response was received.
-    pub timestamp: SystemTime,
-}
-
-/// Contextual metadata passed to [`BudgetLedger::check`] before a call is
-/// dispatched.  Identical to [`CostRecordContext`] except that `cost_usd`,
-/// `tokens_in`, and `tokens_out` are not yet known.
-pub struct CostCheckContext<'a> {
-    /// The model name (e.g. `"gpt-4"`).
-    pub model: &'a str,
-    /// The provider name (e.g. `"openai"`).
-    pub provider: &'a str,
-    /// Optional organisation / tenant identifier.
-    pub tenant_id: Option<&'a str>,
-    /// Optional end-user identifier.
-    pub user_id: Option<&'a str>,
-    /// Optional API-key identifier (not the raw secret — an opaque handle).
-    pub api_key_id: Option<&'a str>,
-    /// Per-request spending cap in USD from the request's key resolver, applied
-    /// to `api_key_id` when present, else the tenant. Configured limits win.
-    pub budget_limit_usd: Option<f64>,
-    /// Wall-clock time at which the pre-flight check is performed.
-    pub timestamp: SystemTime,
-}
+pub use context::{CostCheckContext, CostRecordContext};
 
 pub use ledger::InMemoryBudgetLedger;
 pub use reservation::{Reservation, ReservationId};
@@ -203,6 +164,7 @@ pub use unknown_cost::UnknownCostPolicy;
 /// carry the configured caps so that helpers such as [`should_hedge`] can make
 /// limit-aware decisions without requiring access to ledger internals.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct BudgetSnapshot {
     /// Total spend across all dimensions, in USD.
     pub global_spend_usd: f64,
@@ -374,6 +336,7 @@ pub trait BudgetLedger: Send + Sync + 'static {
 
 /// Per-dimension limits configuration used by [`InMemoryBudgetLedger`].
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct DimensionLimits {
     /// Global spending cap in USD.  `None` means unlimited.
     pub global: Option<f64>,
@@ -978,6 +941,7 @@ fn emit_soft_warnings(config: &BudgetConfig, state: &BudgetState, model: &str) {
     }
 }
 
+mod context;
 #[cfg(any(test, feature = "test-support"))]
 pub mod contract;
 mod dispatch;

@@ -171,11 +171,7 @@ impl KeyContext {
             allowed_models,
             is_master: false,
             tenant_id: resolved_tenant_id(config),
-            limits: RequestLimits {
-                rpm: config.rpm,
-                tpm: config.tpm,
-                budget_usd: config.budget_limit,
-            },
+            limits: RequestLimits::new(config.rpm, config.tpm, config.budget_limit),
         }
     }
 
@@ -201,11 +197,11 @@ impl KeyContext {
             allowed_models,
             is_master: false,
             tenant_id: resolved.tenant_id.clone(),
-            limits: RequestLimits {
-                rpm: resolved.rpm,
-                tpm: resolved.tpm,
-                budget_usd: resolved.monthly_budget.and_then(|budget| budget.to_f64()),
-            },
+            limits: RequestLimits::new(
+                resolved.rpm,
+                resolved.tpm,
+                resolved.monthly_budget.and_then(|budget| budget.to_f64()),
+            ),
         }
     }
 
@@ -416,19 +412,15 @@ impl KeyResolver for KeyStore {
     ) -> Pin<Box<dyn Future<Output = Result<ResolvedKey, KeyResolverError>> + Send + 'static>> {
         let result = match self.get(&api_key) {
             None => Err(KeyResolverError::NotFound),
-            Some(cfg) => Ok(ResolvedKey {
-                tenant_id: resolved_tenant_id(&cfg),
-                key_id: Some(KeyContext::from_config(&cfg).redacted_id()),
-                allowed_models: cfg.models.clone(),
-                rpm: cfg.rpm,
-                tpm: cfg.tpm,
-                monthly_budget: cfg
-                    .budget_limit
-                    .map(|b| rust_decimal::Decimal::from_f64_retain(b).unwrap_or(rust_decimal::Decimal::ZERO)),
-                currency: None,
-                metadata: std::collections::HashMap::new(),
-                active: true,
-            }),
+            Some(cfg) => Ok(ResolvedKey::new(resolved_tenant_id(&cfg))
+                .with_key_id(Some(KeyContext::from_config(&cfg).redacted_id()))
+                .with_allowed_models(cfg.models.clone())
+                .with_limits(cfg.rpm, cfg.tpm)
+                .with_monthly_budget(
+                    cfg.budget_limit
+                        .map(|b| rust_decimal::Decimal::from_f64_retain(b).unwrap_or(rust_decimal::Decimal::ZERO)),
+                    None,
+                )),
         };
         Box::pin(std::future::ready(result))
     }
@@ -490,17 +482,7 @@ mod tests {
     }
 
     fn resolved_key(key_id: Option<&str>) -> ResolvedKey {
-        ResolvedKey {
-            tenant_id: TenantId::from("acme"),
-            key_id: key_id.map(str::to_owned),
-            allowed_models: vec![],
-            rpm: None,
-            tpm: None,
-            monthly_budget: None,
-            currency: None,
-            metadata: std::collections::HashMap::new(),
-            active: true,
-        }
+        ResolvedKey::new("acme").with_key_id(key_id.map(str::to_owned))
     }
 
     #[test]

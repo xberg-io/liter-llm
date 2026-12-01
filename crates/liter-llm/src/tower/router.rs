@@ -58,6 +58,7 @@ use crate::error::{LiterLlmError, Result};
 /// assert_eq!(Weight::from_f64(-5.0).as_u32(), 0);
 /// ```
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Weight(u32);
 
 impl Weight {
@@ -628,6 +629,7 @@ impl<D> UpstreamDiscover for D where D: Discover<Key = String> + Unpin + Send {}
 /// [`LiterLlmError`] variants.
 #[derive(Debug, thiserror::Error)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum RouterError {
     /// Discovery stream returned an error.
     #[error("discovery error (code 2001): {source}")]
