@@ -13,10 +13,16 @@ use crate::http::transport::{HttpTransport, ReqwestTransport, TransportError, Tr
 fn sensitive_header_values<'a>(
     auth_header: Option<(&'a str, &'a str)>,
     extra_headers: &'a [(&'a str, &'a str)],
+    default_headers: &'a [(String, String)],
 ) -> Vec<&'a str> {
     let mut values: Vec<&str> = auth_header
         .into_iter()
         .chain(extra_headers.iter().copied())
+        .chain(
+            default_headers
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str())),
+        )
         .filter(|(name, _)| {
             name.eq_ignore_ascii_case("authorization")
                 || name.eq_ignore_ascii_case("x-api-key")
@@ -415,7 +421,7 @@ impl StreamingPost<'_> {
             Some("application/json"),
             self.body.clone(),
         )?;
-        let secrets = sensitive_header_values(self.auth_header, self.extra_headers);
+        let secrets = sensitive_header_values(self.auth_header, self.extra_headers, options.default_headers);
         let (resp, _deadline) = with_retry_bounded(self.url, options, &secrets, || {
             retry_count += 1;
             transport.execute(request.clone())
@@ -513,7 +519,7 @@ mod retry_header_tests {
 
     #[test]
     fn bearer_token_is_redacted_without_its_header_prefix() {
-        let secrets = sensitive_header_values(Some(("Authorization", "Bearer sk-SECRETKEY123456")), &[]);
+        let secrets = sensitive_header_values(Some(("Authorization", "Bearer sk-SECRETKEY123456")), &[], &[]);
         assert_eq!(
             redact_sensitive_values("provider echoed sk-SECRETKEY123456", &secrets),
             "provider echoed [REDACTED]"
@@ -522,8 +528,18 @@ mod retry_header_tests {
 
     #[test]
     fn bedrock_session_token_is_a_sensitive_header_value() {
-        let secrets = sensitive_header_values(Some(("x-amz-security-token", "SESSIONTOKEN123456")), &[]);
+        let secrets = sensitive_header_values(Some(("x-amz-security-token", "SESSIONTOKEN123456")), &[], &[]);
         assert_eq!(secrets, vec!["SESSIONTOKEN123456"]);
+    }
+
+    #[test]
+    fn default_headers_credentials_are_sensitive_values() {
+        let defaults = [
+            ("x-api-key".to_owned(), "sk-DEFAULTKEY123456".to_owned()),
+            ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
+        ];
+        let secrets = sensitive_header_values(None, &[], &defaults);
+        assert_eq!(secrets, vec!["sk-DEFAULTKEY123456"]);
     }
 
     #[cfg(any(
@@ -739,7 +755,7 @@ pub(crate) async fn post_json_raw_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -818,7 +834,7 @@ pub(crate) async fn post_binary_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -966,7 +982,7 @@ pub(crate) async fn post_multipart_bounded(
     let status = resp.status().as_u16();
     if !resp.status().is_success() {
         let server_retry_after = retry_after_from_headers(resp.headers());
-        let secrets = sensitive_header_values(auth_header, extra_headers);
+        let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
         let headers = upstream_headers(resp.headers(), &secrets);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
@@ -1045,7 +1061,7 @@ pub(crate) async fn get_json_raw_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1120,7 +1136,7 @@ pub(crate) async fn delete_json_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1195,7 +1211,7 @@ pub(crate) async fn get_binary_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
