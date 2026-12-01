@@ -2,6 +2,8 @@
 mod aws_expiry;
 #[cfg(feature = "azure-auth")]
 pub mod azure_ad;
+#[cfg(feature = "azure-auth")]
+pub mod azure_identity;
 #[cfg(feature = "bedrock-credentials")]
 pub mod bedrock_credentials;
 #[cfg(feature = "bedrock-auth")]
@@ -24,8 +26,8 @@ use crate::error::Result;
 /// (Azure AD, Vertex OAuth2) or refreshable credentials (AWS STS).
 ///
 /// Implementations handle caching, refresh, and expiry internally.
-/// The client calls `resolve()` before each request when a credential
-/// provider is configured.
+/// The client calls [`resolve_for`](CredentialProvider::resolve_for) before each
+/// request when a credential provider is configured.
 #[cfg_attr(alef, alef(skip))]
 pub trait CredentialProvider: Send + Sync {
     /// Retrieve a valid credential.
@@ -33,6 +35,68 @@ pub trait CredentialProvider: Send + Sync {
     /// Implementations should cache credentials and only refresh when
     /// expired or about to expire.
     fn resolve(&self) -> BoxFuture<'_, Result<Credential>>;
+
+    /// Retrieve a credential for one request from `context`.
+    ///
+    /// The default ignores the context and calls [`resolve`](Self::resolve).
+    /// A provider that fetches its credential over the network overrides this
+    /// to apply the calling client's blocked networks to that fetch, so a
+    /// credential request cannot reach an address the client refuses.
+    fn resolve_for<'a>(&'a self, _context: CredentialContext<'a>) -> BoxFuture<'a, Result<Credential>> {
+        self.resolve()
+    }
+}
+
+/// The calling client's context for one credential resolution.
+///
+/// The fields are crate-private: a credential provider receives the context and
+/// applies what it can, while external implementations may ignore it.
+#[cfg_attr(alef, alef(skip))]
+pub struct CredentialContext<'a> {
+    /// The networks the calling client refuses to connect to.
+    #[cfg_attr(
+        not(feature = "azure-auth"),
+        allow(dead_code, reason = "the credential providers that read it are feature-gated")
+    )]
+    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+    pub(crate) blocked_networks: Option<&'a Arc<crate::provider::NetworkRule>>,
+    /// The calling client does not route its own requests through a proxy.
+    #[cfg_attr(
+        not(feature = "azure-auth"),
+        allow(dead_code, reason = "the credential providers that read it are feature-gated")
+    )]
+    pub(crate) proxies_disabled: bool,
+    /// Keeps the lifetime when no HTTP transport is compiled in.
+    #[cfg(not(any(feature = "native-http", feature = "wasm-http")))]
+    pub(crate) lifetime: std::marker::PhantomData<&'a ()>,
+}
+
+impl CredentialContext<'_> {
+    /// The calling client does not route its own requests through a proxy.
+    ///
+    /// A provider that builds its own transport applies the same setting, so
+    /// model traffic and credential traffic take the same route.
+    #[cfg_attr(
+        not(feature = "azure-auth"),
+        allow(dead_code, reason = "the credential providers that read it are feature-gated")
+    )]
+    #[must_use]
+    pub(crate) fn proxies_disabled(&self) -> bool {
+        self.proxies_disabled
+    }
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+impl CredentialContext<'_> {
+    /// The networks the calling client refuses to connect to, when it has a rule.
+    #[cfg_attr(
+        not(feature = "azure-auth"),
+        allow(dead_code, reason = "the credential providers that read it are feature-gated")
+    )]
+    #[must_use]
+    pub(crate) fn blocked_networks(&self) -> Option<&crate::provider::NetworkRule> {
+        self.blocked_networks.map(|rule| rule.as_ref())
+    }
 }
 
 /// Blanket implementation so `Arc<dyn CredentialProvider>` is itself a
@@ -41,6 +105,10 @@ pub trait CredentialProvider: Send + Sync {
 impl CredentialProvider for Arc<dyn CredentialProvider> {
     fn resolve(&self) -> BoxFuture<'_, Result<Credential>> {
         (**self).resolve()
+    }
+
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, Result<Credential>> {
+        (**self).resolve_for(context)
     }
 }
 

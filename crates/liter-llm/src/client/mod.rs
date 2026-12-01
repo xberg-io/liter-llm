@@ -35,7 +35,7 @@ use crate::types::{
 };
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-use crate::auth::{Credential, CredentialProvider};
+use crate::auth::{Credential, CredentialContext, CredentialProvider};
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::http;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
@@ -1550,7 +1550,7 @@ impl DefaultClient {
         prov: &dyn Provider,
     ) -> Result<(Option<(String, String)>, Option<Credential>)> {
         if let Some(cp) = self.credential_provider_for(prov) {
-            let credential = cp.resolve().await?;
+            let credential = cp.resolve_for(self.credential_context()).await?;
             let header = match &credential {
                 Credential::BearerToken(token) if token.expose_secret().is_empty() => None,
                 Credential::BearerToken(token) => {
@@ -1562,6 +1562,15 @@ impl DefaultClient {
         } else {
             // ~keep Auth headers must be recomputed after per-request provider resolution.
             Ok((provider_auth_header(prov, self.config.api_key.expose_secret()), None))
+        }
+    }
+
+    /// The context a credential provider uses to keep its fetch on this client's
+    /// networks and proxy route.
+    fn credential_context(&self) -> CredentialContext<'_> {
+        CredentialContext {
+            blocked_networks: self.network_rule.as_ref(),
+            proxies_disabled: self.config.transport.disable_proxies,
         }
     }
 
@@ -1738,7 +1747,7 @@ impl DefaultClient {
     /// credential which overrides the cached header.
     async fn resolve_auth_header(&self) -> Result<(Option<(String, String)>, Option<Credential>)> {
         if let Some(cp) = self.credential_provider_for(self.provider.as_ref()) {
-            let credential = cp.resolve().await?;
+            let credential = cp.resolve_for(self.credential_context()).await?;
             let header = match &credential {
                 Credential::BearerToken(token) => {
                     Some(("Authorization".to_owned(), format!("Bearer {}", token.expose_secret())))

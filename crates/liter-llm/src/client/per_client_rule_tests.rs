@@ -321,7 +321,7 @@ async fn dns_cache_and_process_check_stay() {
     let rule = Arc::new(NetworkRule::parse(&[BLOCKED.to_owned()]).expect("rule"));
     let (lookup, _) = ScriptedLookup::fixed(vec![ALLOWED_IP]);
     set_outbound_policy(OutboundPolicy::DenyPrivate);
-    let resolver = outbound_resolver(None, Some(rule), Some(lookup)).expect("a resolver");
+    let resolver = outbound_resolver(None, Some(rule), Some(lookup), &[]).expect("a resolver");
     let result = resolver.resolve("rebind.test".parse().expect("name")).await;
     set_outbound_policy(OutboundPolicy::Off);
     let error = result.err().expect("the process check refuses loopback");

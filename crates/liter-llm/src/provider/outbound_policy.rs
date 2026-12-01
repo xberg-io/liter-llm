@@ -42,6 +42,66 @@ pub fn is_well_known_metadata(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(v4) if WELL_KNOWN_METADATA_V4.contains(&v4))
 }
 
+/// A provider-owned credential endpoint that must stay reachable while an
+/// outbound policy denies private addresses.
+///
+/// The exemption is one exact origin, named for diagnostics. It never becomes a
+/// general allowance for a private address range, and a hostname that merely
+/// resolves to a metadata address does not inherit it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(alef, alef(skip))]
+pub struct TrustedCredentialEndpoint {
+    name: &'static str,
+    origin: Url,
+}
+
+impl TrustedCredentialEndpoint {
+    /// The Azure Instance Metadata Service origin (`http://169.254.169.254`).
+    #[must_use]
+    pub fn azure_imds() -> Self {
+        Self {
+            name: "azure-imds",
+            origin: Url::parse("http://169.254.169.254").expect("the IMDS origin is a valid URL"),
+        }
+    }
+
+    /// The platform-injected Azure App Service or Container Apps identity endpoint.
+    ///
+    /// Returns `None` when `endpoint` is not an absolute http(s) URL without
+    /// credentials, a query or a fragment.
+    #[must_use]
+    pub fn azure_identity_endpoint(endpoint: &str) -> Option<Self> {
+        let origin = Url::parse(endpoint).ok()?;
+        let valid = matches!(origin.scheme(), "http" | "https")
+            && origin.host().is_some()
+            && origin.username().is_empty()
+            && origin.password().is_none()
+            && origin.query().is_none()
+            && origin.fragment().is_none();
+        if !valid {
+            return None;
+        }
+        Some(Self {
+            name: "azure-identity-endpoint",
+            origin,
+        })
+    }
+
+    /// The endpoint's name, for logs and error context.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn matches(&self, url: &Url) -> bool {
+        same_origin(&self.origin, url)
+    }
+
+    fn host(&self) -> Option<&str> {
+        self.origin.host_str()
+    }
+}
+
 /// Controls which upstream URLs the library is allowed to connect to.
 ///
 /// Set once at application startup via [`set_outbound_policy`].  Checked at
@@ -129,6 +189,21 @@ pub fn current_policy() -> OutboundPolicy {
 /// default) when that DNS guarantee is required.
 #[cfg_attr(alef, alef(skip))]
 pub async fn validate_outbound_url(raw_url: &str) -> Result<(), LiterLlmError> {
+    validate_outbound_url_with_trusted(raw_url, &[]).await
+}
+
+/// Validate `raw_url` against the current outbound policy, allowing the exact
+/// origins in `trusted`.
+///
+/// The exemption is scoped to this validation call and to private-address
+/// denial: a caller-supplied trusted origin does not change the process policy,
+/// is not bound to an HTTP client, and does not bypass
+/// [`OutboundPolicy::Allowlist`]. Callers must supply only endpoints they own.
+#[cfg_attr(alef, alef(skip))]
+pub async fn validate_outbound_url_with_trusted(
+    raw_url: &str,
+    trusted: &[TrustedCredentialEndpoint],
+) -> Result<(), LiterLlmError> {
     let policy = current_policy();
     if matches!(policy, OutboundPolicy::Off) {
         return Ok(());
@@ -147,6 +222,18 @@ pub async fn validate_outbound_url(raw_url: &str) -> Result<(), LiterLlmError> {
                 reason: format!("scheme '{other}' is not allowed; only http/https"),
             });
         }
+    }
+
+    // ~keep An allowlist names the complete set of reachable origins, so a
+    // ~keep credential endpoint must be listed there like any other origin.
+    if !matches!(policy, OutboundPolicy::Allowlist(_))
+        && let Some(endpoint) = trusted.iter().find(|endpoint| endpoint.matches(&url))
+    {
+        tracing::debug!(
+            endpoint = endpoint.name(),
+            "allowing a trusted credential endpoint under the outbound policy"
+        );
+        return Ok(());
     }
 
     match policy {
@@ -472,7 +559,9 @@ mod resolver_impl {
 
     use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
-    use super::{GuardedResolver, LiterLlmError, OutboundPolicy, current_policy, is_forbidden};
+    use super::{
+        GuardedResolver, LiterLlmError, OutboundPolicy, TrustedCredentialEndpoint, current_policy, is_forbidden,
+    };
     use crate::provider::network_rule::NetworkRule;
 
     #[derive(Clone)]
@@ -485,6 +574,8 @@ mod resolver_impl {
         cache_ttl: Option<Duration>,
         cache: Arc<Mutex<HashMap<String, DnsCacheEntry>>>,
         lookup: Arc<dyn Resolve>,
+        /// Exact host names of provider-owned credential endpoints.
+        trusted_hosts: Vec<String>,
     }
 
     impl CachedGuardedResolver {
@@ -493,10 +584,15 @@ mod resolver_impl {
         }
 
         fn with_lookup(cache_ttl: Option<Duration>, lookup: Arc<dyn Resolve>) -> Self {
+            Self::with_trusted(cache_ttl, lookup, Vec::new())
+        }
+
+        fn with_trusted(cache_ttl: Option<Duration>, lookup: Arc<dyn Resolve>, trusted_hosts: Vec<String>) -> Self {
             Self {
                 cache_ttl,
                 cache: Arc::new(Mutex::new(HashMap::new())),
                 lookup,
+                trusted_hosts,
             }
         }
     }
@@ -551,11 +647,21 @@ mod resolver_impl {
         cache_ttl: Option<Duration>,
         rule: Option<Arc<NetworkRule>>,
         lookup: Option<Arc<dyn Resolve>>,
+        trusted: &[TrustedCredentialEndpoint],
     ) -> Option<Arc<dyn Resolve>> {
         let inner: Option<Arc<dyn Resolve>> = if !matches!(current_policy(), OutboundPolicy::Off) || cache_ttl.is_some()
         {
             let lookup = lookup.unwrap_or_else(|| Arc::new(SystemLookup));
-            Some(Arc::new(CachedGuardedResolver::with_lookup(cache_ttl, lookup)))
+            let trusted_hosts = trusted
+                .iter()
+                .filter_map(|endpoint| endpoint.host())
+                .map(str::to_ascii_lowercase)
+                .collect();
+            Some(Arc::new(CachedGuardedResolver::with_trusted(
+                cache_ttl,
+                lookup,
+                trusted_hosts,
+            )))
         } else {
             lookup
         };
@@ -618,6 +724,7 @@ mod resolver_impl {
         policy: OutboundPolicy,
         host: &str,
         addrs: &[SocketAddr],
+        trusted_hosts: &[String],
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // DNS only exposes the hostname, so callers must validate the initial
         // URL's full origin separately. Trust private DNS answers only for an
@@ -633,6 +740,15 @@ mod resolver_impl {
                 return Ok(());
             }
             _ => {}
+        }
+
+        // ~keep Only a credential provider's own client installs this list. The exact
+        // ~keep host is exempt from the private-address rule, not any other host, and
+        // ~keep never from an allowlist that names every reachable origin.
+        if !matches!(policy, OutboundPolicy::Allowlist(_))
+            && trusted_hosts.iter().any(|trusted| trusted.eq_ignore_ascii_case(host))
+        {
+            return Ok(());
         }
 
         // ~keep Exempt only a literal well-known metadata address. The hostname form can
@@ -660,7 +776,7 @@ mod resolver_impl {
                 let host = name.as_str().to_string();
 
                 let addrs = resolve_system(&host).await?;
-                validate_addrs(policy, &host, &addrs)?;
+                validate_addrs(policy, &host, &addrs, &[])?;
 
                 let iter: Addrs = Box::new(addrs.into_iter());
                 Ok(iter)
@@ -675,16 +791,17 @@ mod resolver_impl {
             let cache_ttl = self.cache_ttl;
             let cache = Arc::clone(&self.cache);
             let lookup = Arc::clone(&self.lookup);
+            let trusted_hosts = self.trusted_hosts.clone();
 
             Box::pin(async move {
                 if let Some(addrs) = cached_addrs(&cache, cache_ttl, &host) {
-                    validate_addrs(policy, &host, &addrs)?;
+                    validate_addrs(policy, &host, &addrs, &trusted_hosts)?;
                     let iter: Addrs = Box::new(addrs.into_iter());
                     return Ok(iter);
                 }
 
                 let addrs: Vec<SocketAddr> = lookup.resolve(host.parse::<Name>()?).await?.collect();
-                validate_addrs(policy, &host, &addrs)?;
+                validate_addrs(policy, &host, &addrs, &trusted_hosts)?;
                 store_addrs(&cache, cache_ttl, host, addrs.clone());
 
                 let iter: Addrs = Box::new(addrs.into_iter());
@@ -807,7 +924,7 @@ pub(crate) fn configure_rule_client_builder(
     if rule.is_some() || !matches!(current_policy(), OutboundPolicy::Off) {
         builder = builder.no_proxy();
     }
-    if let Some(resolver) = outbound_resolver(dns_cache_ttl, rule, lookup) {
+    if let Some(resolver) = outbound_resolver(dns_cache_ttl, rule, lookup, &[]) {
         builder = builder.dns_resolver(resolver);
     }
     builder
@@ -831,6 +948,43 @@ pub(crate) fn authenticated_outbound_client() -> Result<reqwest::Client, LiterLl
     configure_outbound_client_builder(reqwest::Client::builder(), None)
         .build()
         .map_err(LiterLlmError::from)
+}
+
+/// An outbound client for one credential provider's token or metadata endpoint.
+///
+/// The client applies the process policy with the provider's `trusted` endpoints
+/// exempt, and the calling client's `rule` to every address it connects to, so a
+/// credential request cannot reach an address the owning client refuses.
+/// Redirects are disabled.
+///
+/// `direct` disables proxies regardless of the process policy: the metadata
+/// services must be reached on the host, and a plaintext loopback token request
+/// must not leave it. `timeout` caps the whole exchange, response body included,
+/// when set.
+#[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
+#[cfg_attr(
+    not(feature = "azure-auth"),
+    allow(dead_code, reason = "only the Azure credential providers use it today")
+)]
+pub(crate) fn credential_outbound_client(
+    trusted: &[TrustedCredentialEndpoint],
+    rule: Option<&crate::provider::NetworkRule>,
+    timeout: Option<std::time::Duration>,
+    direct: bool,
+) -> Result<reqwest::Client, LiterLlmError> {
+    crate::ensure_crypto_provider();
+    let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+    if direct || rule.is_some() || !matches!(current_policy(), OutboundPolicy::Off) {
+        builder = builder.no_proxy();
+    }
+    let rule = rule.map(|rule| std::sync::Arc::new(rule.clone()));
+    if let Some(resolver) = resolver_impl::outbound_resolver(None, rule, None, trusted) {
+        builder = builder.dns_resolver(resolver);
+    }
+    if let Some(timeout) = timeout {
+        builder = builder.timeout(timeout);
+    }
+    builder.build().map_err(LiterLlmError::from)
 }
 
 #[cfg(all(any(feature = "native-http", feature = "wasm-http"), not(target_arch = "wasm32")))]
@@ -1230,6 +1384,115 @@ mod tests {
         });
     }
 
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn trusted_credential_endpoint_exempts_only_its_exact_origin() {
+        // ~keep A sibling link-local address, not the well-known metadata literal,
+        // ~keep so only the trusted entry can make it reachable.
+        let trusted =
+            [TrustedCredentialEndpoint::azure_identity_endpoint("http://169.254.169.250").expect("valid endpoint")];
+        set_outbound_policy(OutboundPolicy::DenyPrivate);
+        let allowed =
+            validate_outbound_url_with_trusted("http://169.254.169.250/metadata/identity/oauth2/token", &trusted).await;
+        let sibling =
+            validate_outbound_url_with_trusted("http://169.254.169.251/metadata/identity/oauth2/token", &trusted).await;
+        let other_scheme =
+            validate_outbound_url_with_trusted("https://169.254.169.250/metadata/identity/oauth2/token", &trusted)
+                .await;
+        let untrusted = validate_outbound_url("http://169.254.169.250/metadata/identity/oauth2/token").await;
+        set_outbound_policy(OutboundPolicy::Off);
+
+        allowed.expect("the named credential origin must stay reachable under DenyPrivate");
+        for rejected in [sibling, other_scheme, untrusted] {
+            assert!(
+                matches!(rejected, Err(LiterLlmError::OutboundForbidden { .. })),
+                "only the exact trusted origin may be exempt: {rejected:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn trusted_credential_endpoint_does_not_bypass_allowlist() {
+        let trusted = [TrustedCredentialEndpoint::azure_imds()];
+        let allowlist = vec![Url::parse("https://api.example.com").expect("allowlist origin")];
+        set_outbound_policy(OutboundPolicy::Allowlist(allowlist));
+        let result =
+            validate_outbound_url_with_trusted("http://169.254.169.254/metadata/identity/oauth2/token", &trusted).await;
+        set_outbound_policy(OutboundPolicy::Off);
+
+        assert!(
+            matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
+            "an allowlist names every reachable origin: {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    #[serial(outbound_policy)]
+    async fn trusted_identity_endpoint_matches_host_and_port_exactly() {
+        let trusted = [
+            TrustedCredentialEndpoint::azure_identity_endpoint("http://127.0.0.1:42356/msi/token")
+                .expect("valid identity endpoint"),
+        ];
+        set_outbound_policy(OutboundPolicy::DenyPrivate);
+        let allowed = validate_outbound_url_with_trusted(
+            "http://127.0.0.1:42356/msi/token?api-version=2019-08-01&resource=x",
+            &trusted,
+        )
+        .await;
+        let wrong_port = validate_outbound_url_with_trusted("http://127.0.0.1:42357/msi/token", &trusted).await;
+        let wrong_host = validate_outbound_url_with_trusted("http://127.0.0.2:42356/msi/token", &trusted).await;
+        set_outbound_policy(OutboundPolicy::Off);
+
+        allowed.expect("the exact identity endpoint origin must be reachable");
+        for rejected in [wrong_port, wrong_host] {
+            assert!(
+                matches!(rejected, Err(LiterLlmError::OutboundForbidden { .. })),
+                "a different origin must not inherit the exemption: {rejected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn identity_endpoint_rejects_url_syntax() {
+        for invalid in [
+            "not a url",
+            "ftp://localhost/msi/token",
+            "http://user:password@localhost/msi/token",
+            "http://localhost/msi/token?api-version=2019-08-01",
+        ] {
+            assert!(
+                TrustedCredentialEndpoint::azure_identity_endpoint(invalid).is_none(),
+                "identity endpoint must reject URL syntax: {invalid}"
+            );
+        }
+        assert!(TrustedCredentialEndpoint::azure_identity_endpoint("http://localhost:42356/msi/token").is_some());
+    }
+
+    #[test]
+    #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
+    fn trusted_resolver_exempts_only_listed_hosts() {
+        let private = ["127.0.0.1:42356".parse().expect("loopback")];
+        assert!(
+            resolver_impl::validate_addrs(
+                OutboundPolicy::DenyPrivate,
+                "localhost",
+                &private,
+                &["localhost".to_owned()],
+            )
+            .is_ok()
+        );
+        assert!(
+            resolver_impl::validate_addrs(
+                OutboundPolicy::DenyPrivate,
+                "other-service",
+                &private,
+                &["localhost".to_owned()],
+            )
+            .is_err()
+        );
+    }
+
     #[test]
     #[serial(outbound_policy)]
     fn validate_sync_deny_private_rejects_ula() {
@@ -1410,7 +1673,7 @@ mod tests {
                 "[::1]:8000".parse().expect("loopback IPv6"),
                 "[fe80::2]:8000".parse().expect("link-local IPv6"),
             ];
-            assert!(resolver_impl::validate_addrs(policy, "internal-llm", &addrs).is_ok());
+            assert!(resolver_impl::validate_addrs(policy, "internal-llm", &addrs, &[]).is_ok());
         });
     }
 
@@ -1420,8 +1683,9 @@ mod tests {
         let policy = OutboundPolicy::Allowlist(vec![Url::parse("http://internal-llm:8000").expect("origin")]);
         for host in ["other-service", "internal-llm.attacker.invalid", "internal-llm."] {
             for address in ["172.18.0.2:0", "[fd00::2]:0", "[::1]:0", "169.254.169.254:0"] {
-                let error = resolver_impl::validate_addrs(policy.clone(), host, &[address.parse().expect("address")])
-                    .expect_err("unlisted hostname must not bypass private-address filtering");
+                let error =
+                    resolver_impl::validate_addrs(policy.clone(), host, &[address.parse().expect("address")], &[])
+                        .expect_err("unlisted hostname must not bypass private-address filtering");
                 assert!(matches!(
                     error.downcast_ref::<LiterLlmError>(),
                     Some(LiterLlmError::OutboundForbidden { .. })
@@ -1439,8 +1703,8 @@ mod tests {
             "192.0.2.1:0".parse().expect("reserved address"),
             "[64:ff9b::a9fe:a9fe]:0".parse().expect("NAT64 metadata"),
         ];
-        assert!(resolver_impl::validate_addrs(policy.clone(), "gpu.models.internal", &private).is_ok());
-        assert!(resolver_impl::validate_addrs(policy, "models.internal.attacker.invalid", &private).is_err());
+        assert!(resolver_impl::validate_addrs(policy.clone(), "gpu.models.internal", &private, &[]).is_ok());
+        assert!(resolver_impl::validate_addrs(policy, "models.internal.attacker.invalid", &private, &[]).is_err());
     }
 
     #[test]
@@ -1457,7 +1721,7 @@ mod tests {
             "[2002:a9fe:a9fe::1]:8000".parse().expect("6to4 metadata"),
         ];
         for address in addrs {
-            let error = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "private-service", &[address])
+            let error = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "private-service", &[address], &[])
                 .expect_err("DenyPrivate must reject private DNS results");
             assert!(matches!(
                 error.downcast_ref::<LiterLlmError>(),
@@ -1578,7 +1842,7 @@ mod tests {
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     fn guarded_resolver_rejects_private_connection_address() {
         let addresses = [SocketAddr::from(([127, 0, 0, 1], 443))];
-        let result = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "api.example.com", &addresses);
+        let result = resolver_impl::validate_addrs(OutboundPolicy::DenyPrivate, "api.example.com", &addresses, &[]);
         assert!(
             result.is_err(),
             "connection-time DNS results must reject private addresses"
