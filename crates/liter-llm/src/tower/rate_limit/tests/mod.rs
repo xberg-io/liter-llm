@@ -296,6 +296,38 @@ async fn a_remaining_request_count_is_used_up_by_admission() {
     );
 }
 
+/// A token exhaustion blocks until the token window resets, not the request one.
+#[tokio::test]
+async fn token_exhaustion_uses_the_token_reset() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let headers = quota_headers(&[
+        ("x-ratelimit-limit-requests", "500"),
+        ("x-ratelimit-remaining-requests", "99"),
+        ("x-ratelimit-limit-tokens", "200000"),
+        ("x-ratelimit-remaining-tokens", "0"),
+        ("x-ratelimit-reset-requests", "1s"),
+        ("x-ratelimit-reset-tokens", "6m0s"),
+    ]);
+    observe_provider_headers(store.as_ref(), "gpt-4", &headers, Duration::from_secs(60))
+        .await
+        .expect("the in-memory store cannot fail");
+
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(MockClient::ok()));
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the provider reported no tokens left");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected RateLimited from the learned quota, got {err:?}");
+    };
+    assert!(
+        (359..=360).contains(&retry_after.expect("the reset is reported").as_secs()),
+        "the token block must use the token reset (6m), not the request reset (1s), got {retry_after:?}"
+    );
+}
+
 /// An unusable quota header leaves the local window in charge.
 #[tokio::test]
 async fn an_invalid_quota_header_falls_back_to_the_local_window() {

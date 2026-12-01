@@ -46,6 +46,14 @@ impl CooldownState {
         let remaining = self.cooldown_until?.saturating_duration_since(now);
         (!remaining.is_zero()).then_some(remaining)
     }
+
+    /// Extend the cooldown to `until`, keeping a later existing end.
+    ///
+    /// Several calls can be in flight when the first failure arrives, so a
+    /// later failure with a shorter delay must not cut a provider's wait short.
+    fn extend(&mut self, until: Instant) {
+        self.cooldown_until = Some(self.cooldown_until.map_or(until, |current| current.max(until)));
+    }
 }
 
 /// Tower [`Layer`] that applies a cooldown period after transient errors.
@@ -170,11 +178,16 @@ where
             match inner.call(req).await {
                 Ok(resp) => Ok(resp),
                 Err(e) if e.is_transient() => {
-                    // ~keep `duration` alone is the fallback: an error that carries no
-                    // ~keep delay keeps the fixed cooldown the layer was built with.
-                    let cooldown = e.retry_after().unwrap_or(duration).clamp(min, max);
+                    // ~keep The configured duration is the fallback, unclamped: bounds
+                    // ~keep apply only to a delay the provider supplied.
+                    let cooldown = e.retry_after().map_or(duration, |delay| delay.clamp(min, max));
+                    // ~keep A configured duration near `Duration::MAX` cannot be added to
+                    // ~keep an instant; fall back to the default maximum instead of panicking.
+                    let until = Instant::now()
+                        .checked_add(cooldown)
+                        .unwrap_or_else(|| Instant::now() + DEFAULT_MAX_COOLDOWN);
                     let mut write = state.write().await;
-                    write.cooldown_until = Some(Instant::now() + cooldown);
+                    write.extend(until);
                     Err(e)
                 }
                 Err(e) => Err(e),
@@ -399,6 +412,64 @@ mod tests {
         assert!(
             remaining > 0.05 && remaining <= 0.2,
             "expected the time left from the cooldown end, got {remaining}"
+        );
+    }
+
+    /// The configured duration is not subject to the provider bounds.
+    #[tokio::test]
+    async fn absent_retry_after_keeps_a_duration_outside_the_bounds() {
+        let layer = CooldownLayer::new(Duration::from_secs(60))
+            .with_retry_after_bounds(Duration::from_secs(1), Duration::from_secs(30));
+        let inner = LlmService::new(MockClient::failing_timeout());
+        let mut svc = layer.layer(inner);
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect_err("should fail");
+
+        let err = svc
+            .call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect_err("should be in cooldown");
+        let remaining = rejected_after(&err);
+        assert!(
+            remaining > 55.0,
+            "the configured 60 s must not be clamped to the 30 s provider maximum, got {remaining}"
+        );
+    }
+
+    /// A later failure with a shorter delay keeps the later end.
+    #[test]
+    fn extending_a_cooldown_never_shortens_it() {
+        let now = Instant::now();
+        let mut state = CooldownState { cooldown_until: None };
+        state.extend(now + Duration::from_secs(120));
+        state.extend(now + Duration::from_secs(60));
+        assert_eq!(
+            state.cooldown_until,
+            Some(now + Duration::from_secs(120)),
+            "a concurrent shorter failure must not cut the provider's wait short"
+        );
+    }
+
+    /// A configured duration that cannot be added to an instant does not panic.
+    #[tokio::test]
+    async fn an_overflowing_duration_does_not_panic() {
+        let layer = CooldownLayer::new(Duration::MAX);
+        let inner = LlmService::new(MockClient::failing_timeout());
+        let mut svc = layer.layer(inner);
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect_err("should fail without panicking");
+
+        let err = svc
+            .call(LlmRequest::Chat(chat_req("gpt-4")))
+            .await
+            .expect_err("the bounded fallback still cools the service down");
+        assert!(
+            matches!(err, LiterLlmError::ServiceUnavailable { .. }),
+            "expected a bounded cooldown rather than a panic, got {err:?}"
         );
     }
 

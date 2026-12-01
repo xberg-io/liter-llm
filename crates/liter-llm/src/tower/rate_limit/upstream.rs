@@ -45,11 +45,14 @@ pub struct ProviderQuota {
     pub limit_tokens: Option<u64>,
     /// Tokens the provider has left in its window.
     pub remaining_tokens: Option<u64>,
-    /// How long until the provider's window resets.
+    /// How long until the provider's request window resets.
     ///
     /// Read from the reset headers when they carry a duration (`1s`, `6m0s`).
     /// An RFC 3339 timestamp, which Anthropic sends, is not read here.
-    pub reset: Option<Duration>,
+    pub reset_requests: Option<Duration>,
+    /// How long until the provider's token window resets, which can differ
+    /// from the request window's reset.
+    pub reset_tokens: Option<Duration>,
     /// How long the provider asked the caller to wait, from `Retry-After`.
     pub retry_after: Option<Duration>,
 }
@@ -99,17 +102,18 @@ impl ProviderQuota {
                     "anthropic-ratelimit-input-tokens-remaining",
                 ],
             ),
-            reset: first(
+            reset_requests: first_duration(
+                headers,
+                &["x-ratelimit-reset-requests", "anthropic-ratelimit-requests-reset"],
+            ),
+            reset_tokens: first_duration(
                 headers,
                 &[
-                    "x-ratelimit-reset-requests",
                     "x-ratelimit-reset-tokens",
-                    "anthropic-ratelimit-requests-reset",
                     "anthropic-ratelimit-tokens-reset",
                     "anthropic-ratelimit-input-tokens-reset",
                 ],
-            )
-            .and_then(parse_quota_duration),
+            ),
             retry_after: retry_after(headers),
         };
         (!quota.is_empty()).then_some(quota)
@@ -121,16 +125,24 @@ impl ProviderQuota {
             && self.remaining_requests.is_none()
             && self.limit_tokens.is_none()
             && self.remaining_tokens.is_none()
-            && self.reset.is_none()
+            && self.reset_requests.is_none()
+            && self.reset_tokens.is_none()
             && self.retry_after.is_none()
     }
 }
 
 /// Record the limits `headers` report for `model` in `store`.
 ///
-/// Later admissions for the model respect the report: a provider with no
-/// requests or tokens left rejects until its window resets, and each admitted
-/// request or recorded token uses what is left.
+/// Later admissions for the model respect the report when the store implements
+/// upstream state ([`InMemoryRateLimitStore`](super::InMemoryRateLimitStore)
+/// does): a provider with no requests or tokens left rejects until its window
+/// resets, and each admitted request or recorded token uses what is left.  A
+/// store that keeps the default no-op `observe_upstream` accepts the call
+/// without changing admission.
+///
+/// Successful-response headers reach this function once
+/// [`LlmResponse`](crate::tower::types::LlmResponse) carries them (#519); until
+/// then a caller holding a reply's headers passes them here.
 ///
 /// # Errors
 ///
@@ -182,6 +194,16 @@ fn first<'a>(headers: &'a http::HeaderMap, names: &[&str]) -> Option<&'a str> {
     names
         .iter()
         .find_map(|name| headers.get(*name).and_then(|value| value.to_str().ok()))
+}
+
+/// The first header in `names` whose value parses as a quota duration.
+fn first_duration(headers: &http::HeaderMap, names: &[&str]) -> Option<Duration> {
+    names.iter().find_map(|name| {
+        headers
+            .get(*name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_quota_duration)
+    })
 }
 
 /// Read a provider's `Retry-After`, preferring whole seconds over milliseconds.
@@ -251,7 +273,9 @@ fn parse_quota_duration(value: &str) -> Option<Duration> {
     if !saw_unit || !total.is_finite() || total < 0.0 {
         return None;
     }
-    Some(Duration::from_secs_f64(total).min(MAX_UPSTREAM_WAIT))
+    // ~keep Cap before converting: `from_secs_f64` panics on a value that overflows
+    // ~keep `Duration`, and a header may carry an arbitrarily large finite number.
+    Some(Duration::from_secs_f64(total.min(MAX_UPSTREAM_WAIT.as_secs_f64())))
 }
 
 /// What a provider last reported about one key, and what is left of it.
@@ -264,16 +288,22 @@ pub(super) struct UpstreamWindow {
     remaining_requests: Option<u32>,
     limit_tokens: Option<u64>,
     remaining_tokens: Option<u64>,
-    /// When the reported window resets.
-    reset_at: Option<Instant>,
-    /// When a provider-imposed wait ends, and the cap it names.
-    blocked: Option<(Instant, RateLimitExceeded)>,
+    /// When the reported request window resets.
+    requests_reset_at: Option<Instant>,
+    /// When the reported token window resets, which can differ from the
+    /// request window's reset.
+    tokens_reset_at: Option<Instant>,
+    /// When the reported request allowance is used up.
+    requests_blocked_until: Option<Instant>,
+    /// When the reported token allowance is used up.
+    tokens_blocked_until: Option<Instant>,
+    /// When an explicit `Retry-After` ends.
+    retry_after_until: Option<Instant>,
 }
 
 impl UpstreamWindow {
     /// Apply a provider report.
     pub(super) fn apply(&mut self, quota: ProviderQuota, window: Duration, now: Instant) {
-        let reset_at = Some(now + quota.reset.unwrap_or(window).min(MAX_UPSTREAM_WAIT));
         if let Some(limit) = quota.limit_requests {
             self.limit_requests = Some(limit);
         }
@@ -281,49 +311,35 @@ impl UpstreamWindow {
             self.limit_tokens = Some(limit);
         }
         if let Some(remaining) = quota.remaining_requests {
+            let reset_at = now + quota.reset_requests.unwrap_or(window).min(MAX_UPSTREAM_WAIT);
             self.remaining_requests = Some(remaining);
-            self.reset_at = reset_at;
+            self.requests_reset_at = Some(reset_at);
+            self.requests_blocked_until = (remaining == 0).then_some(reset_at);
         }
         if let Some(remaining) = quota.remaining_tokens {
+            let reset_at = now + quota.reset_tokens.unwrap_or(window).min(MAX_UPSTREAM_WAIT);
             self.remaining_tokens = Some(remaining);
-            self.reset_at = self.reset_at.or(reset_at);
-        }
-        // ~keep The provider reporting capacity supersedes an earlier exhausted
-        // ~keep report; an explicit wait below is then applied on top of it.
-        if quota.remaining_requests.is_some_and(|remaining| remaining > 0)
-            || quota.remaining_tokens.is_some_and(|remaining| remaining > 0)
-        {
-            self.blocked = None;
+            self.tokens_reset_at = Some(reset_at);
+            self.tokens_blocked_until = (remaining == 0).then_some(reset_at);
         }
         if let Some(retry_after) = quota.retry_after {
-            self.block(now + retry_after.min(MAX_UPSTREAM_WAIT), RateLimitExceeded::Upstream);
-        }
-        if quota.remaining_requests == Some(0) {
-            let (until, cap) = (self.reset_or(window, now), self.request_cap());
-            self.block(until, cap);
-        }
-        if quota.remaining_tokens == Some(0) {
-            let (until, cap) = (self.reset_or(window, now), self.token_cap());
-            self.block(until, cap);
+            let until = now + retry_after.min(MAX_UPSTREAM_WAIT);
+            self.retry_after_until = Some(self.retry_after_until.map_or(until, |current| current.max(until)));
         }
     }
 
-    /// Keep the later of the existing and the new block end.
-    pub(super) fn block(&mut self, until: Instant, exceeded: RateLimitExceeded) {
-        let (until, exceeded) = match self.blocked {
-            Some((current, current_cap)) if current > until => (current, current_cap),
-            _ => (until, exceeded),
-        };
-        self.blocked = Some((until, exceeded));
+    /// When the request window resets, falling back to the layer's window.
+    fn requests_reset_or(&self, window: Duration, now: Instant) -> Instant {
+        self.requests_reset_at.unwrap_or(now + window.min(MAX_UPSTREAM_WAIT))
     }
 
-    /// When the reported window resets, falling back to the layer's window.
-    pub(super) fn reset_or(&self, window: Duration, now: Instant) -> Instant {
-        self.reset_at.unwrap_or(now + window.min(MAX_UPSTREAM_WAIT))
+    /// When the token window resets, falling back to the layer's window.
+    fn tokens_reset_or(&self, window: Duration, now: Instant) -> Instant {
+        self.tokens_reset_at.unwrap_or(now + window.min(MAX_UPSTREAM_WAIT))
     }
 
     /// The cap a request rejection names.
-    pub(super) fn request_cap(&self) -> RateLimitExceeded {
+    fn request_cap(&self) -> RateLimitExceeded {
         self.limit_requests
             .map_or(RateLimitExceeded::Upstream, |limit| RateLimitExceeded::Requests {
                 limit,
@@ -331,26 +347,39 @@ impl UpstreamWindow {
     }
 
     /// The cap a token rejection names.
-    pub(super) fn token_cap(&self) -> RateLimitExceeded {
+    fn token_cap(&self) -> RateLimitExceeded {
         self.limit_tokens
             .map_or(RateLimitExceeded::Upstream, |limit| RateLimitExceeded::Tokens { limit })
     }
 
     /// Forget an elapsed reset and an expired block.
     pub(super) fn refresh(&mut self, now: Instant) {
-        if self.blocked.is_some_and(|(until, _)| now >= until) {
-            self.blocked = None;
+        if self.retry_after_until.is_some_and(|until| now >= until) {
+            self.retry_after_until = None;
         }
-        if self.reset_at.is_some_and(|reset| now >= reset) {
-            self.reset_at = None;
+        if self.requests_reset_at.is_some_and(|reset| now >= reset) {
+            self.requests_reset_at = None;
             self.remaining_requests = None;
+            self.requests_blocked_until = None;
+        }
+        if self.tokens_reset_at.is_some_and(|reset| now >= reset) {
+            self.tokens_reset_at = None;
             self.remaining_tokens = None;
+            self.tokens_blocked_until = None;
         }
     }
 
     /// The rejection this report imposes, with the cap it names.
+    ///
+    /// With several blocks active the latest end wins, naming the dimension it
+    /// belongs to; an explicit wait names [`RateLimitExceeded::Upstream`].
     pub(super) fn rejection(&self, now: Instant) -> Option<(RateLimitExceeded, Duration)> {
-        let (until, exceeded) = self.blocked?;
+        let candidates = [
+            self.retry_after_until.map(|until| (until, RateLimitExceeded::Upstream)),
+            self.requests_blocked_until.map(|until| (until, self.request_cap())),
+            self.tokens_blocked_until.map(|until| (until, self.token_cap())),
+        ];
+        let (until, exceeded) = candidates.into_iter().flatten().max_by_key(|(until, _)| *until)?;
         let remaining = until.saturating_duration_since(now);
         (!remaining.is_zero()).then_some((exceeded, remaining))
     }
@@ -364,8 +393,7 @@ impl UpstreamWindow {
         if *remaining != 0 {
             return;
         }
-        let (until, cap) = (self.reset_or(window, now), self.request_cap());
-        self.block(until, cap);
+        self.requests_blocked_until = Some(self.requests_reset_or(window, now));
     }
 
     /// Use `tokens` of what the provider reported.
@@ -377,8 +405,7 @@ impl UpstreamWindow {
         if *remaining != 0 {
             return;
         }
-        let (until, cap) = (self.reset_or(window, now), self.token_cap());
-        self.block(until, cap);
+        self.tokens_blocked_until = Some(self.tokens_reset_or(window, now));
     }
 }
 
@@ -490,7 +517,8 @@ mod tests {
         assert_eq!(quota.remaining_requests, Some(12));
         assert_eq!(quota.limit_tokens, Some(200_000));
         assert_eq!(quota.remaining_tokens, Some(1_500));
-        assert_eq!(quota.reset, Some(Duration::from_secs(360)));
+        assert_eq!(quota.reset_requests, Some(Duration::from_secs(360)));
+        assert_eq!(quota.reset_tokens, None);
         assert_eq!(quota.retry_after, None);
     }
 
@@ -508,7 +536,8 @@ mod tests {
         assert_eq!(quota.remaining_requests, Some(0));
         assert_eq!(quota.limit_tokens, Some(400_000));
         assert_eq!(quota.remaining_tokens, Some(2_500));
-        assert_eq!(quota.reset, Some(Duration::from_secs(30)));
+        assert_eq!(quota.reset_requests, Some(Duration::from_secs(30)));
+        assert_eq!(quota.reset_tokens, None);
     }
 
     #[test]
@@ -541,6 +570,25 @@ mod tests {
     fn a_hostile_reset_is_clamped() {
         let quota = ProviderQuota::from_headers(&headers(&[("x-ratelimit-reset-requests", "1000h")]))
             .expect("the header is a duration");
-        assert_eq!(quota.reset, Some(MAX_UPSTREAM_WAIT));
+        assert_eq!(quota.reset_requests, Some(MAX_UPSTREAM_WAIT));
+    }
+
+    #[test]
+    fn an_astronomically_large_reset_is_clamped_without_panicking() {
+        let quota =
+            ProviderQuota::from_headers(&headers(&[("x-ratelimit-reset-requests", "99999999999999999999999s")]))
+                .expect("the header is a duration");
+        assert_eq!(quota.reset_requests, Some(MAX_UPSTREAM_WAIT));
+    }
+
+    #[test]
+    fn request_and_token_resets_are_kept_apart() {
+        let quota = ProviderQuota::from_headers(&headers(&[
+            ("x-ratelimit-reset-requests", "1s"),
+            ("x-ratelimit-reset-tokens", "6m0s"),
+        ]))
+        .expect("the headers carry resets");
+        assert_eq!(quota.reset_requests, Some(Duration::from_secs(1)));
+        assert_eq!(quota.reset_tokens, Some(Duration::from_secs(360)));
     }
 }
