@@ -2,6 +2,8 @@ name: CI Wasm
 
 # ~keep The path filters match ci-rust.yaml: this workflow reads the same inputs (sources,
 # lockfile, toolchain pin, cargo config, mise tasks) and adds its own file.
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -15,18 +17,7 @@ on:
       - mise.lock
       - mise-tasks/**
       - .github/workflows/ci-wasm.yaml
-  pull_request:
-    branches: [main]
-    paths:
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - .cargo/**
-      - mise.toml
-      - mise.lock
-      - mise-tasks/**
-      - .github/workflows/ci-wasm.yaml
+
   workflow_dispatch:
 
 concurrency:

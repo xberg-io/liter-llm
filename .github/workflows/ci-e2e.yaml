@@ -1,5 +1,7 @@
 name: CI E2E
 
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -30,35 +32,7 @@ on:
       - mise.lock
       - mise-tasks/**
       - .github/workflows/ci-e2e.yaml
-  pull_request:
-    branches: [main]
-    paths:
-      - crates/**
-      - packages/**
-      - e2e/**
-      - fixtures/**
-      - scripts/tests/test_python_content_accessors.py
-      - scripts/tests/test_python_stub_matches_reply.py
-      - scripts/tests/test_python_blocked_networks.py
-      - schemas/**
-      - Cargo.toml
-      - Cargo.lock
-      - alef.toml
-      - pyproject.toml
-      - uv.lock
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - Gemfile
-      - Gemfile.lock
-      - composer.json
-      - composer.lock
-      - go.mod
-      - go.sum
-      - mise.toml
-      - mise.lock
-      - mise-tasks/**
-      - .github/workflows/ci-e2e.yaml
+
   workflow_dispatch:
 
 concurrency:

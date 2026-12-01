@@ -1,5 +1,7 @@
 name: CI Lint
 
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -7,12 +9,7 @@ on:
       - "README.md"
       - "CHANGELOG.md"
       - "LICENSE*"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "CHANGELOG.md"
-      - "LICENSE*"
+
   workflow_dispatch:
 
 concurrency:

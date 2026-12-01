@@ -9,6 +9,8 @@ name: CI Rust
 # Still unlisted, deliberately: `fixtures/**`, `packages/**`, `e2e/**`, `test_apps/**`
 # are also `alef verify` inputs/outputs, but adding them would start this 60-minute
 # matrix on every generated-file edit -- ci-e2e.yaml covers those paths instead.
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
   push:
     branches: [main]
@@ -25,21 +27,7 @@ on:
       - mise.lock
       - mise-tasks/**
       - .github/workflows/ci-rust.yaml
-  pull_request:
-    branches: [main]
-    paths:
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - rustfmt.toml
-      - rust-toolchain.toml
-      - .cargo/**
-      - deny.toml
-      - alef.toml
-      - mise.toml
-      - mise.lock
-      - mise-tasks/**
-      - .github/workflows/ci-rust.yaml
+
   workflow_dispatch:
 
 concurrency:

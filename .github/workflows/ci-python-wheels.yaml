@@ -3,8 +3,10 @@ name: CI Python Wheels
 # ~keep Builds every Python wheel the release builds, including the Intel macOS wheel that is
 # cross-built on the arm64 runner, and runs the platform and architecture check on each. The
 # job calls the same workflow the release calls and holds no registry credentials.
+# ~keep Build workflows run on `main` only: the runner queue cannot absorb a run per PR.
+# ~keep PRs are verified locally plus CodeRabbit and land as one squashed commit.
 on:
-  pull_request:
+  push:
     branches: [main]
     paths:
       - "packages/python/**"
