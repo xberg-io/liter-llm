@@ -184,6 +184,9 @@ pub(crate) fn resolve_policy(policy: Option<&OutboundPolicy>) -> OutboundPolicy 
     policy.cloned().unwrap_or_else(current_policy)
 }
 
+// ~keep Every caller is a native-only validation or resolver path, so a wasm build
+// ~keep compiles this and none of its uses.
+#[allow(dead_code)]
 fn policy_is_active(policy: Option<&OutboundPolicy>) -> bool {
     match policy {
         Some(policy) => !matches!(policy, OutboundPolicy::Off),

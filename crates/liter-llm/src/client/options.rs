@@ -146,6 +146,7 @@ impl CallOptions {
     }
 
     /// Take the idempotency key, leaving everything else in place.
+    #[cfg(feature = "tower")]
     pub(crate) fn take_idempotency_key(&mut self) -> Option<String> {
         self.idempotency_key.take()
     }

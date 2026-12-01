@@ -57,6 +57,7 @@ fn pricing_for(source: Option<&dyn PricingSource>, model: &str) -> Option<ModelP
 ///
 /// A row whose [`ModelPricing::price_known`] is `Some(false)` resolves to no
 /// price, the same unknown-cost result as a catalog miss.
+#[cfg(feature = "tower")]
 pub(crate) fn model_is_priced(source: Option<&dyn PricingSource>, model: &str) -> bool {
     pricing_for(source, model).is_some_and(|pricing| pricing.price_known != Some(false))
 }
