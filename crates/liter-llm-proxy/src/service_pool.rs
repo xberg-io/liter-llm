@@ -124,16 +124,17 @@ impl ServicePool {
     /// guardrail failure is deliberately fatal — see
     /// [`crate::guardrail::build_registry`].
     pub fn from_config(config: &ProxyConfig, usage_sink: Option<Arc<dyn UsageSinkErased>>) -> Result<Self, String> {
-        Self::from_config_with_hooks(config, usage_sink, &[], &[], None)
+        Self::from_config_with_hooks(config, usage_sink, &[], None)
     }
 
     /// Build a pool with embedder-supplied stack hooks.
     ///
-    /// `layers` apply to every model group; `layers_for` applies only to the
-    /// group whose name matches. Each hook wraps the assembled stack outside
-    /// `CacheStateLayer` (see [`build_service_stack`]), in registration order,
-    /// so the last registered hook is outermost. `client_factory` replaces
-    /// [`build_client`] for every `[[models]]` entry.
+    /// `layers` is one registration-ordered list: an entry with `None` applies
+    /// to every model group, an entry with `Some(name)` only to the group whose
+    /// name matches. Each hook wraps the assembled stack outside
+    /// `CacheStateLayer` (see [`build_service_stack`]); later entries wrap
+    /// earlier ones, so the last applicable entry is outermost. `client_factory`
+    /// replaces [`build_client`] for every `[[models]]` entry.
     ///
     /// # Errors
     ///
@@ -142,8 +143,7 @@ impl ServicePool {
     pub(crate) fn from_config_with_hooks(
         config: &ProxyConfig,
         usage_sink: Option<Arc<dyn UsageSinkErased>>,
-        layers: &[LayerHook],
-        layers_for: &[(String, LayerHook)],
+        layers: &[(Option<String>, LayerHook)],
         client_factory: Option<&ClientFactory>,
     ) -> Result<Self, String> {
         // ~keep Built first, before any client or routing setup: a rejected guardrail
@@ -198,12 +198,8 @@ impl ServicePool {
 
             let model_hooks: Vec<&LayerHook> = layers
                 .iter()
-                .chain(
-                    layers_for
-                        .iter()
-                        .filter(|(model, _)| model == name)
-                        .map(|(_, hook)| hook),
-                )
+                .filter(|(model, _)| model.as_deref().is_none_or(|target| target == name))
+                .map(|(_, hook)| hook)
                 .collect();
             let svc = build_service_stack(config, base, usage_sink.clone(), &shared, &model_hooks);
 

@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ProxyServer::with_layer` and `with_layer_for` wrap any Tower layer outside every model's cache state, `with_secret_manager` registers a secret backend under a scheme and resolves model, alias and classifier API keys through it at startup, `with_service_factory` replaces model client construction, and `into_router` returns the router plus its `BackgroundTasks` so the embedder owns the listener (#558).
 - Azure managed identity, workload identity and certificate credential providers, plus a configurable authority host for sovereign clouds (#562).
 - `LiterLlmError::upstream` keeps an HTTP reply's status, provider name, error `code` and `type`, request id, headers and a bounded, redacted body, so an operator can log the provider's own error and quote its request id (#545). A 408 is the exception: it stays the message-only `Timeout`, so `upstream()` returns `None` and only `status_code()` reports the status.
-- `ProxyServer::with_layer` and `with_layer_for` wrap any Tower layer outside every model's cache state, `with_secret_manager` registers a secret backend under a scheme, `with_service_factory` replaces model client construction, and `into_router` returns the router plus its `BackgroundTasks` so the embedder owns the listener (#558).
 - `ProxyServer::with_readiness_probe` registers embedder readiness probes that `/readyz` runs alongside the built-in ones, and `[server].drain_delay_secs` keeps the listener accepting after the first shutdown signal (#534).
 - `LlmRequest::with_context` carries a `TenantContext` — tenant, user, API key id and application attributes — shared behind an `Arc` so cloning is cheap, and `UsageEvent` reports the context's `user_id` and `api_key_id`; the proxy builds it from the authenticated key on the HTTP and MCP paths (#520).
 - Tower rate limiting learns the provider's own limits: `CooldownLayer` ends a cooldown at the error's `Retry-After`, bounded by `CooldownLayer::with_retry_after_bounds`; `ModelRateLimitLayer` records the delay of failed calls, including a rate-limit event inside a stream; and `RateLimitStore::observe_upstream` with `observe_provider_headers` reads the `x-ratelimit-*` and `anthropic-ratelimit-*` quota families. `ModelRateLimitLayer` does not call `observe_provider_headers` itself yet: reading successful replies needs response headers on `LlmResponse` (#519), so until then a caller holding them passes them to the store, whose next admission is rejected before the provider answers 429 again (#560).
@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- File and etcd config watch provider tasks now exit when their config receiver drops, releasing the OS watcher or etcd stream after `BackgroundTasks::shutdown` instead of leaking until the next event (#558).
 - `/health/readiness` and `/readyz` now return 503 as soon as the proxy starts draining, and the listener stays open for `[server].drain_delay_secs` (default 0) before graceful shutdown begins, so a load balancer can observe the change instead of only seeing connection errors (#534).
 - Cache keys cover every output-affecting chat request field, and cache keys and idempotency body hashes are derived with SHA-256 instead of ahash; persisted cache and idempotency entries miss once after this upgrade (#521, #529).
 - Carry Gemini 3 function-call `thoughtSignature`s outside the tool-call id: the id stays short enough for other providers, and the signature still goes back on replay (#541).

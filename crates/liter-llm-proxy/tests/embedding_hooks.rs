@@ -17,7 +17,8 @@ use liter_llm::tower::types::{LlmRequest, LlmRequestKind, LlmResponse};
 use liter_llm::types::EmbeddingInput;
 use liter_llm_proxy::ProxyServer;
 use liter_llm_proxy::config::{ModelEntry, ProxyConfig};
-use wiremock::matchers::{method, path};
+use liter_llm_proxy::secrets::EnvVarSecretManager;
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const EMBEDDING_RESPONSE: &str = r#"{"object":"list","data":[{"object":"embedding","embedding":[0.1,0.2,0.3],"index":0}],"model":"provider-model","usage":{"prompt_tokens":5,"total_tokens":5}}"#;
@@ -25,6 +26,12 @@ const EMBEDDING_RESPONSE: &str = r#"{"object":"list","data":[{"object":"embeddin
 /// Build a config whose `test-model` points at `upstream`. Outbound SSRF
 /// policy is off because the mock listens on loopback.
 fn config_for(upstream: &str) -> ProxyConfig {
+    config_with_api_key(upstream, "sk-upstream")
+}
+
+/// Like [`config_for`], with an explicit `api_key` (a secret reference in the
+/// resolution test).
+fn config_with_api_key(upstream: &str, api_key: &str) -> ProxyConfig {
     ProxyConfig::from_toml_str(&format!(
         r#"
 [general]
@@ -36,7 +43,7 @@ outbound_policy = "off"
 [[models]]
 name = "test-model"
 provider_model = "openai/gpt-4o"
-api_key = "sk-upstream"
+api_key = "{api_key}"
 base_url = "{upstream}"
 "#
     ))
@@ -134,6 +141,58 @@ where
             }
             Ok(response)
         })
+    }
+}
+
+/// Records the order in which nested layers see a request.
+#[derive(Clone)]
+struct OrderHook {
+    label: &'static str,
+    order: Arc<Mutex<Vec<&'static str>>>,
+}
+
+impl OrderHook {
+    fn new(label: &'static str, order: Arc<Mutex<Vec<&'static str>>>) -> Self {
+        Self { label, order }
+    }
+}
+
+impl<S> Layer<S> for OrderHook {
+    type Service = OrderService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        OrderService {
+            inner,
+            label: self.label,
+            order: Arc::clone(&self.order),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct OrderService<S> {
+    inner: S,
+    label: &'static str,
+    order: Arc<Mutex<Vec<&'static str>>>,
+}
+
+impl<S> Service<LlmRequest> for OrderService<S>
+where
+    S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = LlmResponse;
+    type Error = LiterLlmError;
+    type Future = Pin<Box<dyn Future<Output = Result<LlmResponse, LiterLlmError>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, request: LlmRequest) -> Self::Future {
+        self.order.lock().expect("lock poisoned").push(self.label);
+        let mut inner = self.inner.clone();
+        Box::pin(async move { inner.call(request).await })
     }
 }
 
@@ -267,6 +326,32 @@ base_url = "{url}"
 }
 
 #[tokio::test]
+async fn mixed_layer_registration_order_is_preserved() {
+    let upstream = MockServer::start().await;
+    mount_embeddings(&upstream).await;
+
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (router, _tasks) = ProxyServer::new(config_for(&upstream.uri()))
+        .with_layer_for("test-model", OrderHook::new("per-model", Arc::clone(&order)))
+        .with_layer(OrderHook::new("global", Arc::clone(&order)))
+        .into_router()
+        .await
+        .expect("router must build");
+
+    let response = router
+        .oneshot(embedding_request("test-model", "original input"))
+        .await
+        .expect("router must answer");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    assert_eq!(
+        order.lock().expect("lock poisoned").as_slice(),
+        ["global", "per-model"],
+        "the layer registered last must be outermost even across with_layer/with_layer_for"
+    );
+}
+
+#[tokio::test]
 async fn with_service_factory_builds_every_model_client() {
     let upstream = MockServer::start().await;
     mount_embeddings(&upstream).await;
@@ -298,6 +383,58 @@ async fn with_service_factory_builds_every_model_client() {
         builds.load(Ordering::SeqCst),
         1,
         "the factory must replace the default client builder for the configured model"
+    );
+}
+
+#[tokio::test]
+async fn with_secret_manager_resolves_the_model_api_key() {
+    const VAR: &str = "LITER_TEST_MODEL_KEY_558";
+    const VALUE: &str = "resolved-upstream-key";
+    // ~keep SAFETY: the variable name is unique to this test, so parallel tests cannot collide.
+    unsafe {
+        std::env::set_var(VAR, VALUE);
+    }
+
+    let upstream = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/embeddings"))
+        .and(header("authorization", format!("Bearer {VALUE}")))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(EMBEDDING_RESPONSE, "application/json"))
+        .mount(&upstream)
+        .await;
+
+    let (router, _tasks) = ProxyServer::new(config_with_api_key(&upstream.uri(), &format!("custom://{VAR}")))
+        .with_secret_manager("custom", Arc::new(EnvVarSecretManager::new()))
+        .into_router()
+        .await
+        .expect("router must build");
+
+    let response = router
+        .oneshot(embedding_request("test-model", "original input"))
+        .await
+        .expect("router must answer");
+    let status = response.status();
+    let _ = Body::new(response.into_body()).collect().await.expect("body");
+    // ~keep SAFETY: clean up the test-only env var before any assertion can panic.
+    unsafe {
+        std::env::remove_var(VAR);
+    }
+
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the model client must authenticate with the resolved key, not the custom:// reference"
+    );
+    let received = upstream.received_requests().await.expect("wiremock records requests");
+    assert_eq!(received.len(), 1, "exactly one upstream request");
+    let authorization = received[0]
+        .headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok());
+    assert_eq!(
+        authorization,
+        Some(format!("Bearer {VALUE}").as_str()),
+        "the upstream must receive the resolved secret, never the custom:// reference"
     );
 }
 

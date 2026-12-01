@@ -64,8 +64,7 @@ pub struct ProxyServer {
     usage_sink: Option<Arc<dyn liter_llm::observability::UsageSinkErased>>,
     readiness_probes: Vec<Arc<dyn ReadinessProbe>>,
     secret_managers: Vec<(String, Arc<dyn secrets::SecretManager>)>,
-    layers: Vec<LayerHook>,
-    layers_for: Vec<(String, LayerHook)>,
+    layers: Vec<(Option<String>, LayerHook)>,
     service_factory: Option<Arc<ClientFactory>>,
 }
 
@@ -81,7 +80,6 @@ impl ProxyServer {
             readiness_probes: Vec::new(),
             secret_managers: Vec::new(),
             layers: Vec::new(),
-            layers_for: Vec::new(),
             service_factory: None,
         }
     }
@@ -159,15 +157,15 @@ impl ProxyServer {
         L::Service: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Clone + Send + 'static,
         <L::Service as Service<LlmRequest>>::Future: Send + 'static,
     {
-        self.layers.push(erase_layer(layer));
+        self.layers.push((None, erase_layer(layer)));
         self
     }
 
     /// Apply a Tower [`Layer`] to the service stack of one model only.
     ///
-    /// `model` is the name from `[[models]]`, not the provider model. Layers
-    /// registered here sit at the same position as [`Self::with_layer`] and
-    /// wrap them; an unknown model name is ignored.
+    /// `model` is the name from `[[models]]`, not the provider model. The
+    /// layer joins the same registration-ordered chain as [`Self::with_layer`]
+    /// and is skipped for every other model; an unknown model name is ignored.
     #[must_use]
     pub fn with_layer_for<L>(mut self, model: impl Into<String>, layer: L) -> Self
     where
@@ -175,7 +173,7 @@ impl ProxyServer {
         L::Service: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Clone + Send + 'static,
         <L::Service as Service<LlmRequest>>::Future: Send + 'static,
     {
-        self.layers_for.push((model.into(), erase_layer(layer)));
+        self.layers.push((Some(model.into()), erase_layer(layer)));
         self
     }
 
@@ -291,12 +289,21 @@ impl ProxyServer {
         // ~keep handed to the config watcher, which hot-reloads both on every valid
         // ~keep config change: `key_store` revokes/rotates keys, `service_pool`
         // ~keep refreshes per-key rpm/tpm/budget limits (see issue #69).
+        let secret_registry = Arc::new(build_secret_registry(&self.secret_managers));
+
+        // ~keep Resolve `scheme://` model keys before any client is built, into a
+        // ~keep copy: the built clients carry the value while the stored config keeps
+        // ~keep only the reference.
+        let mut effective_config = self.config.clone();
+        resolve_api_keys(&mut effective_config, &secret_registry)
+            .await
+            .map_err(ProxyServerError::Config)?;
+
         let service_pool = Arc::new(
             service_pool::ServicePool::from_config_with_hooks(
-                &self.config,
+                &effective_config,
                 self.usage_sink.clone(),
                 &self.layers,
-                &self.layers_for,
                 self.service_factory.as_deref(),
             )
             .map_err(ProxyServerError::Config)?,
@@ -348,8 +355,6 @@ impl ProxyServer {
                 );
             }
         }
-
-        let secret_registry = Arc::new(build_secret_registry(&self.secret_managers));
 
         let key_resolver: Arc<dyn liter_llm::tenant::KeyResolver> = self
             .key_resolver_override
@@ -453,6 +458,49 @@ fn build_secret_registry(overrides: &[(String, Arc<dyn secrets::SecretManager>)]
         builder = builder.register(scheme.clone(), Arc::clone(manager));
     }
     builder.default_backend(env).build()
+}
+
+/// Resolve every `scheme://` model, alias and classifier key through
+/// `registry`.
+///
+/// Runs before any client is built, so the client carries the resolved value
+/// while the stored configuration keeps only the reference. A value that is not
+/// a secret reference passes through unchanged. Errors name the config entry,
+/// never the secret value.
+async fn resolve_api_keys(config: &mut ProxyConfig, registry: &secrets::SecretManagerRegistry) -> Result<(), String> {
+    for model in &mut config.models {
+        if let Some(api_key) = model.api_key.as_deref() {
+            let resolved = registry
+                .resolve_api_key(api_key)
+                .await
+                .map_err(|e| format!("failed to resolve api_key for model '{}': {e}", model.name))?;
+            model.api_key = Some(resolved);
+        }
+    }
+
+    for alias in &mut config.aliases {
+        if let Some(api_key) = alias.api_key.as_deref() {
+            let resolved = registry
+                .resolve_api_key(api_key)
+                .await
+                .map_err(|e| format!("failed to resolve api_key for alias '{}': {e}", alias.pattern))?;
+            alias.api_key = Some(resolved);
+        }
+    }
+
+    if let Some(config::RoutingConfig::Semantic {
+        classifier: config::ClassifierConfig::Embedding {
+            api_key: Some(api_key), ..
+        },
+    }) = &mut config.routing
+    {
+        *api_key = registry
+            .resolve_api_key(api_key)
+            .await
+            .map_err(|e| format!("failed to resolve routing.classifier api_key: {e}"))?;
+    }
+
+    Ok(())
 }
 
 /// Parse the configured host and port into a socket address.
