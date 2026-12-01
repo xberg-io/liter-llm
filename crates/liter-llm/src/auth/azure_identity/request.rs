@@ -39,14 +39,23 @@ pub(crate) async fn send_auth_request(
     Ok((status, headers, String::from_utf8_lossy(&body).into_owned()))
 }
 
+/// The client guards that apply to a credential exchange.
+pub(super) struct EndpointGuards<'a> {
+    /// The calling client's blocked networks.
+    pub rule: Option<&'a crate::provider::NetworkRule>,
+    /// The calling client's own outbound policy, when it sets one.
+    pub policy: Option<&'a std::sync::Arc<crate::provider::OutboundPolicy>>,
+}
+
 pub(super) fn outbound_client(
     trusted: &[TrustedCredentialEndpoint],
     override_client: Option<&reqwest::Client>,
-    rule: Option<&crate::provider::NetworkRule>,
+    guards: EndpointGuards<'_>,
     direct: bool,
     timeout: Duration,
     endpoint_is_literal: bool,
 ) -> Result<reqwest::Client, LiterLlmError> {
+    let EndpointGuards { rule, policy } = guards;
     match override_client {
         Some(client) => {
             // ~keep A built client carries the resolver that checks a caller's blocked
@@ -64,7 +73,7 @@ pub(super) fn outbound_client(
             // ~keep A caller-supplied transport keeps its own deadline and proxies.
             Ok(client.clone())
         }
-        None => crate::provider::credential_outbound_client(trusted, rule, Some(timeout), direct),
+        None => crate::provider::credential_outbound_client(trusted, rule, Some(timeout), direct, policy),
     }
 }
 

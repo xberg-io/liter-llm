@@ -41,12 +41,13 @@
 //!     .build();
 //! ```
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use secrecy::SecretString;
 use tokio::sync::RwLock;
 
-use super::{Credential, CredentialProvider};
+use super::{Credential, CredentialContext, CredentialProvider};
 use crate::client::BoxFuture;
 use crate::error::LiterLlmError;
 
@@ -98,6 +99,8 @@ pub struct VertexAdcCredentialProvider {
     /// Overridable metadata server base URL (set to the real 169.254.169.254
     /// address in production; injected during tests to point at a mock server).
     metadata_token_url: String,
+    /// The endpoint is the fixed link-local metadata URL, so it keeps its
+    /// private-address exemption; it is still checked against an allowlist.
     trusted_metadata_url: bool,
     /// When `false`, skip the `gcp_auth` fallback path.  Used in tests to
     /// exercise the error path without triggering real ADC discovery.
@@ -129,8 +132,8 @@ impl VertexAdcCredentialProvider {
             trusted_metadata_url: true,
             use_gcp_auth_fallback: true,
             cached: RwLock::new(None),
-            // ~keep Vertex ADC must reach the link-local GCP metadata service. It is the explicit
-            // ~keep trusted exception to the provider outbound policy, not a caller-controlled URL.
+            // ~keep Vertex ADC must reach the link-local GCP metadata service. The fixed address
+            // ~keep keeps its private-address exemption, not an exemption from an allowlist.
             http_client: None,
         }
     }
@@ -191,14 +194,21 @@ impl VertexAdcCredentialProvider {
     ///
     /// Returns `None` when the metadata server is not reachable (i.e. we are
     /// not running on GCP) so the caller can fall back to ADC discovery.
-    async fn fetch_from_metadata_server(&self) -> Result<Option<CachedToken>, LiterLlmError> {
-        if !self.trusted_metadata_url {
-            crate::provider::validate_outbound_url(&self.metadata_token_url).await?;
-        }
+    ///
+    /// The fixed endpoint is exempt from the private-address rule, not from an
+    /// [`OutboundPolicy::Allowlist`](crate::provider::OutboundPolicy::Allowlist):
+    /// an allowlist that omits its origin refuses the request, a caller override
+    /// included.
+    async fn fetch_from_metadata_server(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Option<CachedToken>, LiterLlmError> {
+        crate::provider::validate_outbound_url_for(&self.metadata_token_url, policy.map(|policy| policy.as_ref()))
+            .await?;
         let http_client = match &self.http_client {
             Some(client) => client.clone(),
             None if self.trusted_metadata_url => metadata_http_client()?,
-            None => crate::provider::authenticated_outbound_client()?,
+            None => crate::provider::authenticated_outbound_client_for(policy)?,
         };
         let response = http_client
             .get(&self.metadata_token_url)
@@ -251,8 +261,14 @@ impl VertexAdcCredentialProvider {
     /// This covers: `GOOGLE_APPLICATION_CREDENTIALS` file,
     /// `~/.config/gcloud/application_default_credentials.json`, metadata server
     /// (second attempt), and `gcloud auth print-access-token`.
-    async fn fetch_from_gcp_auth(&self) -> Result<CachedToken, LiterLlmError> {
-        if !matches!(crate::provider::current_policy(), crate::provider::OutboundPolicy::Off) {
+    async fn fetch_from_gcp_auth(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedToken, LiterLlmError> {
+        if !matches!(
+            crate::provider::resolve_policy(policy.map(|policy| policy.as_ref())),
+            crate::provider::OutboundPolicy::Off
+        ) {
             return Err(LiterLlmError::OutboundForbidden {
                 url: "gcp-auth://adc-fallback".into(),
                 reason: "gcp_auth fallback transport cannot enforce the active outbound policy".into(),
@@ -284,14 +300,17 @@ impl VertexAdcCredentialProvider {
     }
 
     /// Fetch a fresh token, preferring the metadata server over gcp_auth ADC.
-    async fn fetch_token(&self) -> Result<CachedToken, LiterLlmError> {
-        if let Some(cached) = self.fetch_from_metadata_server().await? {
+    async fn fetch_token(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedToken, LiterLlmError> {
+        if let Some(cached) = self.fetch_from_metadata_server(policy).await? {
             return Ok(cached);
         }
 
         if self.use_gcp_auth_fallback {
             tracing::debug!("metadata server not available; trying gcp_auth ADC discovery");
-            self.fetch_from_gcp_auth().await
+            self.fetch_from_gcp_auth(policy).await
         } else {
             Err(LiterLlmError::Authentication {
                 message: "Vertex AI ADC: metadata server unavailable and gcp_auth fallback is disabled".into(),
@@ -299,6 +318,37 @@ impl VertexAdcCredentialProvider {
                 upstream: None,
             })
         }
+    }
+
+    async fn resolve_with(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Credential, LiterLlmError> {
+        {
+            let guard = self.cached.read().await;
+            if let Some(ref cached) = *guard
+                && cached.is_valid()
+            {
+                tracing::debug!("returning cached Vertex AI ADC token");
+                return Ok(Credential::BearerToken(cached.token.clone()));
+            }
+        }
+
+        let mut guard = self.cached.write().await;
+
+        // ~keep Double-check after write-lock acquisition to avoid duplicate token fetches.
+        if let Some(ref cached) = *guard
+            && cached.is_valid()
+        {
+            tracing::debug!("returning cached Vertex AI ADC token (post-lock check)");
+            return Ok(Credential::BearerToken(cached.token.clone()));
+        }
+
+        let fresh = self.fetch_token(policy).await?;
+        let token = fresh.token.clone();
+        *guard = Some(fresh);
+
+        Ok(Credential::BearerToken(token))
     }
 }
 
@@ -322,33 +372,11 @@ impl Default for VertexAdcCredentialProvider {
 
 impl CredentialProvider for VertexAdcCredentialProvider {
     fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(async move {
-            {
-                let guard = self.cached.read().await;
-                if let Some(ref cached) = *guard
-                    && cached.is_valid()
-                {
-                    tracing::debug!("returning cached Vertex AI ADC token");
-                    return Ok(Credential::BearerToken(cached.token.clone()));
-                }
-            }
+        Box::pin(self.resolve_with(None))
+    }
 
-            let mut guard = self.cached.write().await;
-
-            // ~keep Double-check after write-lock acquisition to avoid duplicate token fetches.
-            if let Some(ref cached) = *guard
-                && cached.is_valid()
-            {
-                tracing::debug!("returning cached Vertex AI ADC token (post-lock check)");
-                return Ok(Credential::BearerToken(cached.token.clone()));
-            }
-
-            let fresh = self.fetch_token().await?;
-            let token = fresh.token.clone();
-            *guard = Some(fresh);
-
-            Ok(Credential::BearerToken(token))
-        })
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
+        Box::pin(async move { self.resolve_with(context.outbound_policy()).await })
     }
 }
 
@@ -525,13 +553,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn fixed_metadata_endpoint_is_checked_against_a_client_allowlist() {
+        use crate::provider::OutboundPolicy;
+
+        let provider = VertexAdcCredentialProvider::new();
+        let policy = Arc::new(OutboundPolicy::Allowlist(vec![
+            url::Url::parse("https://oauth2.googleapis.com").expect("unrelated allowlist origin"),
+        ]));
+        let result = provider.fetch_from_metadata_server(Some(&policy)).await;
+
+        assert!(
+            matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
+            "an allowlist that omits the metadata origin must refuse the fixed endpoint"
+        );
+    }
+
+    #[tokio::test]
     #[serial_test::serial(outbound_policy)]
     async fn gcp_auth_fallback_is_disabled_under_active_policy() {
         use crate::provider::{OutboundPolicy, set_outbound_policy};
 
         set_outbound_policy(OutboundPolicy::DenyPrivate);
         let provider = VertexAdcCredentialProvider::new();
-        let result = provider.fetch_from_gcp_auth().await;
+        let result = provider.fetch_from_gcp_auth(None).await;
         set_outbound_policy(OutboundPolicy::Off);
 
         assert!(

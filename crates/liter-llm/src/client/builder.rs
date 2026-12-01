@@ -37,6 +37,7 @@ use crate::cost::PricingSource;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 use crate::error::Result;
 use crate::http::transport::TransportConfig;
+use crate::provider::OutboundPolicy;
 #[cfg(feature = "tower")]
 use crate::tower::{BudgetConfig, CacheConfig, CacheStore, InFlightLimitConfig, LlmHook, RateLimitConfig};
 
@@ -93,6 +94,7 @@ pub struct ClientBuilder<K = NoApiKey, P = NoProvider> {
     max_retries: u32,
     max_response_bytes: Option<usize>,
     blocked_networks: Option<Vec<String>>,
+    outbound_policy: Option<Arc<OutboundPolicy>>,
     transport: TransportConfig,
     load_env: bool,
     credential_provider: Option<Arc<dyn CredentialProvider>>,
@@ -136,6 +138,7 @@ impl ClientBuilder<NoApiKey, NoProvider> {
             max_retries: 3,
             max_response_bytes: None,
             blocked_networks: None,
+            outbound_policy: None,
             transport: TransportConfig::default(),
             load_env: false,
             credential_provider: None,
@@ -190,6 +193,7 @@ impl<K, P> ClientBuilder<K, P> {
             max_retries: self.max_retries,
             max_response_bytes: self.max_response_bytes,
             blocked_networks: self.blocked_networks,
+            outbound_policy: self.outbound_policy,
             transport: self.transport,
             load_env: self.load_env,
             credential_provider: self.credential_provider,
@@ -238,6 +242,7 @@ impl<K, P> ClientBuilder<K, P> {
             max_retries: self.max_retries,
             max_response_bytes: self.max_response_bytes,
             blocked_networks: self.blocked_networks,
+            outbound_policy: self.outbound_policy,
             transport: self.transport,
             load_env: self.load_env,
             credential_provider: self.credential_provider,
@@ -315,6 +320,14 @@ impl<K, P> ClientBuilder<K, P> {
     /// A bad entry makes [`build`](ClientBuilder::build) return `LiterLlmError::BadRequest`.
     pub fn blocked_networks(mut self, networks: Vec<String>) -> Self {
         self.blocked_networks = Some(networks);
+        self
+    }
+
+    /// Apply `policy` to this client instead of the process-wide outbound policy.
+    ///
+    /// See [`ClientConfigBuilder::outbound_policy`](super::config::ClientConfigBuilder::outbound_policy).
+    pub fn outbound_policy(mut self, policy: Arc<OutboundPolicy>) -> Self {
+        self.outbound_policy = Some(policy);
         self
     }
 
@@ -461,6 +474,7 @@ impl ClientBuilder<WithApiKey, WithProvider> {
             max_retries: self.max_retries,
             max_response_bytes: self.max_response_bytes,
             blocked_networks: self.blocked_networks,
+            outbound_policy: self.outbound_policy,
             extra_headers: Vec::new(),
             credential_provider: self.credential_provider,
             automatic_credential_provider: None,
@@ -608,6 +622,24 @@ mod tests {
             .build()
             .expect("build the client");
         assert_eq!(client.config.blocked_networks, Some(networks()));
+    }
+
+    #[cfg(feature = "native-http")]
+    #[test]
+    fn outbound_policy_set_on_the_builder_reaches_the_client() {
+        let client = ClientBuilder::new()
+            .api_key("sk-test")
+            .provider("openai")
+            .outbound_policy(Arc::new(OutboundPolicy::DenyPrivate))
+            .build()
+            .expect("build the client");
+        assert!(
+            client
+                .config
+                .outbound_policy()
+                .is_some_and(|policy| matches!(policy.as_ref(), OutboundPolicy::DenyPrivate)),
+            "the type-state builder must carry the policy onto the client"
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]

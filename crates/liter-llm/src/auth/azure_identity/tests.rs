@@ -391,6 +391,7 @@ async fn a_client_blocked_network_refuses_the_metadata_endpoint() {
     let context = CredentialContext {
         blocked_networks: Some(&rule),
         proxies_disabled: false,
+        outbound_policy: None,
     };
 
     set_outbound_policy(OutboundPolicy::DenyPrivate);
@@ -418,6 +419,7 @@ async fn a_caller_supplied_client_is_refused_with_blocked_networks_on_a_hostname
     let context = CredentialContext {
         blocked_networks: Some(&rule),
         proxies_disabled: false,
+        outbound_policy: None,
     };
 
     let result = provider.resolve_for(context).await;
@@ -444,6 +446,7 @@ async fn a_caller_supplied_client_serves_a_literal_endpoint_with_blocked_network
     let context = CredentialContext {
         blocked_networks: Some(&rule),
         proxies_disabled: false,
+        outbound_policy: None,
     };
 
     let credential = provider.resolve_for(context).await.expect("literal endpoint override");

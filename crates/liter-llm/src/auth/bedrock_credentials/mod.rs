@@ -23,6 +23,7 @@
 mod profile;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use secrecy::SecretString;
@@ -30,7 +31,7 @@ use tokio::sync::RwLock;
 
 use super::aws_expiry::remaining_secs;
 use super::bedrock_sts::WebIdentityCredentialProvider;
-use super::{Credential, CredentialProvider};
+use super::{Credential, CredentialContext, CredentialProvider};
 use crate::client::BoxFuture;
 use crate::error::LiterLlmError;
 use profile::Section;
@@ -176,20 +177,27 @@ impl AwsCredentialChain {
         self
     }
 
-    fn http_client(&self) -> Result<reqwest::Client, LiterLlmError> {
+    fn http_client(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<reqwest::Client, LiterLlmError> {
         match &self.http_client {
             Some(client) => Ok(client.clone()),
-            None => crate::provider::authenticated_outbound_client(),
+            None => crate::provider::authenticated_outbound_client_for(policy),
         }
     }
 
     /// Enforce the outbound policy for a credential endpoint reached without a
     /// caller-supplied client.
-    async fn validate_target(&self, url: &str) -> Result<(), LiterLlmError> {
+    async fn validate_target(
+        &self,
+        url: &str,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<(), LiterLlmError> {
         if self.http_client.is_some() {
             return Ok(());
         }
-        crate::provider::validate_outbound_url(url).await
+        crate::provider::validate_outbound_url_for(url, policy.map(|policy| policy.as_ref())).await
     }
 
     fn environment_session(&self) -> Option<AwsSession> {
@@ -206,7 +214,10 @@ impl AwsCredentialChain {
         })
     }
 
-    async fn profile_session(&self) -> Result<Option<AwsSession>, LiterLlmError> {
+    async fn profile_session(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Option<AwsSession>, LiterLlmError> {
         let name = env_nonempty("AWS_PROFILE")
             .or_else(|| env_nonempty("AWS_DEFAULT_PROFILE"))
             .unwrap_or_else(|| "default".to_owned());
@@ -243,7 +254,7 @@ impl AwsCredentialChain {
         }
 
         if values.contains_key("sso_start_url") || values.contains_key("sso_session") {
-            return self.sso_session(&config, &values).await.map(Some);
+            return self.sso_session(&config, &values, policy).await.map(Some);
         }
 
         if values.contains_key("role_arn") {
@@ -286,6 +297,7 @@ impl AwsCredentialChain {
         &self,
         config: &std::collections::BTreeMap<String, Section>,
         values: &Section,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<AwsSession, LiterLlmError> {
         let session = values
             .get("sso_session")
@@ -323,9 +335,9 @@ impl AwsCredentialChain {
             .append_pair("account_id", &account_id)
             .finish();
         let url = format!("{}/federation/credentials?{query}", endpoint.trim_end_matches('/'));
-        self.validate_target(&url).await?;
+        self.validate_target(&url, policy).await?;
         let response = self
-            .http_client()?
+            .http_client(policy)?
             .get(&url)
             .header("x-amz-sso_bearer_token", access_token)
             .send()
@@ -384,7 +396,10 @@ impl AwsCredentialChain {
         Ok(None)
     }
 
-    async fn web_identity_session(&self) -> Result<Option<AwsSession>, LiterLlmError> {
+    async fn web_identity_session(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Option<AwsSession>, LiterLlmError> {
         let Some(role_arn) = env_nonempty("AWS_ROLE_ARN") else {
             return Ok(None);
         };
@@ -405,7 +420,7 @@ impl AwsCredentialChain {
         if let Some(client) = &self.http_client {
             provider = provider.with_http_client(client.clone());
         }
-        let credentials = provider.fetch_credentials().await?;
+        let credentials = provider.fetch_credentials(policy).await?;
         Ok(Some(AwsSession {
             access_key_id: credentials.access_key_id,
             secret_access_key: credentials.secret_access_key,
@@ -414,14 +429,17 @@ impl AwsCredentialChain {
         }))
     }
 
-    async fn container_session(&self) -> Result<Option<AwsSession>, LiterLlmError> {
+    async fn container_session(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Option<AwsSession>, LiterLlmError> {
         let Some(url) = container_url(
             env_nonempty("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"),
             env_nonempty("AWS_CONTAINER_CREDENTIALS_FULL_URI"),
         ) else {
             return Ok(None);
         };
-        self.validate_target(&url).await?;
+        self.validate_target(&url, policy).await?;
 
         let mut authorization = env_nonempty("AWS_CONTAINER_AUTHORIZATION_TOKEN");
         if authorization.is_none()
@@ -431,7 +449,7 @@ impl AwsCredentialChain {
             authorization = Some(token.trim().to_owned());
         }
 
-        let mut request = self.http_client()?.get(&url).timeout(METADATA_REQUEST_TIMEOUT);
+        let mut request = self.http_client(policy)?.get(&url).timeout(METADATA_REQUEST_TIMEOUT);
         if let Some(authorization) = authorization {
             request = request.header("Authorization", authorization);
         }
@@ -441,15 +459,18 @@ impl AwsCredentialChain {
             .ok_or_else(|| auth_error("AWS container credentials response is missing fields"))
     }
 
-    async fn imds_session(&self) -> Result<Option<AwsSession>, LiterLlmError> {
+    async fn imds_session(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Option<AwsSession>, LiterLlmError> {
         if env_nonempty("AWS_EC2_METADATA_DISABLED").is_some_and(|value| value.eq_ignore_ascii_case("true")) {
             return Ok(None);
         }
         let base = self.imds_endpoint.trim_end_matches('/').to_owned();
-        let client = self.http_client()?;
+        let client = self.http_client(policy)?;
 
         let token_url = format!("{base}/latest/api/token");
-        self.validate_target(&token_url).await?;
+        self.validate_target(&token_url, policy).await?;
         let token = match client
             .put(&token_url)
             .header("X-aws-ec2-metadata-token-ttl-seconds", "21600")
@@ -474,7 +495,7 @@ impl AwsCredentialChain {
         };
 
         let roles_url = format!("{base}/latest/meta-data/iam/security-credentials/");
-        self.validate_target(&roles_url).await?;
+        self.validate_target(&roles_url, policy).await?;
         let mut roles_request = client.get(&roles_url).timeout(METADATA_REQUEST_TIMEOUT);
         if let Some(token) = &token {
             roles_request = roles_request.header("X-aws-ec2-metadata-token", token);
@@ -500,7 +521,7 @@ impl AwsCredentialChain {
         }
 
         let credentials_url = format!("{roles_url}{role}");
-        self.validate_target(&credentials_url).await?;
+        self.validate_target(&credentials_url, policy).await?;
         let mut credentials_request = client.get(&credentials_url).timeout(METADATA_REQUEST_TIMEOUT);
         if let Some(token) = &token {
             credentials_request = credentials_request.header("X-aws-ec2-metadata-token", token);
@@ -511,20 +532,23 @@ impl AwsCredentialChain {
             .ok_or_else(|| auth_error("EC2 metadata credentials response is missing fields"))
     }
 
-    async fn fetch_session(&self) -> Result<AwsSession, LiterLlmError> {
+    async fn fetch_session(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<AwsSession, LiterLlmError> {
         if let Some(session) = self.environment_session() {
             return Ok(session);
         }
-        if let Some(session) = self.profile_session().await? {
+        if let Some(session) = self.profile_session(policy).await? {
             return Ok(session);
         }
-        if let Some(session) = self.web_identity_session().await? {
+        if let Some(session) = self.web_identity_session(policy).await? {
             return Ok(session);
         }
-        if let Some(session) = self.container_session().await? {
+        if let Some(session) = self.container_session(policy).await? {
             return Ok(session);
         }
-        if let Some(session) = self.imds_session().await? {
+        if let Some(session) = self.imds_session(policy).await? {
             return Ok(session);
         }
         Err(auth_error(
@@ -535,33 +559,45 @@ impl AwsCredentialChain {
     }
 }
 
-impl CredentialProvider for AwsCredentialChain {
-    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(async move {
-            {
-                let guard = self.cached.read().await;
-                if let Some(cached) = guard.as_ref()
-                    && cached.is_valid()
-                {
-                    return Ok(cached.session.credential());
-                }
-            }
-
-            let mut guard = self.cached.write().await;
+impl AwsCredentialChain {
+    async fn resolve_with(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Credential, LiterLlmError> {
+        {
+            let guard = self.cached.read().await;
             if let Some(cached) = guard.as_ref()
                 && cached.is_valid()
             {
                 return Ok(cached.session.credential());
             }
+        }
 
-            let session = self.fetch_session().await?;
-            let credential = session.credential();
-            *guard = Some(CachedSession {
-                session,
-                acquired_at: Instant::now(),
-            });
-            Ok(credential)
-        })
+        let mut guard = self.cached.write().await;
+        if let Some(cached) = guard.as_ref()
+            && cached.is_valid()
+        {
+            return Ok(cached.session.credential());
+        }
+
+        let session = self.fetch_session(policy).await?;
+        let credential = session.credential();
+        *guard = Some(CachedSession {
+            session,
+            acquired_at: Instant::now(),
+        });
+        Ok(credential)
+    }
+}
+
+impl CredentialProvider for AwsCredentialChain {
+    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
+        Box::pin(self.resolve_with(None))
+    }
+
+    #[cfg_attr(alef, alef(skip))]
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
+        Box::pin(async move { self.resolve_with(context.outbound_policy()).await })
     }
 }
 

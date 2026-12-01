@@ -1048,15 +1048,21 @@ pub(crate) use outbound_policy::credential_outbound_client;
 // ~keep without those features compiles no caller.
 #[allow(unused_imports)]
 pub(crate) use outbound_policy::outbound_forbidden_from_reqwest;
+#[cfg(feature = "native-http")]
+pub(crate) use outbound_policy::resolve_policy;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use outbound_policy::validate_literal_host_for;
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+pub(crate) use outbound_policy::validate_outbound_url_for;
+#[cfg(feature = "azure-auth")]
+pub(crate) use outbound_policy::validate_outbound_url_with_trusted_for;
 pub use outbound_policy::{
     OutboundPolicy, TrustedCredentialEndpoint, current_policy, set_outbound_policy, validate_outbound_url,
     validate_outbound_url_sync, validate_outbound_url_with_trusted,
 };
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub(crate) use outbound_policy::{
-    authenticated_outbound_client, configure_credential_free_outbound_client_builder, configure_rule_client_builder,
+    authenticated_outbound_client_for, configure_credential_free_outbound_client_builder, configure_rule_client_builder,
 };
 
 /// Built-in OpenAI provider.

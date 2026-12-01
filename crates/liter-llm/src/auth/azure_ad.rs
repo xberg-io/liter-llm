@@ -23,7 +23,7 @@ use secrecy::{ExposeSecret, SecretString};
 use tokio::sync::RwLock;
 
 use super::azure_identity::{DEFAULT_AUTHORITY_HOST, is_plaintext_loopback, send_auth_request, token_endpoint};
-use super::{Credential, CredentialProvider, StaticTokenProvider};
+use super::{Credential, CredentialContext, CredentialProvider, StaticTokenProvider};
 use crate::client::BoxFuture;
 use crate::error::LiterLlmError;
 use crate::http::request::{RequestHeaders, build_request};
@@ -142,14 +142,17 @@ impl AzureAdCredentialProvider {
     }
 
     /// Exchange client credentials for an access token.
-    async fn fetch_token(&self) -> Result<CachedToken, LiterLlmError> {
+    async fn fetch_token(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedToken, LiterLlmError> {
         let url = token_endpoint(&self.authority_host, &self.tenant_id)?;
-        crate::provider::validate_outbound_url(&url).await?;
+        crate::provider::validate_outbound_url_for(&url, policy.map(|policy| policy.as_ref())).await?;
         let http_client = match &self.http_client {
             Some(client) => client.clone(),
             // ~keep A plaintext loopback authority must not leave the host through a
             // ~keep proxy, which would read the client secret.
-            None => crate::provider::credential_outbound_client(&[], None, None, is_plaintext_loopback(&url))?,
+            None => crate::provider::credential_outbound_client(&[], None, None, is_plaintext_loopback(&url), policy)?,
         };
 
         let encoded = url::form_urlencoded::Serializer::new(String::new())
@@ -203,34 +206,43 @@ impl AzureAdCredentialProvider {
             expires_in_secs: parsed.expires_in,
         })
     }
-}
 
-impl CredentialProvider for AzureAdCredentialProvider {
-    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(async move {
-            {
-                let guard = self.cached.read().await;
-                if let Some(ref cached) = *guard
-                    && cached.is_valid()
-                {
-                    return Ok(Credential::BearerToken(cached.token.clone()));
-                }
-            }
-
-            let mut guard = self.cached.write().await;
-
+    async fn resolve_with(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Credential, LiterLlmError> {
+        {
+            let guard = self.cached.read().await;
             if let Some(ref cached) = *guard
                 && cached.is_valid()
             {
                 return Ok(Credential::BearerToken(cached.token.clone()));
             }
+        }
 
-            let fresh = self.fetch_token().await?;
-            let token = fresh.token.clone();
-            *guard = Some(fresh);
+        let mut guard = self.cached.write().await;
 
-            Ok(Credential::BearerToken(token))
-        })
+        if let Some(ref cached) = *guard
+            && cached.is_valid()
+        {
+            return Ok(Credential::BearerToken(cached.token.clone()));
+        }
+
+        let fresh = self.fetch_token(policy).await?;
+        let token = fresh.token.clone();
+        *guard = Some(fresh);
+
+        Ok(Credential::BearerToken(token))
+    }
+}
+
+impl CredentialProvider for AzureAdCredentialProvider {
+    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
+        Box::pin(self.resolve_with(None))
+    }
+
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
+        Box::pin(async move { self.resolve_with(context.outbound_policy()).await })
     }
 }
 

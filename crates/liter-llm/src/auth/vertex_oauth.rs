@@ -13,13 +13,14 @@
 //! | `VERTEX_AI_SCOPE` | OAuth scope (defaults to `https://www.googleapis.com/auth/cloud-platform`) |
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use secrecy::{ExposeSecret, SecretString};
 use tokio::sync::RwLock;
 
-use super::{Credential, CredentialProvider};
+use super::{Credential, CredentialContext, CredentialProvider};
 use crate::client::BoxFuture;
 use crate::error::LiterLlmError;
 
@@ -63,7 +64,9 @@ pub struct VertexOAuthCredentialProvider {
     private_key_pem: SecretString,
     scope: String,
     cached: RwLock<Option<CachedToken>>,
-    http_client: reqwest::Client,
+    /// The caller-supplied client, or `None` to build one for the calling
+    /// client's outbound policy at fetch time.
+    http_client: Option<reqwest::Client>,
 }
 
 /// Intentionally redacts the private key to prevent accidental exposure.
@@ -111,7 +114,7 @@ impl VertexOAuthCredentialProvider {
             private_key_pem: SecretString::from(key),
             scope: DEFAULT_SCOPE.to_owned(),
             cached: RwLock::new(None),
-            http_client: crate::provider::authenticated_outbound_client()?,
+            http_client: None,
         })
     }
 
@@ -173,13 +176,19 @@ impl VertexOAuthCredentialProvider {
     /// [`crate::provider::configure_outbound_client_builder`].
     #[must_use]
     pub fn with_http_client(mut self, client: reqwest::Client) -> Self {
-        self.http_client = client;
+        self.http_client = Some(client);
         self
     }
 
     /// Build a signed JWT assertion and exchange it for an access token.
-    async fn fetch_token(&self) -> Result<CachedToken, LiterLlmError> {
-        crate::provider::validate_outbound_url(TOKEN_ENDPOINT).await?;
+    ///
+    /// `policy` is the calling client's outbound policy; `None` reads the
+    /// process-wide policy.
+    async fn fetch_token(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedToken, LiterLlmError> {
+        crate::provider::validate_outbound_url_for(TOKEN_ENDPOINT, policy.map(|policy| policy.as_ref())).await?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| LiterLlmError::Authentication {
@@ -213,8 +222,11 @@ impl VertexOAuthCredentialProvider {
                 upstream: None,
             })?;
 
-        let resp = self
-            .http_client
+        let http_client = match &self.http_client {
+            Some(client) => client.clone(),
+            None => crate::provider::authenticated_outbound_client_for(policy)?,
+        };
+        let resp = http_client
             .post(TOKEN_ENDPOINT)
             .form(&[("grant_type", GRANT_TYPE), ("assertion", &assertion)])
             .send()
@@ -235,62 +247,83 @@ impl VertexOAuthCredentialProvider {
             upstream: None,
         })?;
 
-        if !status.is_success() {
-            return Err(crate::http::request::auth_reply_error(
-                "vertex_ai",
-                status,
-                &body,
-                &headers,
-                &[assertion.as_str()],
-                format!("Vertex OAuth token request returned {status}: {body}"),
-            ));
-        }
-
-        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| {
-            crate::http::request::auth_reply_error(
-                "vertex_ai",
-                status,
-                &body,
-                &headers,
-                &[assertion.as_str()],
-                format!("Vertex OAuth token response parse error: {e}"),
-            )
-        })?;
-
-        Ok(CachedToken {
-            token: SecretString::from(parsed.access_token),
-            acquired_at: Instant::now(),
-            expires_in_secs: parsed.expires_in,
-        })
+        parse_token_reply(status, headers, &body, &assertion)
     }
 }
 
-impl CredentialProvider for VertexOAuthCredentialProvider {
-    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(async move {
-            {
-                let guard = self.cached.read().await;
-                if let Some(ref cached) = *guard
-                    && cached.is_valid()
-                {
-                    return Ok(Credential::BearerToken(cached.token.clone()));
-                }
-            }
+/// Validate a token-endpoint reply and turn it into a cached token.
+fn parse_token_reply(
+    status: reqwest::StatusCode,
+    headers: reqwest::header::HeaderMap,
+    body: &str,
+    assertion: &str,
+) -> Result<CachedToken, LiterLlmError> {
+    if !status.is_success() {
+        return Err(crate::http::request::auth_reply_error(
+            "vertex_ai",
+            status,
+            body,
+            &headers,
+            &[assertion],
+            format!("Vertex OAuth token request returned {status}: {body}"),
+        ));
+    }
 
-            let mut guard = self.cached.write().await;
+    let parsed: TokenResponse = serde_json::from_str(body).map_err(|e| {
+        crate::http::request::auth_reply_error(
+            "vertex_ai",
+            status,
+            body,
+            &headers,
+            &[assertion],
+            format!("Vertex OAuth token response parse error: {e}"),
+        )
+    })?;
 
+    Ok(CachedToken {
+        token: SecretString::from(parsed.access_token),
+        acquired_at: Instant::now(),
+        expires_in_secs: parsed.expires_in,
+    })
+}
+
+impl VertexOAuthCredentialProvider {
+    async fn resolve_with(
+        &self,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<Credential, LiterLlmError> {
+        {
+            let guard = self.cached.read().await;
             if let Some(ref cached) = *guard
                 && cached.is_valid()
             {
                 return Ok(Credential::BearerToken(cached.token.clone()));
             }
+        }
 
-            let fresh = self.fetch_token().await?;
-            let token = fresh.token.clone();
-            *guard = Some(fresh);
+        let mut guard = self.cached.write().await;
 
-            Ok(Credential::BearerToken(token))
-        })
+        if let Some(ref cached) = *guard
+            && cached.is_valid()
+        {
+            return Ok(Credential::BearerToken(cached.token.clone()));
+        }
+
+        let fresh = self.fetch_token(policy).await?;
+        let token = fresh.token.clone();
+        *guard = Some(fresh);
+
+        Ok(Credential::BearerToken(token))
+    }
+}
+
+impl CredentialProvider for VertexOAuthCredentialProvider {
+    fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
+        Box::pin(self.resolve_with(None))
+    }
+
+    fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
+        Box::pin(async move { self.resolve_with(context.outbound_policy()).await })
     }
 }
 
@@ -377,6 +410,49 @@ mod tests {
             .expect("should succeed")
             .with_scope("https://custom.scope");
         assert_eq!(provider.scope, "https://custom.scope");
+    }
+
+    fn provider() -> VertexOAuthCredentialProvider {
+        let json = serde_json::json!({
+            "client_email": "test@project.iam.gserviceaccount.com",
+            "private_key": "-----BEGIN TEST RSA KEY-----\nMIIE...\n-----END TEST RSA KEY-----\n"
+        });
+        VertexOAuthCredentialProvider::from_service_account_json(&json).expect("provider")
+    }
+
+    #[tokio::test]
+    async fn token_fetch_applies_an_explicit_allowlist() {
+        use crate::provider::OutboundPolicy;
+
+        let policy = Arc::new(OutboundPolicy::Allowlist(vec![
+            url::Url::parse("https://example.com").expect("unrelated allowlist origin"),
+        ]));
+        let result = provider().fetch_token(Some(&policy)).await;
+
+        assert!(
+            matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
+            "an allowlist that omits the token origin must refuse the fetch"
+        );
+    }
+
+    #[tokio::test]
+    async fn resolve_for_applies_the_context_policy() {
+        use crate::provider::OutboundPolicy;
+
+        let policy = Arc::new(OutboundPolicy::Allowlist(vec![
+            url::Url::parse("https://example.com").expect("unrelated allowlist origin"),
+        ]));
+        let context = CredentialContext {
+            blocked_networks: None,
+            proxies_disabled: false,
+            outbound_policy: Some(&policy),
+        };
+        let result = provider().resolve_for(context).await;
+
+        assert!(
+            matches!(result, Err(LiterLlmError::OutboundForbidden { .. })),
+            "resolve_for must use the calling client's policy"
+        );
     }
 
     #[tokio::test]

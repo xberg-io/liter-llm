@@ -64,6 +64,7 @@ where
             invalid_key_as_400: false,
             provider: None,
             network_rule: None,
+            outbound_policy: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
             request_headers: &[],

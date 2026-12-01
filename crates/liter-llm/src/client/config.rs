@@ -9,7 +9,7 @@ use crate::cost::PricingSource;
 use crate::error::{LiterLlmError, Result};
 use crate::http::retry::HttpRetryPolicy;
 use crate::http::transport::{HttpTransport, TransportConfig};
-use crate::provider::{ProviderAdapter, ProviderRegistry};
+use crate::provider::{OutboundPolicy, ProviderAdapter, ProviderRegistry};
 #[cfg(feature = "tower")]
 use crate::tower::{BudgetConfig, CacheConfig, CacheStore, InFlightLimitConfig, LlmHook, RateLimitConfig};
 
@@ -79,6 +79,17 @@ pub struct ClientConfig {
     /// transport has no guarded resolver, so setting a list together with one is refused at
     /// construction.
     pub blocked_networks: Option<Vec<String>>,
+    /// The outbound policy this client applies, when it sets one.
+    ///
+    /// Set through [`ClientConfigBuilder::outbound_policy`]. When set, URL validation, the
+    /// guarded DNS resolver and this client's credential fetchers use it instead of the
+    /// process-wide policy that
+    /// [`set_outbound_policy`](crate::provider::set_outbound_policy) installs. When `None`, the
+    /// process-wide policy applies as before.
+    ///
+    /// [`ClientConfig::blocked_networks`] stays an additional filter: an address in that list is
+    /// refused even where this policy would allow it.
+    pub(crate) outbound_policy: Option<Arc<OutboundPolicy>>,
     /// Extra headers sent on every request.
     ///
     /// Use `Vec<(String, String)>` rather than `HashMap` to preserve insertion
@@ -274,6 +285,7 @@ impl ClientConfig {
             max_retries: 3,
             max_response_bytes: None,
             blocked_networks: None,
+            outbound_policy: None,
             extra_headers: Vec::new(),
             credential_provider: None,
             automatic_credential_provider: None,
@@ -332,6 +344,12 @@ impl ClientConfig {
         self.http_transport.as_ref()
     }
 
+    /// The outbound policy this client applies, or `None` when it follows the process-wide policy.
+    #[must_use]
+    pub fn outbound_policy(&self) -> Option<&Arc<OutboundPolicy>> {
+        self.outbound_policy.as_ref()
+    }
+
     /// The caller-supplied streaming transport, or `None` when streaming reuses the unary
     /// transport or the crate builds its own client.
     #[must_use]
@@ -384,6 +402,7 @@ impl std::fmt::Debug for ClientConfig {
             .field("max_retries", &self.max_retries)
             .field("max_response_bytes", &self.max_response_bytes)
             .field("blocked_networks", &self.blocked_networks)
+            .field("outbound_policy", &self.outbound_policy)
             .field("extra_headers", &redacted_headers)
             .field("load_env", &self.load_env)
             .field(
@@ -539,6 +558,20 @@ impl ClientConfigBuilder {
     /// Set the CIDR networks the client never connects to. See [`ClientConfig::blocked_networks`].
     pub fn blocked_networks(mut self, networks: Vec<String>) -> Self {
         self.config.blocked_networks = Some(networks);
+        self
+    }
+
+    /// Apply `policy` to this client instead of the process-wide outbound policy.
+    ///
+    /// URL validation, the guarded DNS resolver of the client this crate builds, and this
+    /// client's credential fetchers use the policy. The process-wide policy still applies to
+    /// clients that set none. [`blocked_networks`](Self::blocked_networks) stays an additional
+    /// filter.
+    ///
+    /// A caller-supplied transport still replaces the resolver and the no-redirect policy, as it
+    /// does for the process-wide policy; URL validation runs against this policy either way.
+    pub fn outbound_policy(mut self, policy: Arc<OutboundPolicy>) -> Self {
+        self.config.outbound_policy = Some(policy);
         self
     }
 

@@ -33,6 +33,7 @@
 //! [`AzureCertificateCredentialProvider::with_authority_host`].
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
@@ -47,7 +48,7 @@ use crate::http::request::{RequestHeaders, build_request};
 use crate::http::transport::{HttpTransport, ReqwestTransport};
 use crate::provider::outbound_policy::TrustedCredentialEndpoint;
 
-use self::request::{exchange_is_direct, host_is_literal_ip, outbound_client, with_exchange_budget};
+use self::request::{EndpointGuards, exchange_is_direct, host_is_literal_ip, outbound_client, with_exchange_budget};
 pub(super) use self::request::{is_plaintext_loopback, send_auth_request};
 use self::response::managed_identity_token;
 #[cfg(test)]
@@ -287,6 +288,7 @@ impl AzureManagedIdentityCredentialProvider {
         &self,
         rule: Option<&crate::provider::NetworkRule>,
         _proxies_disabled: bool,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<Credential, LiterLlmError> {
         {
             let guard = self.cached.read().await;
@@ -305,14 +307,18 @@ impl AzureManagedIdentityCredentialProvider {
             return Ok(Credential::BearerToken(cached.token.clone()));
         }
 
-        let fresh = with_exchange_budget(self.fetch_token(rule)).await?;
+        let fresh = with_exchange_budget(self.fetch_token(rule, policy)).await?;
         let token = fresh.token.clone();
         *guard = Some(fresh);
 
         Ok(Credential::BearerToken(token))
     }
 
-    async fn fetch_token(&self, rule: Option<&crate::provider::NetworkRule>) -> Result<CachedToken, LiterLlmError> {
+    async fn fetch_token(
+        &self,
+        rule: Option<&crate::provider::NetworkRule>,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
+    ) -> Result<CachedToken, LiterLlmError> {
         let trusted = self.endpoint.trusted();
         let resource = resource_from_scope(&self.scope);
 
@@ -342,14 +348,19 @@ impl AzureManagedIdentityCredentialProvider {
             }
         };
 
-        crate::provider::validate_outbound_url_with_trusted(url.as_str(), &trusted).await?;
+        crate::provider::validate_outbound_url_with_trusted_for(
+            url.as_str(),
+            &trusted,
+            policy.map(|policy| policy.as_ref()),
+        )
+        .await?;
         crate::provider::validate_literal_host_for(url.as_str(), rule)?;
         // ~keep The metadata services must answer on the host itself: a proxy would
         // ~keep receive the request and the token it returns.
         let client = outbound_client(
             &trusted,
             self.http_client.as_ref(),
-            rule,
+            EndpointGuards { rule, policy },
             true,
             METADATA_REQUEST_TIMEOUT,
             host_is_literal_ip(url.as_str()),
@@ -378,13 +389,17 @@ impl Default for AzureManagedIdentityCredentialProvider {
 
 impl CredentialProvider for AzureManagedIdentityCredentialProvider {
     fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(self.resolve_with(None, false))
+        Box::pin(self.resolve_with(None, false, None))
     }
 
     fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
         Box::pin(async move {
-            self.resolve_with(context.blocked_networks(), context.proxies_disabled())
-                .await
+            self.resolve_with(
+                context.blocked_networks(),
+                context.proxies_disabled(),
+                context.outbound_policy(),
+            )
+            .await
         })
     }
 }
@@ -477,6 +492,7 @@ impl AzureWorkloadIdentityCredentialProvider {
         &self,
         rule: Option<&crate::provider::NetworkRule>,
         proxies_disabled: bool,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<Credential, LiterLlmError> {
         {
             let guard = self.cached.read().await;
@@ -495,7 +511,7 @@ impl AzureWorkloadIdentityCredentialProvider {
             return Ok(Credential::BearerToken(cached.token.clone()));
         }
 
-        let fresh = with_exchange_budget(self.fetch_token(rule, proxies_disabled)).await?;
+        let fresh = with_exchange_budget(self.fetch_token(rule, proxies_disabled, policy)).await?;
         let token = fresh.token.clone();
         *guard = Some(fresh);
 
@@ -506,6 +522,7 @@ impl AzureWorkloadIdentityCredentialProvider {
         &self,
         rule: Option<&crate::provider::NetworkRule>,
         proxies_disabled: bool,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<CachedToken, LiterLlmError> {
         let assertion = tokio::fs::read_to_string(&self.token_file).await.map_err(|error| {
             auth_error(format!(
@@ -515,12 +532,12 @@ impl AzureWorkloadIdentityCredentialProvider {
         })?;
         let assertion = assertion.trim();
         let endpoint = token_endpoint(&self.authority_host, &self.tenant_id)?;
-        crate::provider::validate_outbound_url(&endpoint).await?;
+        crate::provider::validate_outbound_url_for(&endpoint, policy.map(|policy| policy.as_ref())).await?;
         crate::provider::validate_literal_host_for(&endpoint, rule)?;
         let client = outbound_client(
             &[],
             self.http_client.as_ref(),
-            rule,
+            EndpointGuards { rule, policy },
             exchange_is_direct(&endpoint, proxies_disabled),
             TOKEN_REQUEST_TIMEOUT,
             host_is_literal_ip(&endpoint),
@@ -543,13 +560,17 @@ impl AzureWorkloadIdentityCredentialProvider {
 
 impl CredentialProvider for AzureWorkloadIdentityCredentialProvider {
     fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(self.resolve_with(None, false))
+        Box::pin(self.resolve_with(None, false, None))
     }
 
     fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
         Box::pin(async move {
-            self.resolve_with(context.blocked_networks(), context.proxies_disabled())
-                .await
+            self.resolve_with(
+                context.blocked_networks(),
+                context.proxies_disabled(),
+                context.outbound_policy(),
+            )
+            .await
         })
     }
 }
@@ -670,6 +691,7 @@ impl AzureCertificateCredentialProvider {
         &self,
         rule: Option<&crate::provider::NetworkRule>,
         proxies_disabled: bool,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<Credential, LiterLlmError> {
         {
             let guard = self.cached.read().await;
@@ -688,7 +710,7 @@ impl AzureCertificateCredentialProvider {
             return Ok(Credential::BearerToken(cached.token.clone()));
         }
 
-        let fresh = with_exchange_budget(self.fetch_token(rule, proxies_disabled)).await?;
+        let fresh = with_exchange_budget(self.fetch_token(rule, proxies_disabled, policy)).await?;
         let token = fresh.token.clone();
         *guard = Some(fresh);
 
@@ -737,15 +759,16 @@ impl AzureCertificateCredentialProvider {
         &self,
         rule: Option<&crate::provider::NetworkRule>,
         proxies_disabled: bool,
+        policy: Option<&Arc<crate::provider::OutboundPolicy>>,
     ) -> Result<CachedToken, LiterLlmError> {
         let endpoint = token_endpoint(&self.authority_host, &self.tenant_id)?;
-        crate::provider::validate_outbound_url(&endpoint).await?;
+        crate::provider::validate_outbound_url_for(&endpoint, policy.map(|policy| policy.as_ref())).await?;
         crate::provider::validate_literal_host_for(&endpoint, rule)?;
         let assertion = self.client_assertion(&endpoint)?;
         let client = outbound_client(
             &[],
             self.http_client.as_ref(),
-            rule,
+            EndpointGuards { rule, policy },
             exchange_is_direct(&endpoint, proxies_disabled),
             TOKEN_REQUEST_TIMEOUT,
             host_is_literal_ip(&endpoint),
@@ -768,13 +791,17 @@ impl AzureCertificateCredentialProvider {
 
 impl CredentialProvider for AzureCertificateCredentialProvider {
     fn resolve(&self) -> BoxFuture<'_, crate::error::Result<Credential>> {
-        Box::pin(self.resolve_with(None, false))
+        Box::pin(self.resolve_with(None, false, None))
     }
 
     fn resolve_for<'a>(&'a self, context: CredentialContext<'a>) -> BoxFuture<'a, crate::error::Result<Credential>> {
         Box::pin(async move {
-            self.resolve_with(context.blocked_networks(), context.proxies_disabled())
-                .await
+            self.resolve_with(
+                context.blocked_networks(),
+                context.proxies_disabled(),
+                context.outbound_policy(),
+            )
+            .await
         })
     }
 }
