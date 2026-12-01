@@ -848,7 +848,9 @@ pub(crate) fn outbound_forbidden_from_reqwest(error: &reqwest::Error) -> Option<
     None
 }
 
+// ~keep Only feature-gated auth modules call this; a WASM build without them leaves it unused.
 #[cfg(all(feature = "wasm-http", target_arch = "wasm32"))]
+#[allow(dead_code)]
 pub(crate) fn outbound_forbidden_from_reqwest(_error: &reqwest::Error) -> Option<LiterLlmError> {
     // ~keep Browser fetch owns DNS and redirect handling, so reqwest cannot carry a native
     // ~keep guarded-resolver or redirect-policy error on WASM.

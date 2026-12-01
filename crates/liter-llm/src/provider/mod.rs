@@ -961,6 +961,9 @@ pub(crate) use network_rule::NetworkRule;
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub use outbound_policy::configure_outbound_client_builder;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+// ~keep The re-export is only reachable from feature-gated auth modules, so a WASM build
+// ~keep without those features compiles no caller.
+#[allow(unused_imports)]
 pub(crate) use outbound_policy::outbound_forbidden_from_reqwest;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use outbound_policy::validate_literal_host_for;
