@@ -30,15 +30,15 @@ use crate::auth::KeyContext;
 
 impl LiterLlmMcp {
     /// Dispatch a tool's `LlmRequest` through the service pool with the
-    /// caller's tenant attached.
+    /// caller's identity attached.
     ///
-    /// Mirrors `routes::dispatch`'s `with_tenant_id` call so every
+    /// Mirrors `routes::dispatch`'s `with_context` call so every
     /// model-routed MCP tool call receives the SAME per-key rpm/tpm/budget
     /// enforcement (`KeyLimitLayer`, `BudgetLedgerLayer`) an HTTP call gets —
     /// both paths end up calling the identical Tower stack `get_service`
     /// returns, so there is no second, divergent enforcement implementation
     /// to keep in sync. See `tenant_limit` module docs for the gap this
-    /// closes: without `with_tenant_id`, `KeyLimitLayer` cannot resolve a
+    /// closes: without a tenant context, `KeyLimitLayer` cannot resolve a
     /// tenant and skips enforcement entirely.
     async fn dispatch(
         &self,
@@ -46,7 +46,7 @@ impl LiterLlmMcp {
         model: &str,
         request: LlmRequest,
     ) -> Result<LlmResponse, rmcp::ErrorData> {
-        let request = request.with_tenant_id(key_ctx.tenant_id.clone());
+        let request = request.with_context(key_ctx.tenant_context());
         let mut svc = self
             .service_pool
             .get_service(model)

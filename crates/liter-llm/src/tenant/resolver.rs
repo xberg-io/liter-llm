@@ -9,6 +9,13 @@ use super::context::TenantId;
 pub struct ResolvedKey {
     /// Tenant this key belongs to.
     pub tenant_id: TenantId,
+    /// Optional stable, non-secret identifier for this key.
+    ///
+    /// Resolvers that know a key's configured id can supply it so budgets,
+    /// metrics and usage events can attribute per-key spend. Omitted by
+    /// resolvers that have no id; existing serialized records still load.
+    #[serde(default)]
+    pub key_id: Option<String>,
     /// Model names this key may access.  Empty means unrestricted.
     pub allowed_models: Vec<String>,
     /// Optional per-period spending cap.

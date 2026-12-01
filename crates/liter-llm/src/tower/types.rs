@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::client::BoxStream;
 use crate::error::Result;
-use crate::tenant::TenantId;
+use crate::tenant::{TenantContext, TenantId};
 use crate::types::audio::{CreateSpeechRequest, CreateTranscriptionRequest, TranscriptionResponse};
 use crate::types::image::{CreateImageRequest, ImagesResponse};
 use crate::types::moderation::{ModerationRequest, ModerationResponse};
@@ -52,10 +54,11 @@ pub enum LlmRequestKind {
 /// The request passed through the Tower `Service` stack.
 ///
 /// Constructed via the associated constructors (e.g. [`LlmRequest::Chat`]).
-/// Attach a tenant identity with [`LlmRequest::with_tenant_id`] and read it
-/// back with [`LlmRequest::tenant_id`].
+/// Attach a tenant identity with [`LlmRequest::with_context`] (or the narrower
+/// [`LlmRequest::with_tenant_id`]) and read it back with
+/// [`LlmRequest::context`] or [`LlmRequest::tenant_id`].
 ///
-/// Serializes as the inner [`LlmRequestKind`] (tenant_id and idempotency_key
+/// Serializes as the inner [`LlmRequestKind`] (identity and idempotency_key
 /// are infra metadata, not provider payload).
 #[derive(Debug, Clone)]
 #[cfg_attr(alef, alef(skip))]
@@ -63,7 +66,13 @@ pub struct LlmRequest {
     /// The request payload and discriminant.
     pub kind: LlmRequestKind,
     /// Optional tenant identity propagated through the Tower stack.
+    ///
+    /// Mirrors [`TenantContext::tenant_id`] when a context is set; prefer
+    /// [`LlmRequest::tenant_id`] so the two cannot disagree.
     pub tenant_id: Option<TenantId>,
+    /// Optional full identity context, shared behind an `Arc` so cloning a
+    /// request does not clone its attribute map.
+    context: Option<Arc<TenantContext>>,
     /// Optional idempotency key (OpenAI `Idempotency-Key` convention).
     ///
     /// When set, [`crate::tower::idempotency::IdempotencyLayer`] deduplicates
@@ -89,6 +98,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Chat(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -100,6 +110,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::ChatStream(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -111,6 +122,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Embed(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -122,6 +134,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::ListModels,
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -133,6 +146,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::ImageGenerate(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -144,6 +158,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Speech(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -155,6 +170,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Transcribe(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -166,6 +182,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Moderate(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -177,6 +194,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Rerank(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -188,6 +206,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Search(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -199,6 +218,7 @@ impl LlmRequest {
         Self {
             kind: LlmRequestKind::Ocr(req),
             tenant_id: None,
+            context: None,
             idempotency_key: None,
         }
     }
@@ -289,12 +309,64 @@ impl LlmRequest {
         }
     }
 
+    /// Build a request from an already-constructed [`LlmRequestKind`].
+    ///
+    /// The associated constructors are the normal entry point; this exists for
+    /// callers that deserialize or otherwise obtain a kind first. No identity is
+    /// attached.
+    #[must_use]
+    pub fn from_kind(kind: LlmRequestKind) -> Self {
+        Self {
+            kind,
+            tenant_id: None,
+            context: None,
+            idempotency_key: None,
+        }
+    }
+
+    /// Attach the request's identity context.
+    ///
+    /// Layers read the tenant, user, API key id and application attributes from
+    /// this single carrier via [`Self::context`]. The context is shared, so
+    /// cloning the request does not clone its attribute map.
+    ///
+    /// Consumed and returns `Self` so this can be chained with constructors.
+    #[must_use]
+    pub fn with_context(mut self, context: TenantContext) -> Self {
+        self.tenant_id = Some(context.tenant_id.clone());
+        self.context = Some(Arc::new(context));
+        self
+    }
+
+    /// Return the request's identity context, if one was attached.
+    #[must_use]
+    pub fn context(&self) -> Option<&TenantContext> {
+        self.context.as_deref()
+    }
+
+    /// Replace the payload while carrying identity and idempotency over.
+    ///
+    /// Used by the input-stage guardrail `Mutate` path, which may rewrite the
+    /// payload but not who made the request.
+    pub(crate) fn replace_kind(mut self, kind: LlmRequestKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
     /// Attach a tenant identifier to this request.
+    ///
+    /// Sets the same value [`Self::tenant_id`] reads. When a context is already
+    /// attached, its user, key id and attributes are preserved.
     ///
     /// Consumed and returns `Self` so this can be chained with constructors.
     #[must_use]
     pub fn with_tenant_id(mut self, tenant_id: impl Into<TenantId>) -> Self {
-        self.tenant_id = Some(tenant_id.into());
+        let tenant_id = tenant_id.into();
+        match self.context.as_mut() {
+            Some(context) => Arc::make_mut(context).tenant_id = tenant_id.clone(),
+            None => self.context = Some(Arc::new(TenantContext::new(tenant_id.clone()))),
+        }
+        self.tenant_id = Some(tenant_id);
         self
     }
 

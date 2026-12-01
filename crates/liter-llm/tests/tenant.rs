@@ -81,9 +81,118 @@ fn request_without_tenant_returns_none() {
     assert_eq!(req.tenant_id(), None);
 }
 
+#[cfg(feature = "tower")]
+#[test]
+fn request_with_context_carries_user_key_and_attributes() {
+    use liter_llm::types::ChatCompletionRequest;
+
+    let context = TenantContext::new("acme")
+        .with_user_id("alice")
+        .with_key_id("vk-1234")
+        .with_attribute("region", "eu-west-1");
+    let req = LlmRequest::Chat(ChatCompletionRequest {
+        model: "gpt-4".into(),
+        ..Default::default()
+    })
+    .with_context(context);
+
+    assert_eq!(req.tenant_id(), Some(&TenantId::from("acme")));
+    let context = req.context().expect("context must be carried");
+    assert_eq!(context.user_id.as_deref(), Some("alice"));
+    assert_eq!(context.key_id.as_deref(), Some("vk-1234"));
+    assert_eq!(context.attributes.get("region").map(String::as_str), Some("eu-west-1"));
+}
+
+#[cfg(feature = "tower")]
+#[test]
+fn with_tenant_id_preserves_existing_context() {
+    use liter_llm::types::ChatCompletionRequest;
+
+    let req = LlmRequest::Chat(ChatCompletionRequest {
+        model: "gpt-4".into(),
+        ..Default::default()
+    })
+    .with_context(TenantContext::new("acme").with_user_id("alice"))
+    .with_tenant_id("beta");
+
+    assert_eq!(req.tenant_id(), Some(&TenantId::from("beta")));
+    let context = req.context().expect("context must be carried");
+    assert_eq!(context.tenant_id, TenantId::from("beta"));
+    assert_eq!(context.user_id.as_deref(), Some("alice"));
+}
+
+/// A custom tower layer can read an attribute an outer layer attached to the
+/// request context.
+#[cfg(feature = "tower")]
+#[tokio::test]
+async fn custom_layer_reads_context_attribute() {
+    use std::task::{Context, Poll};
+
+    use liter_llm::error::LiterLlmError;
+    use liter_llm::tower::types::LlmResponse;
+    use tower::{Layer, Service, ServiceExt};
+
+    #[derive(Clone)]
+    struct ReadAttributeLayer {
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    #[derive(Clone)]
+    struct ReadAttributeService<S> {
+        inner: S,
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl<S> Layer<S> for ReadAttributeLayer {
+        type Service = ReadAttributeService<S>;
+
+        fn layer(&self, inner: S) -> Self::Service {
+            ReadAttributeService {
+                inner,
+                seen: Arc::clone(&self.seen),
+            }
+        }
+    }
+
+    impl<S> Service<LlmRequest> for ReadAttributeService<S>
+    where
+        S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError>,
+    {
+        type Response = LlmResponse;
+        type Error = LiterLlmError;
+        type Future = S::Future;
+
+        fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            self.inner.poll_ready(cx)
+        }
+
+        fn call(&mut self, request: LlmRequest) -> Self::Future {
+            if let Some(region) = request.context().and_then(|c| c.attributes.get("region")) {
+                self.seen.lock().expect("probe lock poisoned").push(region.clone());
+            }
+            self.inner.call(request)
+        }
+    }
+
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let inner = tower::service_fn(|_request: LlmRequest| async {
+        Ok::<_, LiterLlmError>(LlmResponse::ListModels(Default::default()))
+    });
+    let service = ReadAttributeLayer {
+        seen: Arc::clone(&seen),
+    }
+    .layer(inner);
+
+    let req = LlmRequest::ListModels().with_context(TenantContext::new("acme").with_attribute("region", "eu-west-1"));
+    service.oneshot(req).await.expect("request must succeed");
+
+    assert_eq!(seen.lock().expect("probe lock poisoned").as_slice(), ["eu-west-1"]);
+}
+
 fn sample_key(tenant: &str, active: bool) -> ResolvedKey {
     ResolvedKey {
         tenant_id: TenantId::from(tenant),
+        key_id: None,
         allowed_models: vec!["gpt-4".into()],
         monthly_budget: None,
         currency: None,

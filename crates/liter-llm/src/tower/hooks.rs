@@ -600,6 +600,8 @@ fn effective_model_from_response(resp: &LlmResponse) -> Option<String> {
 /// has ended (the streamed-response path builds its event after `call` returns).
 struct UsageEventIdentity {
     tenant_id: Option<TenantId>,
+    user_id: Option<String>,
+    api_key_id: Option<String>,
     request_id: String,
     model: String,
     provider: String,
@@ -608,8 +610,11 @@ struct UsageEventIdentity {
 impl UsageEventIdentity {
     fn from_request(req: &LlmRequest) -> Self {
         let model = req.model().unwrap_or("").to_owned();
+        let context = req.context();
         Self {
             tenant_id: req.tenant_id.clone(),
+            user_id: context.and_then(|c| c.user_id.clone()),
+            api_key_id: context.and_then(|c| c.key_id.clone()),
             request_id: request_id(req),
             provider: provider_from_model(&model),
             model,
@@ -680,6 +685,8 @@ fn build_usage_event_from_parts(
 
     UsageEvent {
         tenant_id: identity.tenant_id.clone(),
+        user_id: identity.user_id.clone(),
+        api_key_id: identity.api_key_id.clone(),
         request_id: identity.request_id.clone(),
         model: identity.model.clone(),
         provider: identity.provider.clone(),

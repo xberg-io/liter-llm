@@ -785,11 +785,9 @@ mod tests {
         assert_eq!(cases.len(), 12);
         for (variant, payload) in cases {
             let kind = serde_json::from_value(json!({variant: payload})).expect("valid request variant");
-            let original = LlmRequest {
-                kind,
-                tenant_id: Some(TenantId::from("synthetic-tenant")),
-                idempotency_key: Some("synthetic-idempotency".to_owned()),
-            };
+            let original = LlmRequest::from_kind(kind)
+                .with_tenant_id("synthetic-tenant")
+                .with_idempotency_key("synthetic-idempotency");
             let mut expected = serde_json::to_value(&original.kind).expect("original JSON");
             expected[variant]["model"] = json!("openai/configured-model");
             let mapped = with_configured_model(original.clone(), "openai/configured-model");

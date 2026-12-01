@@ -41,6 +41,7 @@ const RERANK_BODY: &str =
 fn resolved_key(tenant_id: impl Into<String>) -> ResolvedKey {
     ResolvedKey {
         tenant_id: TenantId::from(tenant_id.into().as_str()),
+        key_id: None,
         allowed_models: vec![],
         monthly_budget: None,
         currency: None,
@@ -122,6 +123,18 @@ async fn chat_request_carries_tenant_id() {
         events[0].tenant_id,
         Some(TenantId::from("acme")),
         "tenant_id must match the resolved tenant, not the raw key token"
+    );
+    let api_key_id = events[0]
+        .api_key_id
+        .as_deref()
+        .expect("dispatch must attach the key id from KeyContext");
+    assert!(
+        api_key_id.starts_with("vk-") && !api_key_id.contains("sk-acme"),
+        "api_key_id must be the redacted key id, got {api_key_id}"
+    );
+    assert!(
+        events[0].user_id.is_none(),
+        "the proxy has no end-user identity for this request"
     );
 
     upstream.shutdown();

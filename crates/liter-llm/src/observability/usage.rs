@@ -43,8 +43,21 @@ use crate::tenant::TenantId;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UsageEvent {
     /// Tenant that issued the request, when tenant context was attached via
-    /// [`crate::tower::types::LlmRequest::with_tenant_id`].
+    /// [`crate::tower::types::LlmRequest::with_context`] (or
+    /// [`crate::tower::types::LlmRequest::with_tenant_id`]).
     pub tenant_id: Option<TenantId>,
+
+    /// End-user identifier from the request context, when one was attached.
+    ///
+    /// This is the context's [`crate::tenant::TenantContext::user_id`], not the
+    /// caller-controlled `user` field of the request body.
+    #[serde(default)]
+    pub user_id: Option<String>,
+
+    /// Stable, non-secret identifier for the API key that authenticated the
+    /// request, when the request context carried one.
+    #[serde(default)]
+    pub api_key_id: Option<String>,
 
     /// Opaque request identifier.
     ///
@@ -214,6 +227,8 @@ impl UsageSink for LoggingUsageSink {
         tracing::info!(
             target: "gen_ai.usage",
             tenant_id = event.tenant_id.as_ref().map(|t| t.as_ref()),
+            user_id = event.user_id.as_deref(),
+            api_key_id = event.api_key_id.as_deref(),
             request_id = %event.request_id,
             model = %event.model,
             effective_model = event.effective_model.as_deref(),
@@ -318,5 +333,48 @@ impl UsageSink for MultiUsageSink {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Events serialized before `user_id`/`api_key_id` existed must still load.
+    #[test]
+    fn older_events_without_user_and_key_deserialize() {
+        let event = UsageEvent {
+            tenant_id: Some(TenantId::from("acme")),
+            user_id: None,
+            api_key_id: None,
+            request_id: "req-1".into(),
+            model: "gpt-4".into(),
+            provider: "openai".into(),
+            prompt_tokens: 1,
+            completion_tokens: 2,
+            cached_tokens: 0,
+            cache_creation_tokens: 0,
+            reasoning_tokens: 0,
+            total_tokens: 3,
+            cost_usd: Decimal::ZERO,
+            cache_state: CacheState::Miss,
+            effective_model: None,
+            finish_reason: None,
+            outcome: UsageEventOutcome::Success,
+            latency_ms: 1,
+            metadata: HashMap::new(),
+            received_at: SystemTime::UNIX_EPOCH,
+        };
+
+        let mut old = serde_json::to_value(&event).expect("event serializes");
+        let object = old.as_object_mut().expect("event is an object");
+        object.remove("user_id");
+        object.remove("api_key_id");
+
+        let decoded: UsageEvent = serde_json::from_value(old).expect("older event deserializes");
+        assert_eq!(decoded.tenant_id, Some(TenantId::from("acme")));
+        assert!(decoded.user_id.is_none());
+        assert!(decoded.api_key_id.is_none());
+        assert_eq!(decoded.request_id, "req-1");
     }
 }

@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::RwLock;
 
 use dashmap::DashMap;
-use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantId};
+use liter_llm::tenant::{KeyResolver, KeyResolverError, ResolvedKey, TenantContext, TenantId};
 use secrecy::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;
 
@@ -36,6 +36,10 @@ const REDACTED_ID_SEEDS: [u64; 4] = [
 #[derive(Clone)]
 pub struct KeyContext {
     pub key_id: String,
+    /// Stable, non-secret identifier for this key, when its resolver supplied
+    /// one through [`ResolvedKey::key_id`]. Falls back to
+    /// [`KeyContext::redacted_id`] when absent.
+    pub api_key_id: Option<String>,
     pub allowed_models: Option<Vec<String>>,
     pub is_master: bool,
     /// Tenant resolved from the API key.
@@ -130,6 +134,7 @@ impl KeyContext {
     pub fn master() -> Self {
         Self {
             key_id: "master".into(),
+            api_key_id: None,
             allowed_models: None,
             is_master: true,
             tenant_id: TenantId::from(MASTER_TENANT_ID),
@@ -153,6 +158,7 @@ impl KeyContext {
         };
         Self {
             key_id: config.key.clone(),
+            api_key_id: None,
             allowed_models,
             is_master: false,
             tenant_id: resolved_tenant_id(config),
@@ -172,10 +178,20 @@ impl KeyContext {
         };
         Self {
             key_id: key_id.into(),
+            api_key_id: resolved.key_id.clone(),
             allowed_models,
             is_master: false,
             tenant_id: resolved.tenant_id.clone(),
         }
+    }
+
+    /// Build the request identity context carried on [`liter_llm::tower::types::LlmRequest`].
+    ///
+    /// Uses the resolver-supplied [`ResolvedKey::key_id`] when present and the
+    /// redacted id otherwise, so layers never receive the raw credential.
+    pub fn tenant_context(&self) -> TenantContext {
+        TenantContext::new(self.tenant_id.clone())
+            .with_key_id(self.api_key_id.clone().unwrap_or_else(|| self.redacted_id()))
     }
 
     /// A stable correlation identifier for this key, safe to log and to return
@@ -377,6 +393,7 @@ impl KeyResolver for KeyStore {
             None => Err(KeyResolverError::NotFound),
             Some(cfg) => Ok(ResolvedKey {
                 tenant_id: resolved_tenant_id(&cfg),
+                key_id: Some(KeyContext::from_config(&cfg).redacted_id()),
                 allowed_models: cfg.models.clone(),
                 monthly_budget: cfg
                     .budget_limit
