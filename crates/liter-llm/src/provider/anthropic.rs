@@ -230,6 +230,11 @@ impl Provider for AnthropicProvider {
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
         stream::parse_stream_event(event_data)
     }
+
+    /// Every Anthropic stream reports usage in the split `message_start` / `message_delta` form.
+    fn stream_is_anthropic(&self, _model: &str) -> bool {
+        true
+    }
 }
 
 /// Whether `block` is a `thinking` or `redacted_thinking` content block.

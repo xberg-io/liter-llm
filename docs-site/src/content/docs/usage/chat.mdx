@@ -127,6 +127,21 @@ bedrock/anthropic.claude-v2 -> AWS Bedrock
 
 Switch providers by changing the model string -- no other code changes needed.
 
+### Claude on Vertex AI
+
+A `vertex_ai/claude-*` model is served by the Anthropic publisher of Vertex AI, not by Gemini. Liter-llm selects `publishers/anthropic/models/{model}:rawPredict` (`:streamRawPredict` for streams), sends the Anthropic Messages body with `anthropic_version: "vertex-2023-10-16"`, and reuses the Anthropic response and stream transforms, so thinking blocks, tool calls, prompt caching and `anthropic-beta` headers behave as they do for `anthropic/`. Authentication and billing stay on Google Cloud.
+
+`VERTEXAI_LOCATION` takes the usual regions (`us-central1`, `europe-west1`, ...) and also `global`, whose host is `aiplatform.googleapis.com` with no region prefix.
+
+```rust
+let client = DefaultClient::new(config, Some("vertex_ai/claude-sonnet-4-5"))?;
+let reply = client.chat(ChatCompletionRequest {
+    model: "vertex_ai/claude-sonnet-4-5".into(),
+    messages: vec![/* ... */],
+    ..Default::default()
+}).await?;
+```
+
 ## Message Roles
 
 | Role        | Purpose                                                |
