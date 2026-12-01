@@ -41,6 +41,7 @@ impl From<&str> for TenantId {
 /// a default `RequestLimits` mean the same thing: the request carries no
 /// resolver-supplied caps.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct RequestLimits {
     /// Maximum requests per minute for this key.
     pub rpm: Option<u32>,
@@ -50,6 +51,14 @@ pub struct RequestLimits {
     pub budget_usd: Option<f64>,
 }
 
+impl RequestLimits {
+    /// Build a limit set; `None` leaves that dimension unlimited.
+    #[must_use]
+    pub fn new(rpm: Option<u32>, tpm: Option<u64>, budget_usd: Option<f64>) -> Self {
+        Self { rpm, tpm, budget_usd }
+    }
+}
+
 /// Identity and attributes associated with a single request.
 ///
 /// Carried on [`LlmRequest`][crate::tower::types::LlmRequest] via
@@ -57,6 +66,7 @@ pub struct RequestLimits {
 /// user, the API key and application attributes without re-resolving them from
 /// raw credentials.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct TenantContext {
     /// Identifies the organisation (tenant) that owns this request.
     pub tenant_id: TenantId,

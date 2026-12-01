@@ -76,6 +76,7 @@ pub type SingleflightResult = std::result::Result<CachedResponse, Arc<LiterLlmEr
 ///   the result by calling the `complete` closure.
 /// - A [`SingleflightHandle::Follower`] awaits the leader's result via the
 ///   broadcast receiver.
+#[non_exhaustive]
 pub enum SingleflightHandle {
     /// First caller for this key.  Caller is responsible for performing the
     /// upstream work and signalling completion via `complete`.

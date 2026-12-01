@@ -115,6 +115,7 @@ impl TrustedCredentialEndpoint {
 /// in depth against DNS rebinding).
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum OutboundPolicy {
     /// No restrictions — library default.  Use only when the application is
     /// the sole registrar of provider URLs and trusts itself.

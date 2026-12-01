@@ -17,6 +17,7 @@ const RETRY_AFTER_CAP: Duration = Duration::from_secs(60);
 /// 30 s, jittered, retrying 429, 500, 502, 503, 504 and 529.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct HttpRetryPolicy {
     /// The delay before the first retry; doubles per attempt.
     pub base_delay: Duration,

@@ -656,14 +656,7 @@ pub(crate) async fn apply_guardrails_input(
         if !guardrail.supported_stages().contains(&GuardrailStage::Input) {
             continue;
         }
-        let ctx = GuardrailContext {
-            request: &current,
-            response: None,
-            chunk: None,
-            chunk_tool_calls: None,
-            chunk_reasoning: None,
-            metadata,
-        };
+        let ctx = GuardrailContext::new(&current, metadata);
         match guardrail.check(GuardrailStage::Input, &ctx).await {
             GuardrailDecision::Block { reason, code } => {
                 return GuardrailOutcome::Block { reason, code };
@@ -672,6 +665,7 @@ pub(crate) async fn apply_guardrails_input(
                 current = new_payload;
             }
             GuardrailDecision::Allow => {}
+            _ => {}
         }
     }
 
@@ -690,14 +684,7 @@ pub(crate) async fn apply_guardrails_output_chunk(
         if !guardrail.supported_stages().contains(&GuardrailStage::OutputChunk) {
             continue;
         }
-        let ctx = GuardrailContext {
-            request: &current,
-            response: None,
-            chunk: Some(&payload_str),
-            chunk_tool_calls: None,
-            chunk_reasoning: None,
-            metadata,
-        };
+        let ctx = GuardrailContext::new(&current, metadata).with_chunk(Some(&payload_str));
         match guardrail.check(GuardrailStage::OutputChunk, &ctx).await {
             GuardrailDecision::Block { reason, code } => {
                 return GuardrailOutcome::Block { reason, code };
@@ -706,6 +693,7 @@ pub(crate) async fn apply_guardrails_output_chunk(
                 current = new_payload;
             }
             GuardrailDecision::Allow => {}
+            _ => {}
         }
     }
     GuardrailOutcome::Allow(current)
@@ -735,6 +723,7 @@ pub(crate) fn event_type_label(event: &RealtimeEvent) -> &'static str {
         RealtimeEvent::RateLimitsUpdated { .. } => "rate_limits.updated",
         RealtimeEvent::Error { .. } => "error",
         RealtimeEvent::Raw { .. } => "raw",
+        _ => "unknown",
     }
 }
 

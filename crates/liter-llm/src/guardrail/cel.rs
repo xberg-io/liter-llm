@@ -115,6 +115,7 @@ const MAX_CEL_OPERATOR_TOKENS: usize = 256;
 /// The action taken when a [`CelGuardrail`]'s expression evaluates to `true`.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum CelAction {
     /// Block the request/response with the given code and reason.
     Block {
@@ -169,6 +170,7 @@ pub struct CelGuardrail {
 /// never aborts.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum CelCompileError {
     /// The expression exceeded [`MAX_CEL_EXPRESSION_LEN`] bytes.
     #[error("CEL expression exceeds maximum length of {max} bytes (got {actual})")]

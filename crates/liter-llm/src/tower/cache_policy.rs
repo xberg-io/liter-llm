@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 /// Context passed to [`CachePolicy::decide`].
+#[non_exhaustive]
 pub struct CachePolicyContext<'a> {
     /// Model identifier (e.g. `"openai/gpt-4o"`).
     pub model: &'a str,
@@ -29,11 +30,39 @@ pub struct CachePolicyContext<'a> {
     pub metadata: &'a HashMap<String, String>,
 }
 
+impl<'a> CachePolicyContext<'a> {
+    /// Build a non-streaming context for `model` with no tenant.
+    #[must_use]
+    pub fn new(model: &'a str, metadata: &'a HashMap<String, String>) -> Self {
+        Self {
+            model,
+            tenant_id: None,
+            stream: false,
+            metadata,
+        }
+    }
+
+    /// Scope the decision to a tenant.
+    #[must_use]
+    pub fn with_tenant_id(mut self, tenant_id: Option<&'a str>) -> Self {
+        self.tenant_id = tenant_id;
+        self
+    }
+
+    /// Mark the request as streaming, which most policies use to bypass the cache.
+    #[must_use]
+    pub fn with_stream(mut self, stream: bool) -> Self {
+        self.stream = stream;
+        self
+    }
+}
+
 /// Decision produced by [`CachePolicy::decide`].
 ///
 /// All fields default to their conservative values (tiers enabled, no bypass,
 /// no overrides).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct CacheDecision {
     /// Try the exact-hash tier.
     pub use_exact: bool,
@@ -84,6 +113,7 @@ pub trait CachePolicy: Send + Sync + 'static {
 ///   metadata contains `"cache": "no-store"`.
 /// - Applies `similarity_threshold` to the semantic tier.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct StandardCachePolicy {
     /// TTL for exact-cache entries.
     pub exact_ttl: Duration,

@@ -521,15 +521,9 @@ impl ServicePool {
         budget_limit_usd: Option<f64>,
         model: &str,
     ) -> Result<(), ProxyError> {
-        let check_ctx = CostCheckContext {
-            model,
-            provider: "openai",
-            tenant_id: Some(tenant_id.as_ref()),
-            user_id: None,
-            api_key_id,
-            budget_limit_usd,
-            timestamp: std::time::SystemTime::now(),
-        };
+        let check_ctx = CostCheckContext::new(model, "openai", std::time::SystemTime::now())
+            .with_identities(Some(tenant_id.as_ref()), None, api_key_id)
+            .with_budget_limit_usd(budget_limit_usd);
 
         if let BudgetVerdict::Reject { reason, dimension } = self.budget_ledger.check(&check_ctx).await {
             let model_field = match &dimension {
@@ -669,6 +663,7 @@ fn with_configured_model(mut request: LlmRequest, model: &str) -> LlmRequest {
         LlmRequestKind::Search(r) => model.clone_into(&mut r.model),
         LlmRequestKind::Ocr(r) => model.clone_into(&mut r.model),
         LlmRequestKind::ListModels => {}
+        _ => {}
     }
     request
 }
@@ -1693,17 +1688,11 @@ models = ["test-model"]
         let tenant = tenant_of(&config, "vk-a");
 
         pool.budget_ledger
-            .record(&CostRecordContext {
-                model: "test-model",
-                provider: "openai",
-                tenant_id: Some(tenant.as_ref()),
-                user_id: None,
-                api_key_id: None,
-                cost_usd: 5.0,
-                tokens_in: 100,
-                tokens_out: 50,
-                timestamp: std::time::SystemTime::now(),
-            })
+            .record(
+                &CostRecordContext::new("test-model", "openai", std::time::SystemTime::now())
+                    .with_identities(Some(tenant.as_ref()), None, None)
+                    .with_usage(5.0, 100, 50),
+            )
             .await;
 
         let result = pool.check_realtime_session_start(&tenant, "test-model").await;
@@ -1717,13 +1706,7 @@ models = ["test-model"]
     async fn check_realtime_session_start_for_key_rejects_resolved_rpm() {
         let config = config_with_keyed_model("");
         let pool = ServicePool::from_config(&config, None).expect("should build");
-        let key_ctx = resolver_key_context(
-            "acme",
-            liter_llm::tenant::RequestLimits {
-                rpm: Some(1),
-                ..Default::default()
-            },
-        );
+        let key_ctx = resolver_key_context("acme", liter_llm::tenant::RequestLimits::new(Some(1), None, None));
 
         let first = pool.check_realtime_session_start_for_key(&key_ctx, "test-model").await;
         assert!(first.is_ok(), "first session should be allowed, got: {first:?}");
@@ -1742,26 +1725,14 @@ models = ["test-model"]
     async fn check_realtime_session_start_for_key_rejects_resolved_budget() {
         let config = config_with_keyed_model("");
         let pool = ServicePool::from_config(&config, None).expect("should build");
-        let key_ctx = resolver_key_context(
-            "acme",
-            liter_llm::tenant::RequestLimits {
-                budget_usd: Some(1.0),
-                ..Default::default()
-            },
-        );
+        let key_ctx = resolver_key_context("acme", liter_llm::tenant::RequestLimits::new(None, None, Some(1.0)));
 
         pool.budget_ledger
-            .record(&CostRecordContext {
-                model: "test-model",
-                provider: "openai",
-                tenant_id: Some("acme"),
-                user_id: None,
-                api_key_id: Some("key-a"),
-                cost_usd: 5.0,
-                tokens_in: 0,
-                tokens_out: 0,
-                timestamp: std::time::SystemTime::now(),
-            })
+            .record(
+                &CostRecordContext::new("test-model", "openai", std::time::SystemTime::now())
+                    .with_identities(Some("acme"), None, Some("key-a"))
+                    .with_usage(5.0, 0, 0),
+            )
             .await;
 
         let result = pool.check_realtime_session_start_for_key(&key_ctx, "test-model").await;
@@ -2178,9 +2149,10 @@ models = ["gpt-4o"]
         fn new(limit_usd: f64, tenant: &str, window: Duration) -> Self {
             Self {
                 inner: InMemoryBudgetLedger::new(
-                    DimensionLimits {
-                        per_tenant: HashMap::from([(tenant.to_owned(), limit_usd)]),
-                        ..Default::default()
+                    {
+                        let mut limits = DimensionLimits::default();
+                        limits.per_tenant = HashMap::from([(tenant.to_owned(), limit_usd)]);
+                        limits
                     },
                     window,
                 ),
@@ -2359,17 +2331,11 @@ models = ["gpt-4o"]
         let tenant = tenant_of(&config, "vk-a");
         let ledger = Arc::new(RecordingLedger::new(0.01, tenant.as_ref(), Duration::from_secs(3600)));
         ledger
-            .record(&CostRecordContext {
-                model: "gpt-4o",
-                provider: "openai",
-                tenant_id: Some(tenant.as_ref()),
-                user_id: None,
-                api_key_id: None,
-                cost_usd: 1.0,
-                tokens_in: 0,
-                tokens_out: 0,
-                timestamp: std::time::SystemTime::now(),
-            })
+            .record(
+                &CostRecordContext::new("gpt-4o", "openai", std::time::SystemTime::now())
+                    .with_identities(Some(tenant.as_ref()), None, None)
+                    .with_usage(1.0, 0, 0),
+            )
             .await;
 
         let pool = ServicePool::from_config_with_options(
@@ -2553,27 +2519,15 @@ models = ["gpt-4o"]
         let now = std::time::SystemTime::now();
 
         pool.budget_ledger
-            .record(&CostRecordContext {
-                model: "gpt-4o",
-                provider: "openai",
-                tenant_id: Some(tenant.as_ref()),
-                user_id: None,
-                api_key_id: None,
-                cost_usd: 5.0,
-                tokens_in: 0,
-                tokens_out: 0,
-                timestamp: now,
-            })
+            .record(
+                &CostRecordContext::new("gpt-4o", "openai", now)
+                    .with_identities(Some(tenant.as_ref()), None, None)
+                    .with_usage(5.0, 0, 0),
+            )
             .await;
 
-        let check_at = |timestamp| CostCheckContext {
-            model: "gpt-4o",
-            provider: "openai",
-            tenant_id: Some(tenant.as_ref()),
-            user_id: None,
-            api_key_id: None,
-            budget_limit_usd: None,
-            timestamp,
+        let check_at = |timestamp| {
+            CostCheckContext::new("gpt-4o", "openai", timestamp).with_identities(Some(tenant.as_ref()), None, None)
         };
 
         let within = pool.budget_ledger.check(&check_at(now)).await;

@@ -42,6 +42,7 @@ pub(crate) fn validate_connect_timeout(timeout: Duration) -> Result<()> {
 /// `api_key` is stored as a [`SecretString`] so it is zeroed on drop and never
 /// printed accidentally.  Access it via [`secrecy::ExposeSecret`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ClientConfig {
     /// API key for authentication (stored as a secret).
     pub api_key: SecretString,

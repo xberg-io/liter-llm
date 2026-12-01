@@ -140,6 +140,7 @@ async fn resolve_existing_entry<S: IdempotencyStore>(
 
 /// An entry in the idempotency store.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct IdempotencyEntry {
     /// Hash of the canonical request body at the time of first insertion.
     pub body_hash: String,
@@ -163,6 +164,17 @@ impl std::fmt::Debug for IdempotencyEntry {
 }
 
 impl IdempotencyEntry {
+    /// Build a resolved entry for a stored response.
+    #[must_use]
+    pub fn new(body_hash: String, response: Option<CachedResponse>, inserted_at: Instant, ttl: Duration) -> Self {
+        Self {
+            body_hash,
+            response,
+            inserted_at,
+            ttl,
+        }
+    }
+
     fn is_expired(&self) -> bool {
         self.inserted_at.elapsed() > self.ttl
     }
@@ -170,6 +182,7 @@ impl IdempotencyEntry {
 
 /// Error type for [`IdempotencyStore`] operations.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum IdempotencyStoreError {
     /// A backend-specific error occurred.
     #[error("idempotency store backend error: {0}")]

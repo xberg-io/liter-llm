@@ -80,6 +80,7 @@ impl ContentPart {
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ResponseStatus {
     /// The response was produced in full.
     Completed,
@@ -102,6 +103,7 @@ pub enum ResponseStatus {
 /// [`Raw`]: RealtimeEvent::Raw
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RealtimeEvent {
     /// The provider confirmed that a new session was created.
     SessionCreated {
@@ -271,6 +273,7 @@ pub enum RealtimeEvent {
 /// The `event_id` is optional: provider-to-client messages typically carry one,
 /// but client-to-server messages (e.g. audio buffer appends) may omit it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RealtimeEnvelope {
     /// Provider-assigned or proxy-generated identifier for this event frame.
     ///

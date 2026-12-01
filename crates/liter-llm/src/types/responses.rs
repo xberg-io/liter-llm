@@ -125,6 +125,7 @@ pub struct ResponseUsage {
 /// An incremental text delta for an output item's text content
 /// (`response.output_text.delta`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ResponseOutputTextDelta {
     /// ID of the output item this delta belongs to.
     pub item_id: String,
@@ -139,6 +140,7 @@ pub struct ResponseOutputTextDelta {
 /// An incremental function-call arguments delta
 /// (`response.function_call_arguments.delta`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ResponseFunctionCallArgumentsDelta {
     /// ID of the function-call output item this delta belongs to.
     pub item_id: String,
@@ -151,6 +153,7 @@ pub struct ResponseFunctionCallArgumentsDelta {
 /// An output item lifecycle event (`response.output_item.added` /
 /// `response.output_item.done`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ResponseOutputItemEvent {
     /// Index of the output item within `ResponseObject::output`.
     pub output_index: u32,
@@ -161,6 +164,7 @@ pub struct ResponseOutputItemEvent {
 /// A web search tool-call lifecycle event (`response.web_search_call.in_progress` /
 /// `.searching` / `.completed`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ResponseWebSearchCallEvent {
     /// Index of the output item within `ResponseObject::output`.
     pub output_index: u32,
@@ -171,6 +175,7 @@ pub struct ResponseWebSearchCallEvent {
 /// A terminal response event carrying the final response object
 /// (`response.completed` / `response.incomplete` / `response.failed`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ResponseCompletedEvent {
     /// The final response object.
     pub response: ResponseObject,
@@ -182,11 +187,23 @@ pub struct ResponseCompletedEvent {
 /// Carried so the stream survives new event types the API adds after this
 /// client was released, rather than failing the whole stream.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct UnknownResponseStreamEvent {
     /// The raw, unrecognized `type` value from the SSE payload.
     pub event_type: String,
     /// The complete raw JSON payload (including `type`), for forward-compatible inspection.
     pub raw: serde_json::Value,
+}
+
+impl UnknownResponseStreamEvent {
+    /// Build an unknown event from its raw `type` and payload.
+    #[must_use]
+    pub fn new(event_type: impl Into<String>, raw: serde_json::Value) -> Self {
+        Self {
+            event_type: event_type.into(),
+            raw,
+        }
+    }
 }
 
 /// A single Server-Sent Event from the Responses API streaming endpoint.
@@ -199,6 +216,7 @@ pub struct UnknownResponseStreamEvent {
 /// `Completed`, `Incomplete`, and `Failed` are the terminal events in the
 /// Responses streaming model.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ResponseStreamEvent {
     /// Incremental text delta for an output item's text content
     /// (`response.output_text.delta`).

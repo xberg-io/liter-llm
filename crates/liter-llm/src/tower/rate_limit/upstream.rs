@@ -36,6 +36,7 @@ use crate::types::ChatCompletionChunk;
 /// report at all.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ProviderQuota {
     /// Requests the provider allows in its window, when it reports one.
     pub limit_requests: Option<u32>,

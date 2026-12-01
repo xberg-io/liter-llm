@@ -61,6 +61,7 @@ pub enum HealthStatus {
 /// required to transition between healthy and unhealthy states.
 #[derive(Debug, Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct HealthCheckConfig {
     /// How often to run the probe.
     pub interval: Duration,

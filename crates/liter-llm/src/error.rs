@@ -18,6 +18,7 @@ pub const UPSTREAM_ERROR_BODY_MAX_BYTES: usize = 8 * 1024;
 /// redacted before it is stored.
 #[derive(Clone, Default, PartialEq, Eq)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct UpstreamError {
     /// Provider that answered the request, e.g. `openai`.
     pub provider: Option<String>,

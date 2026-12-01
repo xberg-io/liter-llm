@@ -884,29 +884,13 @@ mod tests {
     }
 
     fn record_cost(model: &'static str, tenant: &'static str, cost_usd: f64) -> CostRecordContext<'static> {
-        CostRecordContext {
-            model,
-            provider: "openai",
-            tenant_id: Some(tenant),
-            user_id: None,
-            api_key_id: None,
-            cost_usd,
-            tokens_in: 100,
-            tokens_out: 50,
-            timestamp: std::time::SystemTime::now(),
-        }
+        CostRecordContext::new(model, "openai", std::time::SystemTime::now())
+            .with_identities(Some(tenant), None, None)
+            .with_usage(cost_usd, 100, 50)
     }
 
     fn check_ctx(tenant: &'static str, timestamp: std::time::SystemTime) -> CostCheckContext<'static> {
-        CostCheckContext {
-            model: "gpt-4o",
-            provider: "openai",
-            tenant_id: Some(tenant),
-            user_id: None,
-            api_key_id: None,
-            budget_limit_usd: None,
-            timestamp,
-        }
+        CostCheckContext::new("gpt-4o", "openai", timestamp).with_identities(Some(tenant), None, None)
     }
 
     #[tokio::test]

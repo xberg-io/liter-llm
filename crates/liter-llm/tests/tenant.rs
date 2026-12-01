@@ -215,17 +215,9 @@ async fn custom_layer_reads_context_attribute() {
 }
 
 fn sample_key(tenant: &str, active: bool) -> ResolvedKey {
-    ResolvedKey {
-        tenant_id: TenantId::from(tenant),
-        key_id: None,
-        allowed_models: vec!["gpt-4".into()],
-        rpm: None,
-        tpm: None,
-        monthly_budget: None,
-        currency: None,
-        metadata: HashMap::new(),
-        active,
-    }
+    ResolvedKey::new(tenant)
+        .with_allowed_models(vec!["gpt-4".into()])
+        .with_active(active)
 }
 
 #[tokio::test]
@@ -301,29 +293,21 @@ async fn budget_ledger_reads_tenant_from_request_context() {
     let tenant_id_str = "acme";
 
     ledger
-        .record(&CostRecordContext {
-            model: "gpt-4",
-            provider: "openai",
-            tenant_id: Some(tenant_id_str),
-            user_id: None,
-            api_key_id: None,
-            cost_usd: 0.10,
-            tokens_in: 1000,
-            tokens_out: 500,
-            timestamp: std::time::SystemTime::now(),
-        })
+        .record(
+            &CostRecordContext::new("gpt-4", "openai", std::time::SystemTime::now())
+                .with_identities(Some(tenant_id_str), None, None)
+                .with_usage(0.10, 1000, 500),
+        )
         .await;
 
     let verdict = ledger
-        .check(&CostCheckContext {
-            model: "gpt-4",
-            provider: "openai",
-            tenant_id: Some(tenant_id_str),
-            user_id: None,
-            api_key_id: None,
-            budget_limit_usd: None,
-            timestamp: std::time::SystemTime::now(),
-        })
+        .check(
+            &CostCheckContext::new("gpt-4", "openai", std::time::SystemTime::now()).with_identities(
+                Some(tenant_id_str),
+                None,
+                None,
+            ),
+        )
         .await;
 
     match verdict {
@@ -334,6 +318,7 @@ async fn budget_ledger_reads_tenant_from_request_context() {
             );
         }
         BudgetVerdict::Allow => panic!("expected Reject, got Allow"),
+        _ => panic!("expected Reject, got an unknown verdict"),
     }
 }
 
@@ -345,29 +330,11 @@ async fn budget_ledger_skips_tenant_check_when_none() {
     let ledger = InMemoryBudgetLedger::new(limits, Duration::from_secs(3600));
 
     ledger
-        .record(&CostRecordContext {
-            model: "gpt-4",
-            provider: "openai",
-            tenant_id: None,
-            user_id: None,
-            api_key_id: None,
-            cost_usd: 10.0,
-            tokens_in: 100,
-            tokens_out: 50,
-            timestamp: std::time::SystemTime::now(),
-        })
+        .record(&CostRecordContext::new("gpt-4", "openai", std::time::SystemTime::now()).with_usage(10.0, 100, 50))
         .await;
 
     let verdict = ledger
-        .check(&CostCheckContext {
-            model: "gpt-4",
-            provider: "openai",
-            tenant_id: None,
-            user_id: None,
-            api_key_id: None,
-            budget_limit_usd: None,
-            timestamp: std::time::SystemTime::now(),
-        })
+        .check(&CostCheckContext::new("gpt-4", "openai", std::time::SystemTime::now()))
         .await;
 
     assert!(

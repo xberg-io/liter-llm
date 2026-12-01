@@ -47,10 +47,8 @@ impl PerKeyBudgetLedger {
     }
 
     fn build_ledger(keys: &[VirtualKeyConfig], window: Duration) -> InMemoryBudgetLedger {
-        let limits = DimensionLimits {
-            per_tenant: build_budget_limits(keys),
-            ..Default::default()
-        };
+        let mut limits = DimensionLimits::default();
+        limits.per_tenant = build_budget_limits(keys);
         InMemoryBudgetLedger::new(limits, window)
     }
 
@@ -62,10 +60,8 @@ impl PerKeyBudgetLedger {
     /// the configured caps and leaves accumulated month-to-date spend
     /// untouched — a config reload no longer resets a tenant's budget.
     pub fn update_limits(&self, keys: &[VirtualKeyConfig]) {
-        let limits = DimensionLimits {
-            per_tenant: build_budget_limits(keys),
-            ..Default::default()
-        };
+        let mut limits = DimensionLimits::default();
+        limits.per_tenant = build_budget_limits(keys);
         self.inner.update_limits(limits);
     }
 }

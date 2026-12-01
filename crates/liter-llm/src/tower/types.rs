@@ -27,6 +27,7 @@ use crate::types::{
 /// rewritten one. ~keep
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum LlmRequestKind {
     /// Non-streaming chat completion.
     Chat(ChatCompletionRequest),
@@ -63,6 +64,7 @@ pub enum LlmRequestKind {
 /// per-call options are infra metadata, not provider payload).
 #[derive(Debug, Clone)]
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub struct LlmRequest {
     /// The request payload and discriminant.
     pub kind: LlmRequestKind,
@@ -425,6 +427,7 @@ impl LlmRequest {
 
 /// The response variant returned through the tower `Service` stack.
 #[cfg_attr(alef, alef(skip))]
+#[non_exhaustive]
 pub enum LlmResponse {
     /// Non-streaming chat completion.
     Chat(ChatCompletionResponse),
