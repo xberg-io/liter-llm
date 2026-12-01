@@ -172,7 +172,8 @@ impl AzureAdCredentialProvider {
             Some("application/x-www-form-urlencoded"),
             Bytes::from(encoded),
         )?;
-        let (status, headers, body) = send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
+        let (status, headers, body) =
+            send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
 
         if !status.is_success() {
             return Err(crate::http::request::auth_reply_error(
