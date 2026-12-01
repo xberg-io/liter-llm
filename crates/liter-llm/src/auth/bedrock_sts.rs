@@ -308,8 +308,13 @@ fn validate_sts_reply(
     headers: &reqwest::header::HeaderMap,
     token: &str,
 ) -> Result<(StsCredentials, u64), LiterLlmError> {
-    let creds = parse_sts_response(body)
-        .map_err(|err| sts_validation_error(status, body, headers, token, None, err.to_string()))?;
+    let creds = parse_sts_response(body).map_err(|err| {
+        let message = match &err {
+            LiterLlmError::Authentication { message, .. } => message.clone(),
+            other => other.to_string(),
+        };
+        sts_validation_error(status, body, headers, token, None, message)
+    })?;
     let expires_in_secs = super::aws_expiry::remaining_secs(&creds.expiration).ok_or_else(|| {
         sts_validation_error(
             status,
@@ -356,7 +361,13 @@ fn sts_validation_error(
 fn sts_credential_values(xml: &str) -> Vec<String> {
     ["AccessKeyId", "SecretAccessKey", "SessionToken"]
         .into_iter()
-        .filter_map(|tag| extract_xml_element(xml, tag).ok())
+        .filter_map(|tag| {
+            extract_xml_element(xml, tag).ok().or_else(|| {
+                let open = format!("<{tag}>");
+                let start = xml.find(&open)? + open.len();
+                Some(xml[start..].to_owned())
+            })
+        })
         .collect()
 }
 
@@ -438,6 +449,30 @@ mod tests {
     fn a_partial_sts_reply_exposes_its_credential_values_for_redaction() {
         let body = "<AccessKeyId>AKIA1</AccessKeyId><SecretAccessKey>SECRET</SecretAccessKey>";
         assert_eq!(sts_credential_values(body), vec!["AKIA1", "SECRET"]);
+    }
+
+    #[test]
+    fn an_unterminated_sts_credential_value_is_collected() {
+        let body = "<AccessKeyId>AKIA1</AccessKeyId><SecretAccessKey>SECRET";
+        assert_eq!(sts_credential_values(body), vec!["AKIA1", "SECRET"]);
+    }
+
+    #[test]
+    fn a_malformed_sts_reply_keeps_one_authentication_prefix_and_redacts_its_body() {
+        let body = "<AccessKeyId>AKIA1</AccessKeyId><SecretAccessKey>SECRET";
+        let error = validate_sts_reply(
+            reqwest::StatusCode::OK,
+            body,
+            &reqwest::header::HeaderMap::new(),
+            "TOKEN",
+        )
+        .expect_err("an unterminated credential fails validation");
+        assert_eq!(
+            error.to_string(),
+            "authentication failed: STS response missing </SecretAccessKey> element"
+        );
+        let detail = error.upstream().expect("validation failure keeps detail");
+        assert!(!detail.body.contains("SECRET"), "{}", detail.body);
     }
 
     #[test]

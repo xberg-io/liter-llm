@@ -426,7 +426,7 @@ pub struct StreamToolCall {
     pub function: Option<StreamFunctionCall>,
     /// Provider-specific signature that must go back with the call on the next turn
     /// (Gemini `thoughtSignature`). Merge it into the matching entry of the assistant
-    /// message's `thought_signatures` field.
+    /// message's thought-signature list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_signature: Option<String>,
 }
