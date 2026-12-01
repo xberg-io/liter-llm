@@ -45,6 +45,22 @@ pub fn is_well_known_metadata(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(v4) if WELL_KNOWN_METADATA_V4.contains(&v4))
 }
 
+/// Whether `url` is the exact origin of a well-known metadata service.
+///
+/// The exemption exists for the defaults the built-in credential providers call:
+/// plain HTTP on the default port. Those services ignore the path, so a
+/// non-default port is not the service the exemption was written for and must
+/// stay subject to the private-address rule.
+#[cfg_attr(alef, alef(skip))]
+pub fn is_well_known_metadata_origin(url: &Url) -> bool {
+    url.scheme() == "http"
+        && url.port_or_known_default() == Some(80)
+        && url
+            .host_str()
+            .and_then(|host| host.parse::<IpAddr>().ok())
+            .is_some_and(is_well_known_metadata)
+}
+
 /// A provider-owned credential endpoint that must stay reachable while an
 /// outbound policy denies private addresses.
 ///
@@ -385,7 +401,7 @@ fn validate_literal_host(url: &Url, _raw_url: &str) -> Result<(), LiterLlmError>
     };
     if let Some(ip) = host
         && is_forbidden(ip)
-        && !is_well_known_metadata(ip)
+        && !is_well_known_metadata_origin(url)
     {
         return Err(LiterLlmError::OutboundForbidden {
             url: endpoint_label(url),
@@ -488,9 +504,10 @@ async fn check_deny_private(url: &Url, _raw: &str) -> Result<(), LiterLlmError> 
         reason: "URL has no host".into(),
     })?;
 
-    // ~keep Only the exact literal metadata addresses are exempt. A hostname whose DNS
-    // ~keep answer is one of them still takes the resolution check below.
-    if host.parse::<IpAddr>().is_ok_and(is_well_known_metadata) {
+    // ~keep Only the exact metadata origin (plain HTTP, default port) is exempt. A
+    // ~keep hostname whose DNS answer is a metadata address still takes the resolution
+    // ~keep check below, and a non-default port is not the service the exemption covers.
+    if is_well_known_metadata_origin(url) {
         return Ok(());
     }
 
@@ -1274,12 +1291,13 @@ mod tests {
     async fn deny_private_url_validation_exempts_only_metadata_literals() {
         set_outbound_policy(OutboundPolicy::DenyPrivate);
         let allowed = validate_outbound_url("http://169.254.169.254/latest/api/token").await;
+        let other_port = validate_outbound_url("http://169.254.169.254:8080/latest/api/token").await;
         let link_local_sibling = validate_outbound_url("http://169.254.169.250/latest/api/token").await;
         let private = validate_outbound_url("http://10.0.0.1/").await;
         set_outbound_policy(OutboundPolicy::Off);
 
         allowed.expect("well-known metadata literal must be reachable under DenyPrivate");
-        for rejected in [link_local_sibling, private] {
+        for rejected in [other_port, link_local_sibling, private] {
             assert!(
                 matches!(rejected, Err(LiterLlmError::OutboundForbidden { .. })),
                 "a private address that is not a well-known metadata endpoint must be refused"
@@ -1505,6 +1523,11 @@ mod tests {
             assert!(
                 result.is_ok(),
                 "the well-known metadata literal must stay reachable for credentials"
+            );
+            let other_port = validate_outbound_url_sync("http://169.254.169.254:8080/");
+            assert!(
+                matches!(other_port, Err(LiterLlmError::OutboundForbidden { .. })),
+                "the exemption covers the metadata origin, not every port on its address"
             );
         });
     }

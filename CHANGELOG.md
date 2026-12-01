@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_Nothing yet._
+*Nothing yet.*
 
 ## [2.8.0] - 2026-12-01
 
@@ -38,6 +38,7 @@ _Nothing yet._
 
 ### Fixed
 
+- Under `OutboundPolicy::DenyPrivate`, the well-known metadata exemption now matches only the metadata origin (plain HTTP on the default port) instead of the bare address, so an overridable credential endpoint on a non-default port is refused; the built-in AWS, GCE and Azure metadata defaults keep working, and caller-configured Copilot endpoints never inherit the exemption (#608).
 - Per-key rate and budget limits now apply to keys an injected `KeyResolver` authenticates: the resolved `rpm`, `tpm` and `monthly_budget` travel on the request and are enforced through the existing `KeyLimitLayer`, `RateLimitStore` and `BudgetLedger` paths, on unary and realtime traffic. Spend is attributed to the resolved key id, so two keys of one tenant keep independent budgets, and hedging reads the same cap. Configured `[[keys]]` entries keep their limits and hot reload (#531).
 - File and etcd config watch provider tasks now exit when their config receiver drops, releasing the OS watcher or etcd stream after `BackgroundTasks::shutdown` instead of leaking until the next event (#558).
 - `/health/readiness` and `/readyz` now return 503 as soon as the proxy starts draining, and the listener stays open for `[server].drain_delay_secs` (default 0) before graceful shutdown begins, so a load balancer can observe the change instead of only seeing connection errors (#534).
