@@ -475,3 +475,309 @@ async fn url_credentials_reach_a_supplied_transport_as_basic_auth() {
         "a supplied transport must receive the Basic header the reqwest client used to get"
     );
 }
+
+/// A transport that answers with a chat reply after `delay`, counting calls.
+struct DelayedTransport {
+    delay: Duration,
+    calls: std::sync::atomic::AtomicU32,
+}
+
+impl DelayedTransport {
+    fn new(delay: Duration) -> Self {
+        Self {
+            delay,
+            calls: std::sync::atomic::AtomicU32::new(0),
+        }
+    }
+
+    fn calls(&self) -> u32 {
+        self.calls.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl HttpTransport for DelayedTransport {
+    fn execute<'a>(
+        &'a self,
+        _request: ::http::Request<Bytes>,
+    ) -> TransportFuture<'a, std::result::Result<TransportResponse, TransportError>> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async move {
+            tokio::time::sleep(self.delay).await;
+            let mut response =
+                ::http::Response::new(TransportBody::from_bytes(Bytes::from_static(CHAT_REPLY.as_bytes())));
+            *response.status_mut() = ::http::StatusCode::OK;
+            Ok(response)
+        })
+    }
+}
+
+fn delayed_client(client_timeout: Duration, delay: Duration) -> (DefaultClient, Arc<DelayedTransport>) {
+    let transport = Arc::new(DelayedTransport::new(delay));
+    let config = ClientConfigBuilder::new("test-key")
+        .base_url("http://transport.invalid/v1")
+        .load_env(false)
+        .timeout(client_timeout)
+        .max_retries(0)
+        .http_transport(transport.clone())
+        .build();
+    let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
+    (client, transport)
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn a_per_request_timeout_ends_a_slow_call_early_without_changing_the_client_default() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let (client, transport) = delayed_client(Duration::from_secs(5), Duration::from_millis(150));
+
+    let error = client
+        .chat_with(
+            chat_request(),
+            CallOptions::new().with_timeout(Duration::from_millis(20)),
+        )
+        .await
+        .expect_err("the per-request timeout must end the slow attempt");
+
+    assert!(
+        matches!(error, LiterLlmError::Timeout),
+        "a per-request timeout must surface as Timeout: {error:?}"
+    );
+    assert_eq!(
+        transport.calls(),
+        1,
+        "the attempt reached the transport before it timed out"
+    );
+
+    let reply = client
+        .chat(chat_request())
+        .await
+        .expect("the client default timeout must be unchanged by the previous call");
+    assert_eq!(reply.choices[0].message.text().as_deref(), Some("Hello from the mock"));
+    assert_eq!(transport.calls(), 2, "the default-timeout call reached the transport");
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn a_per_request_timeout_longer_than_the_client_default_extends_the_call() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let (client, _transport) = delayed_client(Duration::from_millis(30), Duration::from_millis(150));
+
+    let reply = client
+        .chat_with(chat_request(), CallOptions::new().with_timeout(Duration::from_secs(2)))
+        .await
+        .expect("a per-request timeout must extend past the client default");
+
+    assert_eq!(reply.choices[0].message.text().as_deref(), Some("Hello from the mock"));
+
+    let error = client
+        .chat(chat_request())
+        .await
+        .expect_err("the client default must still end a slower call");
+    assert!(matches!(error, LiterLlmError::Timeout), "{error:?}");
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn per_request_headers_override_defaults_for_one_call_and_never_try_auth() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(MockTransport::default());
+    let config = ClientConfigBuilder::new("test-key")
+        .base_url("http://transport.invalid/v1")
+        .load_env(false)
+        .header("x-scope", "client")
+        .expect("valid header")
+        .header("x-shared", "client")
+        .expect("valid header")
+        .http_transport(transport.clone())
+        .build();
+    let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
+
+    client
+        .chat_with(
+            chat_request(),
+            CallOptions::new()
+                .with_header("x-scope", "call")
+                .with_header("x-shared", "call"),
+        )
+        .await
+        .expect("the call succeeds");
+
+    let recorded = transport.recorded();
+    assert_eq!(recorded.len(), 1);
+    let header = |name: &str| {
+        recorded[0]
+            .headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    assert_eq!(header("x-scope").as_deref(), Some("call"), "a per-call header wins");
+    assert_eq!(
+        header("x-shared").as_deref(),
+        Some("call"),
+        "a per-call header wins without leaving the default as a second value"
+    );
+    assert!(
+        header("authorization").is_some_and(|value| value.starts_with("Bearer ")),
+        "the provider credential must still be sent"
+    );
+
+    let error = client
+        .chat_with(
+            chat_request(),
+            CallOptions::new().with_header("Authorization", "Bearer forged"),
+        )
+        .await
+        .expect_err("a per-call header cannot replace the provider credential");
+    assert!(
+        matches!(error, LiterLlmError::InvalidHeader { .. }),
+        "an authentication header must be refused: {error:?}"
+    );
+    assert_eq!(
+        transport.recorded().len(),
+        1,
+        "a refused header must never reach the transport"
+    );
+
+    client.chat(chat_request()).await.expect("a later call succeeds");
+    let recorded = transport.recorded();
+    let later = recorded.last().expect("the later call reached the transport");
+    assert_eq!(
+        later.headers.get("x-scope").and_then(|value| value.to_str().ok()),
+        Some("client"),
+        "per-call headers must not persist on later calls"
+    );
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn an_idempotency_key_option_reaches_the_header() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(MockTransport::default());
+    let client = client_with(transport.clone());
+
+    client
+        .chat_with(chat_request(), CallOptions::new().with_idempotency_key("req-abc-123"))
+        .await
+        .expect("the call succeeds");
+
+    let recorded = transport.recorded();
+    assert_eq!(
+        recorded[0]
+            .headers
+            .get("idempotency-key")
+            .and_then(|value| value.to_str().ok()),
+        Some("req-abc-123"),
+        "the Idempotency-Key header must reach the wire"
+    );
+
+    client.chat(chat_request()).await.expect("a later call succeeds");
+    assert!(
+        transport.recorded()[1].headers.get("idempotency-key").is_none(),
+        "the key must not persist on a later call"
+    );
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn a_per_request_retry_budget_overrides_the_client_default() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(MockTransport::with_statuses([503, 200]));
+    let config = ClientConfigBuilder::new("test-key")
+        .base_url("http://transport.invalid/v1")
+        .load_env(false)
+        .max_retries(0)
+        .http_retry_policy(
+            HttpRetryPolicy::new()
+                .with_base_delay(Duration::from_millis(1))
+                .with_max_delay(Duration::from_millis(2))
+                .with_jitter(false),
+        )
+        .http_transport(transport.clone())
+        .build();
+    let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
+
+    client
+        .chat_with(chat_request(), CallOptions::new().with_max_retries(1))
+        .await
+        .expect("the per-call retry budget allows one retry");
+    assert_eq!(transport.recorded().len(), 2);
+}
+
+#[cfg(feature = "tower")]
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn per_request_options_survive_the_tower_stack() {
+    use crate::tower::ServiceExt;
+    use crate::tower::service::LlmService;
+    use crate::tower::types::{LlmRequest, LlmResponse};
+
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(MockTransport::default());
+    let client = client_with(transport.clone());
+    let service = LlmService::new(client);
+
+    let request = LlmRequest::Chat(chat_request()).with_options(
+        CallOptions::new()
+            .with_header("x-call", "through-the-stack")
+            .with_idempotency_key("idem-stack"),
+    );
+    let response = service.oneshot(request).await.expect("the stack call succeeds");
+    assert!(matches!(response, LlmResponse::Chat(_)));
+
+    let recorded = transport.recorded();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        recorded[0].headers.get("x-call").and_then(|value| value.to_str().ok()),
+        Some("through-the-stack"),
+        "a per-call header must pass through every layer"
+    );
+    assert_eq!(
+        recorded[0]
+            .headers
+            .get("idempotency-key")
+            .and_then(|value| value.to_str().ok()),
+        Some("idem-stack"),
+        "the idempotency key must reach the HTTP layer through the stack"
+    );
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn per_request_options_reach_a_streaming_call() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(MockTransport::default());
+    let client = client_with(transport.clone());
+
+    let mut stream = client
+        .chat_stream_with(
+            chat_request(),
+            CallOptions::new()
+                .with_header("x-stream-call", "1")
+                .with_idempotency_key("stream-key"),
+        )
+        .await
+        .expect("the stream starts");
+    while let Some(chunk) = stream.next().await {
+        chunk.expect("stream chunk");
+    }
+
+    let recorded = transport.recorded();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        recorded[0]
+            .headers
+            .get("x-stream-call")
+            .and_then(|value| value.to_str().ok()),
+        Some("1"),
+        "a per-call header must reach a streaming request"
+    );
+    assert_eq!(
+        recorded[0]
+            .headers
+            .get("idempotency-key")
+            .and_then(|value| value.to_str().ok()),
+        Some("stream-key"),
+        "a per-call idempotency key must reach a streaming request"
+    );
+}

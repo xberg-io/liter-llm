@@ -85,6 +85,7 @@ pub(crate) async fn with_retry(
             network_rule: None,
             retry_policy: retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
         &[],
         || transport.execute(request.clone()),
@@ -96,11 +97,13 @@ pub(crate) async fn with_retry(
 /// The headers a call adds to the request it builds.
 ///
 /// `auth` is the provider's authentication header, `extra` the provider-specific headers
-/// of this call, and `defaults` the client's configured headers, which apply only where
+/// of this call, `request_headers` the per-call headers of [`CallOptions`](crate::CallOptions),
+/// and `defaults` the client's configured headers, which apply only where
 /// the request sets no value of the same name.
 pub(crate) struct RequestHeaders<'a> {
     pub auth: Option<(&'a str, &'a str)>,
     pub extra: &'a [(&'a str, &'a str)],
+    pub request_headers: &'a [(String, String)],
     pub defaults: &'a [(String, String)],
 }
 
@@ -147,6 +150,7 @@ pub(crate) fn build_request(
     for (name, value) in headers.extra {
         insert_header(request.headers_mut(), name, value)?;
     }
+    insert_request_headers(request.headers_mut(), headers.request_headers)?;
     if let Some(credentials) = credentials
         && !request.headers().contains_key(http::header::AUTHORIZATION)
     {
@@ -222,6 +226,37 @@ fn insert_default_headers(headers: &mut http::HeaderMap, defaults: &[(String, St
     Ok(())
 }
 
+/// Add the per-call headers of [`CallOptions`](crate::CallOptions).
+///
+/// A per-call header is validated like a client header. It may not set an
+/// authentication header: the provider's credential is decided before the call
+/// and a caller cannot replace it per request.
+fn insert_request_headers(headers: &mut http::HeaderMap, request_headers: &[(String, String)]) -> Result<()> {
+    for (name, value) in request_headers {
+        if is_auth_header(name) {
+            return Err(LiterLlmError::InvalidHeader {
+                name: name.clone(),
+                reason: "a per-request header cannot set an authentication header".to_owned(),
+            });
+        }
+        insert_header(headers, name, value)?;
+    }
+    Ok(())
+}
+
+/// Whether `name` is a header a provider authenticates with.
+fn is_auth_header(name: &str) -> bool {
+    [
+        "authorization",
+        "proxy-authorization",
+        "x-api-key",
+        "api-key",
+        "x-goog-api-key",
+    ]
+    .iter()
+    .any(|auth| name.eq_ignore_ascii_case(auth))
+}
+
 fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Result<()> {
     let header_name =
         http::header::HeaderName::from_bytes(name.as_bytes()).map_err(|error| LiterLlmError::InvalidHeader {
@@ -240,8 +275,9 @@ fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Resu
 
 /// How a call retries and how much of the reply it reads.
 ///
-/// `timeout` is the limit of one attempt: send the request and read the reply. On native targets
-/// the HTTP client enforces the limit, and the `Deadline` built from this field does nothing.
+/// `timeout` is the limit of one attempt: send the request and read the reply. It bounds a
+/// stream's gap between chunks rather than its total time. It is applied above the transport,
+/// so it covers the client the crate builds and a caller-supplied one alike.
 ///
 /// `invalid_key_as_400` is [`Provider::reports_invalid_key_as_400`] of the provider that
 /// gets the request. It tells the error classifier whether a 400 with the reason
@@ -255,6 +291,10 @@ fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Resu
 ///
 /// `default_headers` is [`ClientConfig::headers`](crate::ClientConfig::headers): the headers
 /// the client sends on every request unless the request sets the same name.
+///
+/// `request_headers` is the per-call headers of [`CallOptions`](crate::CallOptions),
+/// plus its idempotency key. They override a default header of the same name and cannot set
+/// an authentication header.
 #[derive(Clone, Copy)]
 pub(crate) struct ResponseReadOptions<'a> {
     pub max_retries: u32,
@@ -264,6 +304,7 @@ pub(crate) struct ResponseReadOptions<'a> {
     pub network_rule: Option<&'a crate::provider::NetworkRule>,
     pub retry_policy: &'a retry::HttpRetryPolicy,
     pub default_headers: &'a [(String, String)],
+    pub request_headers: &'a [(String, String)],
 }
 
 /// The request half of a streaming JSON `POST`: where it goes, which headers
@@ -299,6 +340,7 @@ impl StreamingPost<'_> {
             RequestHeaders {
                 auth: self.auth_header,
                 extra: self.extra_headers,
+                request_headers: options.request_headers,
                 defaults: options.default_headers,
             },
             Some("application/json"),
@@ -519,6 +561,7 @@ fn default_options(max_retries: u32) -> ResponseReadOptions<'static> {
         network_rule: None,
         retry_policy: retry::default_retry_policy(),
         default_headers: &[],
+        request_headers: &[],
     }
 }
 
@@ -579,6 +622,7 @@ pub(crate) async fn post_json_raw_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         Some("application/json"),
@@ -657,6 +701,7 @@ pub(crate) async fn post_binary_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         Some("application/json"),
@@ -790,6 +835,7 @@ pub(crate) async fn post_multipart_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         Some(&content_type),
@@ -878,6 +924,7 @@ pub(crate) async fn get_json_raw_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         None,
@@ -952,6 +999,7 @@ pub(crate) async fn delete_json_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         None,
@@ -1026,6 +1074,7 @@ pub(crate) async fn get_binary_bounded(
         RequestHeaders {
             auth: auth_header,
             extra: extra_headers,
+            request_headers: options.request_headers,
             defaults: options.default_headers,
         },
         None,
@@ -1121,6 +1170,7 @@ mod tests {
             RequestHeaders {
                 auth: None,
                 extra: &[],
+                request_headers: &[],
                 defaults: &[],
             },
             None,

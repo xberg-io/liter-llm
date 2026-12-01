@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::client::BoxStream;
+use crate::client::CallOptions;
 use crate::error::Result;
 use crate::tenant::{TenantContext, TenantId};
 use crate::types::audio::{CreateSpeechRequest, CreateTranscriptionRequest, TranscriptionResponse};
@@ -58,8 +59,8 @@ pub enum LlmRequestKind {
 /// [`LlmRequest::with_tenant_id`]) and read it back with
 /// [`LlmRequest::context`] or [`LlmRequest::tenant_id`].
 ///
-/// Serializes as the inner [`LlmRequestKind`] (identity and idempotency_key
-/// are infra metadata, not provider payload).
+/// Serializes as the inner [`LlmRequestKind`] (identity, idempotency_key and
+/// per-call options are infra metadata, not provider payload).
 #[derive(Debug, Clone)]
 #[cfg_attr(alef, alef(skip))]
 pub struct LlmRequest {
@@ -78,6 +79,12 @@ pub struct LlmRequest {
     /// Requests with the same key but a different body return
     /// [`crate::error::LiterLlmError::IdempotencyConflict`].
     pub idempotency_key: Option<String>,
+    /// Options that apply to this call only, carried to every layer.
+    ///
+    /// Read them through [`LlmRequest::options`] and set them with
+    /// [`LlmRequest::with_options`]. The idempotency key is not stored twice: it
+    /// lives in [`LlmRequest::idempotency_key`] and `with_options` moves it there.
+    options: Option<Arc<CallOptions>>,
 }
 
 impl serde::Serialize for LlmRequest {
@@ -97,6 +104,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Chat(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -108,6 +116,7 @@ impl LlmRequest {
             kind: LlmRequestKind::ChatStream(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -119,6 +128,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Embed(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -130,6 +140,7 @@ impl LlmRequest {
             kind: LlmRequestKind::ListModels,
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -141,6 +152,7 @@ impl LlmRequest {
             kind: LlmRequestKind::ImageGenerate(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -152,6 +164,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Speech(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -163,6 +176,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Transcribe(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -174,6 +188,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Moderate(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -185,6 +200,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Rerank(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -196,6 +212,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Search(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -207,6 +224,7 @@ impl LlmRequest {
             kind: LlmRequestKind::Ocr(req),
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 }
@@ -307,6 +325,7 @@ impl LlmRequest {
             kind,
             context: None,
             idempotency_key: None,
+            options: None,
         }
     }
 
@@ -373,6 +392,34 @@ impl LlmRequest {
     pub fn with_idempotency_key(mut self, key: impl Into<String>) -> Self {
         self.idempotency_key = Some(key.into());
         self
+    }
+
+    /// Attach the options that apply to this call.
+    ///
+    /// The options travel with the request through every Tower layer, and
+    /// [`LlmService`](crate::tower::LlmService) passes them to the inner
+    /// client's `*_with` method. An idempotency key set in `options` is moved
+    /// into the request's existing [`Self::idempotency_key`] slot, so it stays
+    /// the single key that [`crate::tower::IdempotencyLayer`] reads.
+    ///
+    /// Replaces any options already attached. Consumed and returns `Self` so
+    /// this can be chained with constructors.
+    #[must_use]
+    pub fn with_options(mut self, mut options: CallOptions) -> Self {
+        if let Some(key) = options.take_idempotency_key() {
+            self.idempotency_key = Some(key);
+        }
+        self.options = (!options.is_empty()).then(|| Arc::new(options));
+        self
+    }
+
+    /// Return the options attached to this request, if any.
+    ///
+    /// The idempotency key is not part of the returned options; read it from
+    /// [`Self::idempotency_key`].
+    #[must_use]
+    pub fn options(&self) -> Option<&CallOptions> {
+        self.options.as_deref()
     }
 }
 

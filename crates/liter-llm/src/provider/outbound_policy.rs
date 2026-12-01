@@ -1937,6 +1937,7 @@ mod tests {
             crate::http::request::RequestHeaders {
                 auth: Some(("authorization", "Bearer secret-token")),
                 extra: &[("x-api-key", "secret-api-key")],
+                request_headers: &[],
                 defaults: &[],
             },
             None,

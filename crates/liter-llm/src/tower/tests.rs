@@ -625,3 +625,25 @@ fn tower_cost_paths_route_through_the_shared_helper() {
         "these tower cost sites do not call cost::usage_cost: {missing:?}"
     );
 }
+
+#[test]
+fn options_travel_on_the_request_and_the_idempotency_key_keeps_its_slot() {
+    use crate::CallOptions;
+
+    let request = LlmRequest::Chat(chat_req("gpt-4"))
+        .with_options(
+            CallOptions::new()
+                .with_header("x-call", "1")
+                .with_idempotency_key("req-1"),
+        )
+        .with_options(CallOptions::new().with_header("x-later", "2"));
+
+    assert_eq!(request.idempotency_key.as_deref(), Some("req-1"));
+    let options = request.options().expect("the later options replace the first set");
+    assert_eq!(options.headers(), [("x-later".to_owned(), "2".to_owned())]);
+    assert_eq!(
+        options.idempotency_key(),
+        None,
+        "the key must not be stored twice; it lives in idempotency_key"
+    );
+}

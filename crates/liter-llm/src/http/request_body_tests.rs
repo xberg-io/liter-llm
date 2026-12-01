@@ -18,6 +18,7 @@ async fn get_response(url: &str) -> TransportResponse {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -61,6 +62,7 @@ async fn should_reject_binary_response_above_configured_limit() {
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -102,6 +104,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                     network_rule: None,
                     retry_policy: crate::http::retry::default_retry_policy(),
                     default_headers: &[],
+                    request_headers: &[],
                 },
             )
             .await
@@ -120,6 +123,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                     network_rule: None,
                     retry_policy: crate::http::retry::default_retry_policy(),
                     default_headers: &[],
+                    request_headers: &[],
                 },
             )
             .await
@@ -141,6 +145,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             network_rule: None,
                             retry_policy: crate::http::retry::default_retry_policy(),
                             default_headers: &[],
+                            request_headers: &[],
                         },
                     )
                     .await
@@ -160,6 +165,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             network_rule: None,
                             retry_policy: crate::http::retry::default_retry_policy(),
                             default_headers: &[],
+                            request_headers: &[],
                         },
                     )
                     .await
@@ -178,6 +184,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             network_rule: None,
                             retry_policy: crate::http::retry::default_retry_policy(),
                             default_headers: &[],
+                            request_headers: &[],
                         },
                     )
                     .await
@@ -196,6 +203,7 @@ async fn request_body(operation: BodyOperation, url: &str, limit: Option<usize>)
                             network_rule: None,
                             retry_policy: crate::http::retry::default_retry_policy(),
                             default_headers: &[],
+                            request_headers: &[],
                         },
                     )
                     .await
@@ -234,6 +242,7 @@ async fn successful_non_json_response_is_a_serialization_error() {
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -328,6 +337,7 @@ async fn should_reject_oversized_headers_before_waiting_for_body() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -383,6 +393,7 @@ async fn should_bound_final_stream_errors_without_limiting_successful_streams() 
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -407,6 +418,7 @@ async fn should_bound_final_stream_errors_without_limiting_successful_streams() 
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -498,6 +510,7 @@ async fn should_discard_oversized_retry_body_before_reading_bounded_final_succes
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -535,6 +548,7 @@ async fn should_keep_successful_stream_traffic_above_retained_body_limit() {
             network_rule: None,
             retry_policy: crate::http::retry::default_retry_policy(),
             default_headers: &[],
+            request_headers: &[],
         },
     )
     .await;
@@ -582,6 +596,7 @@ async fn should_bound_decoded_gzip_expansion_and_preserve_unconfigured_payload()
             RequestHeaders {
                 auth: None,
                 extra: &[],
+                request_headers: &[],
                 defaults: &[],
             },
             None,
@@ -659,6 +674,7 @@ fn a_configured_default_header_does_not_replace_a_request_header() {
         RequestHeaders {
             auth: None,
             extra: &[("x-test", "explicit")],
+            request_headers: &[],
             defaults: &defaults,
         },
         None,
@@ -697,6 +713,7 @@ fn a_repeated_configured_default_header_uses_its_last_value() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &defaults,
         },
         None,
@@ -723,6 +740,7 @@ fn a_caller_supplied_url_value_is_percent_encoded_not_rejected() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -745,6 +763,7 @@ fn an_invalid_url_is_still_a_bad_request() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -765,6 +784,7 @@ fn url_credentials_become_a_basic_authorization_header() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -799,6 +819,7 @@ fn an_explicit_authorization_header_wins_over_url_credentials() {
         RequestHeaders {
             auth: Some(("Authorization", "Bearer provider-token")),
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         None,
@@ -833,6 +854,7 @@ fn url_credentials_beat_a_configured_default_authorization_header() {
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &defaults,
         },
         None,

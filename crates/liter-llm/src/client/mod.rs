@@ -10,6 +10,8 @@ pub mod llm_config;
 /// Tower-backed managed client wired with rate limit, cache, routing, etc.
 #[cfg(all(feature = "native-http", feature = "tower"))]
 pub mod managed;
+/// Options for a single call ([`CallOptions`]).
+pub mod options;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -50,6 +52,7 @@ pub use llm_config::{
     BedrockConfig, LlmBudgetConfig, LlmCacheConfig, LlmConfig, LlmInFlightLimitConfig, LlmProviderConfig,
     LlmRateLimitConfig,
 };
+pub use options::CallOptions;
 
 use crate::types::batch::BatchStatus;
 use std::time::Duration;
@@ -636,6 +639,19 @@ fn unsupported_endpoint<T: 'static>(endpoint: &'static str) -> BoxFuture<'static
     })
 }
 
+/// The future a default `*_with` method returns when the caller sets options
+/// the implementor has no way to apply.
+fn unsupported_options<T: 'static>(method: &'static str) -> BoxFuture<'static, Result<T>> {
+    Box::pin(async move {
+        Err(LiterLlmError::BadRequest {
+            message: format!(
+                "{method} cannot apply per-request options on this client; call the plain method or override {method}"
+            ),
+            status: 400,
+        })
+    })
+}
+
 /// Core LLM client trait.
 ///
 /// Provides unified access to LLM and multimodal APIs across 174 providers.
@@ -691,6 +707,65 @@ pub trait LlmClient: Send + Sync {
     /// Returns `LiterLlmError::BadRequest` if input is empty.
     /// Returns `LiterLlmError::Http` for network errors.
     fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>>;
+
+    /// Send a chat completion request with options for this call.
+    ///
+    /// [`DefaultClient`] and [`ManagedClient`](crate::ManagedClient) apply the
+    /// options: a timeout, extra headers, a retry budget and an idempotency
+    /// key. The default body cannot reach an implementor's HTTP layer, so it
+    /// delegates to [`chat`](Self::chat) when `options` is empty or carries only
+    /// an idempotency key (which [`IdempotencyLayer`](crate::tower::IdempotencyLayer)
+    /// still honours) and rejects any other option rather than dropping it; a
+    /// wrapping client implements this method to honour them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`chat`](Self::chat).
+    /// Returns [`LiterLlmError::InvalidHeader`] if a per-call header is invalid
+    /// or tries to set an authentication header.
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.chat(req);
+        }
+        unsupported_options("chat_with")
+    }
+
+    /// Send a streaming chat completion request with options for this call.
+    ///
+    /// A per-call timeout limits the gap between chunks, not the whole stream.
+    /// See [`chat_with`](Self::chat_with) for what the default body does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`chat_stream`](Self::chat_stream).
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.chat_stream(req);
+        }
+        unsupported_options("chat_stream_with")
+    }
+
+    /// Send an embedding request with options for this call.
+    ///
+    /// See [`chat_with`](Self::chat_with) for what the default body does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`embed`](Self::embed).
+    fn embed_with(&self, req: EmbeddingRequest, options: CallOptions) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.embed(req);
+        }
+        unsupported_options("embed_with")
+    }
 
     /// List available models.
     ///
@@ -811,6 +886,42 @@ pub trait LlmClient {
     /// Send an embedding request.
     fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>>;
 
+    /// Send a chat completion request with options for this call.
+    ///
+    /// The default body delegates to [`chat`](Self::chat) when `options` is empty or
+    /// carries only an idempotency key, and rejects any other option rather than
+    /// dropping it.
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.chat(req);
+        }
+        unsupported_options("chat_with")
+    }
+
+    /// Send a streaming chat completion request with options for this call.
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.chat_stream(req);
+        }
+        unsupported_options("chat_stream_with")
+    }
+
+    /// Send an embedding request with options for this call.
+    fn embed_with(&self, req: EmbeddingRequest, options: CallOptions) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        if options.is_empty() || options.is_idempotency_key_only() {
+            return self.embed(req);
+        }
+        unsupported_options("embed_with")
+    }
+
     /// List available models.
     fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
         unsupported_endpoint("list_models")
@@ -893,6 +1004,57 @@ mod default_llm_client_trait_tests {
                 assert_eq!(provider, "unknown");
             }
             other => panic!("expected EndpointNotSupported, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_default_with_methods_apply_options_or_delegate() {
+        struct DelegatingOnly;
+
+        impl LlmClient for DelegatingOnly {
+            fn chat(&self, _req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+                Box::pin(async {
+                    Err(LiterLlmError::NotFound {
+                        message: "chat ran".into(),
+                    })
+                })
+            }
+
+            fn chat_stream(
+                &self,
+                _req: ChatCompletionRequest,
+            ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+                Box::pin(async { unreachable!("chat_stream is not exercised by this test") })
+            }
+
+            fn embed(&self, _req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+                Box::pin(async { unreachable!("embed is not exercised by this test") })
+            }
+        }
+
+        let request = || ChatCompletionRequest {
+            model: "gpt-4o".into(),
+            ..Default::default()
+        };
+
+        let error = DelegatingOnly
+            .chat_with(request(), CallOptions::new().with_header("x-call", "1"))
+            .await
+            .expect_err("a default method cannot apply a header");
+        assert!(
+            matches!(error, LiterLlmError::BadRequest { .. }),
+            "an option the client cannot apply must be rejected, not dropped: {error:?}"
+        );
+
+        for options in [CallOptions::new(), CallOptions::new().with_idempotency_key("req-1")] {
+            let error = DelegatingOnly
+                .chat_with(request(), options)
+                .await
+                .expect_err("the default method delegates to chat");
+            assert!(
+                matches!(error, LiterLlmError::NotFound { .. }),
+                "empty and key-only options must delegate to chat: {error:?}"
+            );
         }
     }
 }
@@ -1237,14 +1399,26 @@ impl DefaultClient {
     /// The options for a request that goes to `provider`. The provider is the one that
     /// serves the model, which can differ from `self.provider`.
     fn response_read_options(&self, provider: &dyn Provider) -> http::request::ResponseReadOptions<'_> {
+        self.response_read_options_with(provider, &CallOptions::new(), &[])
+    }
+
+    /// The options for one call: the client defaults, overridden by `options`
+    /// where it sets a value, with `request_headers` sent only on this call.
+    fn response_read_options_with<'a>(
+        &'a self,
+        provider: &dyn Provider,
+        options: &CallOptions,
+        request_headers: &'a [(String, String)],
+    ) -> http::request::ResponseReadOptions<'a> {
         http::request::ResponseReadOptions {
-            max_retries: self.config.max_retries,
+            max_retries: options.max_retries().unwrap_or(self.config.max_retries),
             max_response_bytes: self.config.max_response_bytes,
-            timeout: Some(self.config.timeout),
+            timeout: Some(options.timeout().unwrap_or(self.config.timeout)),
             invalid_key_as_400: provider.reports_invalid_key_as_400(),
             network_rule: self.network_rule.as_deref(),
             retry_policy: self.config.retry_policy(),
             default_headers: self.config.headers(),
+            request_headers,
         }
     }
 
@@ -1387,10 +1561,10 @@ impl DefaultClient {
 
         #[cfg(feature = "native-http")]
         crate::ensure_crypto_provider();
-        // ~keep Two clients share one config: `timeout` is a whole-request deadline for calls that
-        // ~keep return one reply, and a limit on the gap between reads for streams. A whole-request
-        // ~keep deadline would end a healthy stream whose total time passes it.
-        let build_http = |stream: bool| -> Result<reqwest::Client> {
+        // ~keep Two clients share one config. The per-attempt timeout is applied above the transport
+        // ~keep (`http::deadline`): it bounds one attempt for calls that return one reply and the gap
+        // ~keep between reads for streams, so a per-request option can override it on either.
+        let build_http = |_stream: bool| -> Result<reqwest::Client> {
             let builder = reqwest::Client::builder().default_headers(header_map.clone());
             #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
             let builder = crate::provider::configure_rule_client_builder(
@@ -1401,15 +1575,6 @@ impl DefaultClient {
             );
             #[cfg(not(target_arch = "wasm32"))]
             let builder = builder.connect_timeout(config.connect_timeout);
-            #[cfg(not(target_arch = "wasm32"))]
-            let builder = if stream {
-                builder.read_timeout(config.timeout)
-            } else {
-                builder.timeout(config.timeout)
-            };
-            // ~keep The wasm32 client has no builder timeout: `http::deadline` applies `timeout` per call.
-            #[cfg(target_arch = "wasm32")]
-            let _ = stream;
             #[cfg(not(target_arch = "wasm32"))]
             let builder = config.transport.apply_to_builder(builder);
             builder.build().map_err(LiterLlmError::from)
@@ -1794,6 +1959,7 @@ impl DefaultClient {
         &self,
         model: &str,
         prepared: PreparedRequest,
+        options: &CallOptions,
     ) -> Result<BoxStream<'static, Result<ChatCompletionChunk>>> {
         // ~keep Streaming endpoints can differ from non-streaming provider URLs.
         let bare_model = prepared.provider.strip_model_prefix(model);
@@ -1813,6 +1979,7 @@ impl DefaultClient {
             &prepared.body_bytes,
         )?;
         let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        let request_headers = options.wire_headers();
         let auth = auth_header.as_ref().map(str_pair);
         let require_terminal = requires_terminal_chat_chunk(prepared.provider.as_ref());
         let provider_name = prepared.provider.name().to_owned();
@@ -1846,7 +2013,7 @@ impl DefaultClient {
                     },
                     parse_event,
                     end_check,
-                    self.response_read_options(prepared.provider.as_ref()),
+                    self.response_read_options_with(prepared.provider.as_ref(), options, &request_headers),
                     framing,
                 )
                 .await
@@ -1861,7 +2028,7 @@ impl DefaultClient {
                     body: prepared.body_bytes,
                 },
                 eventstream_reader(Arc::clone(&prepared.provider)),
-                self.response_read_options(prepared.provider.as_ref()),
+                self.response_read_options_with(prepared.provider.as_ref(), options, &request_headers),
             )
             .await
             .map_err(|e| prepared.provider.transform_error(e))?,
@@ -2154,9 +2321,17 @@ const MAX_MODEL_LIST_PAGES: usize = 100;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 impl LlmClient for DefaultClient {
     fn chat(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        self.chat_with(req, CallOptions::new())
+    }
+
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
         #[cfg(all(feature = "native-http", feature = "tower"))]
         if let Some(managed) = &self.managed {
-            return managed.chat(req);
+            return managed.chat_with(req, options);
         }
         Box::pin(async move {
             // ~keep Pass stream=false so providers can transform non-streaming chat correctly.
@@ -2181,6 +2356,7 @@ impl LlmClient for DefaultClient {
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
+            let request_headers = options.wire_headers();
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
                 self.http.as_ref(),
@@ -2188,7 +2364,7 @@ impl LlmClient for DefaultClient {
                 auth,
                 &extra,
                 prepared.body_bytes,
-                self.response_read_options(prepared.provider.as_ref()),
+                self.response_read_options_with(prepared.provider.as_ref(), &options, &request_headers),
             )
             .await
             .map_err(|e| prepared.provider.transform_error(e))?;
@@ -2203,9 +2379,17 @@ impl LlmClient for DefaultClient {
         &self,
         req: ChatCompletionRequest,
     ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        self.chat_stream_with(req, CallOptions::new())
+    }
+
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        options: CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
         #[cfg(all(feature = "native-http", feature = "tower"))]
         if let Some(managed) = &self.managed {
-            return managed.chat_stream(req);
+            return managed.chat_stream_with(req, options);
         }
         Box::pin(async move {
             // ~keep Prepare first for validation/transforms, then override with provider stream URL.
@@ -2217,14 +2401,18 @@ impl LlmClient for DefaultClient {
                 Some(true),
             )?;
 
-            self.send_chat_stream(&req.model, prepared).await
+            self.send_chat_stream(&req.model, prepared, &options).await
         })
     }
 
     fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        self.embed_with(req, CallOptions::new())
+    }
+
+    fn embed_with(&self, req: EmbeddingRequest, options: CallOptions) -> BoxFuture<'_, Result<EmbeddingResponse>> {
         #[cfg(all(feature = "native-http", feature = "tower"))]
         if let Some(managed) = &self.managed {
-            return managed.embed(req);
+            return managed.embed_with(req, options);
         }
         Box::pin(async move {
             // ~keep Embeddings have no stream flag; passing None prevents inserting one.
@@ -2243,6 +2431,7 @@ impl LlmClient for DefaultClient {
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
 
+            let request_headers = options.wire_headers();
             let auth = auth_header.as_ref().map(str_pair);
             let mut raw = http::request::post_json_raw_bounded(
                 self.http.as_ref(),
@@ -2250,7 +2439,7 @@ impl LlmClient for DefaultClient {
                 auth,
                 &extra,
                 prepared.body_bytes,
-                self.response_read_options(prepared.provider.as_ref()),
+                self.response_read_options_with(prepared.provider.as_ref(), &options, &request_headers),
             )
             .await
             .map_err(|e| prepared.provider.transform_error(e))?;
@@ -2651,7 +2840,7 @@ impl LlmClientRaw for DefaultClient {
             )?;
             let raw_request = prepared.body_json.clone();
 
-            let stream = self.send_chat_stream(&req.model, prepared).await?;
+            let stream = self.send_chat_stream(&req.model, prepared, &CallOptions::new()).await?;
             Ok(RawStreamExchange { stream, raw_request })
         })
     }
