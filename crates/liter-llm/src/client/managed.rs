@@ -16,15 +16,23 @@
 //! (state is behind `Arc`) so we clone the service per call — this is a cheap
 //! series of `Arc` reference-count bumps.
 //!
-//! Tower's [`BoxCloneService`](tower::util::BoxCloneService) is `Send` but not
-//! `Sync` (its inner trait object is `dyn ... + Send`).  Since [`LlmClient`]
-//! requires `Sync`, we wrap the service in a [`std::sync::Mutex`] that is held
-//! only for the brief duration of `Clone::clone` (a few `Arc` ref-count bumps).
-//! This makes `ManagedClient` `Sync` with negligible contention.
+//! The stack is stored as a
+//! [`BoxCloneSyncService`](tower::util::BoxCloneSyncService), whose inner trait
+//! object is `Send + Sync`, so cloning it needs no lock and [`ManagedClient`]
+//! stays `Sync` (as [`LlmClient`] requires).
+//!
+//! # Composing the stack yourself
+//!
+//! [`ManagedClient::from_parts`] wraps any caller-composed
+//! `Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError>` in the
+//! typed [`LlmClient`] surface, so an application can supply its own layers or
+//! reorder the standard ones instead of accepting the default order that
+//! [`ManagedClient::new`] builds from [`ClientConfig`].
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
+use tower::util::BoxCloneSyncService;
 use tower::{Layer, Service};
 
 use super::config::ClientConfig;
@@ -51,32 +59,11 @@ use crate::types::{
     ModelsListResponse,
 };
 
-/// A `Send + Sync` wrapper around [`tower::util::BoxCloneService`].
+/// The boxed Tower stack that inference calls are routed through.
 ///
-/// `BoxCloneService` is `Send` but not `Sync` because its inner trait object
-/// only requires `Send`.  All our concrete middleware services *are* `Sync`
-/// (they store shared state behind `Arc`), so wrapping in a `Mutex` is safe
-/// and incurs negligible overhead — the lock is held only for the duration of
-/// `Clone::clone` (a handful of `Arc` ref-count bumps).
-struct SyncService {
-    inner: Mutex<tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>>,
-}
-
-impl SyncService {
-    /// Clone the inner service out of the mutex, returning an owned mutable
-    /// service that can be `.call()`-ed.
-    ///
-    /// If a previous call panicked while holding the lock, the mutex is
-    /// poisoned.  Recovery is safe here because the lock guards only the
-    /// `Clone::clone` step — the inner `BoxCloneService` state is unchanged
-    /// by a panic during cloning.
-    fn clone_service(&self) -> tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError> {
-        match self.inner.lock() {
-            Ok(guard) => guard.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        }
-    }
-}
+/// Its inner trait object is `Send + Sync`, so cloning the stack per call
+/// takes no lock and `ManagedClient` stays `Sync`.
+type ManagedStack = BoxCloneSyncService<LlmRequest, LlmResponse, LiterLlmError>;
 
 /// A managed LLM client that wraps [`DefaultClient`] with optional Tower
 /// middleware (cache, cooldown, rate limiting, health checks, cost tracking,
@@ -86,6 +73,10 @@ impl SyncService {
 /// contains any middleware configuration the corresponding Tower layers are
 /// composed into a service stack.  Otherwise requests pass straight through
 /// to the inner [`DefaultClient`].
+///
+/// To supply your own layer instances, or to choose the order, compose the
+/// stack with [`tower::ServiceBuilder`] over [`LlmService`] and wrap it with
+/// [`ManagedClient::from_parts`].
 ///
 /// `ManagedClient` implements [`LlmClient`] and can be used everywhere a
 /// `DefaultClient` is expected.
@@ -114,7 +105,7 @@ pub struct ManagedClient {
 
     /// When `Some`, requests are routed through this Tower service stack
     /// instead of going directly to `inner`.
-    service: Option<SyncService>,
+    service: Option<ManagedStack>,
 
     /// Budget state handle, exposed so callers can query accumulated spend.
     /// `None` when no budget middleware is configured.
@@ -125,8 +116,8 @@ pub struct ManagedClient {
     responses_bypass_warned: AtomicBool,
 }
 
-// ~keep SAFETY: `SyncService` wraps a `Mutex<BoxCloneService>` which is `Send + Sync`.
-// ~keep `Arc<DefaultClient>` and `Arc<BudgetState>` are both `Send + Sync`.
+// ~keep SAFETY: `Arc<DefaultClient>` and `Arc<BudgetState>` are both `Send + Sync`,
+// ~keep and `ManagedStack` keeps its trait object `Send + Sync`.
 
 impl ManagedClient {
     /// Build a managed client.
@@ -139,6 +130,15 @@ impl ManagedClient {
     /// corresponding Tower layers are composed into a service stack.
     /// Otherwise requests pass straight through to the inner client.
     ///
+    /// # Default stack order
+    ///
+    /// When enabled, the layers wrap the base [`LlmService`] in this order
+    /// (innermost first): in-flight limit, cache, health check, cooldown,
+    /// per-model rate limit, cost tracking, budget, hooks, tracing, and the
+    /// cache-state scope outermost. To choose your own layers or order, build
+    /// the stack with [`tower::ServiceBuilder`] and use
+    /// [`ManagedClient::from_parts`].
+    ///
     /// # Errors
     ///
     /// Returns an error if the underlying [`DefaultClient`] cannot be
@@ -146,6 +146,41 @@ impl ManagedClient {
     pub fn new(config: ClientConfig, model_hint: Option<&str>) -> Result<Self> {
         let client = DefaultClient::new(config.clone(), model_hint)?;
         Self::from_client(client, &config)
+    }
+
+    /// Wrap an already-composed Tower `stack` so its layers serve the typed
+    /// [`LlmClient`] methods.
+    ///
+    /// `stack` is any service whose request, response and error types sit on
+    /// the Tower boundary, so its layers can be arbitrary and in any order:
+    ///
+    /// ```rust,ignore
+    /// let stack = ServiceBuilder::new()
+    ///     .layer(my_logging_layer)
+    ///     .layer(CacheLayer::new(cache_cfg))
+    ///     .service(LlmService::new(client.clone()));
+    /// let client = ManagedClient::from_parts(client, stack);
+    /// ```
+    ///
+    /// `client` is the [`DefaultClient`] the stack delegates its inference
+    /// calls to. It also serves the calls that never enter the stack — files,
+    /// batches and responses (see [`ManagedClient`]).
+    ///
+    /// Unlike [`ManagedClient::new`], this reads no middleware options from
+    /// [`ClientConfig`] and cannot see a budget layer's state, so
+    /// [`ManagedClient::budget_state`] returns `None`; keep your own handle to
+    /// the state you gave the layer.
+    pub fn from_parts<S>(client: DefaultClient, stack: S) -> Self
+    where
+        S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Clone + Send + Sync + 'static,
+        S::Future: Send + 'static,
+    {
+        Self {
+            inner: Arc::new(client),
+            service: Some(BoxCloneSyncService::new(stack)),
+            budget_state: None,
+            responses_bypass_warned: AtomicBool::new(false),
+        }
     }
 
     /// Wrap an already-built `client` with the middleware described by `config`.
@@ -187,7 +222,7 @@ impl ManagedClient {
     /// [`LlmResponse`].
     fn call_service(&self, req: LlmRequest) -> BoxFuture<'static, Result<LlmResponse>> {
         let mut svc = match self.service.as_ref() {
-            Some(s) => s.clone_service(),
+            Some(svc) => svc.clone(),
             None => {
                 return Box::pin(async {
                     Err(LiterLlmError::InternalError {
@@ -227,7 +262,7 @@ impl ManagedClient {
 fn build_service_stack(
     config: &ClientConfig,
     client: Arc<DefaultClient>,
-) -> Result<(Option<SyncService>, Option<Arc<BudgetState>>)> {
+) -> Result<(Option<ManagedStack>, Option<Arc<BudgetState>>)> {
     let has_cache = config.cache_config.is_some();
     let has_budget = config.budget_config.is_some();
     let has_hooks = !config.hooks.is_empty();
@@ -255,13 +290,11 @@ fn build_service_stack(
 
     let mut budget_state: Option<Arc<BudgetState>> = None;
 
-    type Bcs = tower::util::BoxCloneService<LlmRequest, LlmResponse, LiterLlmError>;
-
-    let svc: Bcs = tower::util::BoxCloneService::new(base);
+    let svc: ManagedStack = BoxCloneSyncService::new(base);
 
     let svc = if let Some(ref in_flight_cfg) = config.in_flight_limit_config {
         let layer = InFlightLimitLayer::new(in_flight_cfg.clone())?;
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
@@ -287,38 +320,36 @@ fn build_service_stack(
                 }
             }
         };
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if let Some(interval) = config.health_check_interval {
         let layer = HealthCheckLayer::new(interval);
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if let Some(duration) = config.cooldown_duration {
         let layer = CooldownLayer::new(duration);
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if let Some(ref rl_cfg) = config.rate_limit_config {
         let layer = ModelRateLimitLayer::new(rl_cfg.clone());
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if has_cost {
         match config.pricing.clone() {
-            Some(pricing) => {
-                tower::util::BoxCloneService::new(CostTrackingLayer::with_pricing_source(pricing).layer(svc))
-            }
-            None => tower::util::BoxCloneService::new(CostTrackingLayer.layer(svc)),
+            Some(pricing) => BoxCloneSyncService::new(CostTrackingLayer::with_pricing_source(pricing).layer(svc)),
+            None => BoxCloneSyncService::new(CostTrackingLayer.layer(svc)),
         }
     } else {
         svc
@@ -331,20 +362,20 @@ fn build_service_stack(
             Some(pricing) => BudgetLayer::with_pricing_source(budget_cfg.clone(), state, pricing),
             None => BudgetLayer::new(budget_cfg.clone(), state),
         };
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if has_hooks {
         let layer = HooksLayer::new(config.hooks.clone());
-        tower::util::BoxCloneService::new(layer.layer(svc))
+        BoxCloneSyncService::new(layer.layer(svc))
     } else {
         svc
     };
 
     let svc = if has_tracing {
-        tower::util::BoxCloneService::new(TracingLayer.layer(svc))
+        BoxCloneSyncService::new(TracingLayer.layer(svc))
     } else {
         svc
     };
@@ -353,12 +384,12 @@ fn build_service_stack(
     // ~keep budget, rate-limit and cost layers also scope the cell themselves when
     // ~keep no outer scope exists; this keeps a single cell for the whole stack.
     let svc = if config.cache_config.is_some() {
-        tower::util::BoxCloneService::new(CacheStateLayer.layer(svc))
+        BoxCloneSyncService::new(CacheStateLayer.layer(svc))
     } else {
         svc
     };
 
-    Ok((Some(SyncService { inner: Mutex::new(svc) }), budget_state))
+    Ok((Some(svc), budget_state))
 }
 
 impl LlmClient for ManagedClient {
@@ -604,6 +635,8 @@ impl ResponseClient for ManagedClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
     use crate::client::ClientConfigBuilder;
 
     /// Collects the messages of the warnings that a closure logs.
@@ -779,34 +812,5 @@ mod tests {
             .build();
         let client = ManagedClient::new(config, None).expect("should build");
         assert!(!client.has_middleware());
-    }
-
-    /// Verify the poisoned-mutex recovery pattern used in `clone_service`.
-    ///
-    /// This documents and proves that `Err(PoisonError).into_inner()` safely
-    /// recovers the guarded value after a panic while holding the lock.
-    #[test]
-    fn poisoned_mutex_recovers_clone() {
-        use std::sync::Arc;
-        use std::sync::Mutex;
-        use std::thread;
-
-        let m = Arc::new(Mutex::new(String::from("inner")));
-        let m2 = Arc::clone(&m);
-
-        let _ = thread::spawn(move || {
-            let _guard = m2.lock().expect("acquiring test mutex should succeed");
-            panic!("intentional panic to poison the mutex");
-        })
-        .join();
-
-        assert!(m.is_poisoned(), "mutex should be poisoned after thread panic");
-
-        let cloned = match m.lock() {
-            Ok(guard) => guard.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
-
-        assert_eq!(cloned, "inner", "recovered value must match original");
     }
 }
