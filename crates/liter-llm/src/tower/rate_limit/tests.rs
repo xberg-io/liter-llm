@@ -92,6 +92,45 @@ async fn in_memory_store_satisfies_the_store_contract() {
     assert_rate_limit_store_contract(Arc::new(InMemoryRateLimitStore::new())).await;
 }
 
+/// Delegates to an in-memory store but reports what is left of the window,
+/// as a store that subtracts the elapsed time from a rejection may.
+#[derive(Debug, Default)]
+struct RemainingWindowStore(InMemoryRateLimitStore);
+
+impl RateLimitStore for RemainingWindowStore {
+    fn acquire<'a>(
+        &'a self,
+        key: &'a str,
+        limits: RateLimitLimits,
+        window: Duration,
+    ) -> BoxFuture<'a, RateLimitDecision> {
+        Box::pin(async move {
+            match self.0.acquire(key, limits, window).await {
+                RateLimitDecision::Reject { exceeded, retry_after } => RateLimitDecision::Reject {
+                    exceeded,
+                    retry_after: retry_after.saturating_sub(Duration::from_secs(1)),
+                },
+                admit => admit,
+            }
+        })
+    }
+
+    fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
+        self.0.record(key, tokens, window)
+    }
+
+    fn observe<'a>(&'a self, key: &'a str, usd: f64, window: Duration) -> BoxFuture<'a, f64> {
+        self.0.observe(key, usd, window)
+    }
+}
+
+/// A conforming store may return only the remaining window as `retry_after`;
+/// the contract checker must not require the full original duration.
+#[tokio::test]
+async fn contract_checker_accepts_a_remaining_window_retry_delay() {
+    assert_rate_limit_store_contract(Arc::new(RemainingWindowStore::default())).await;
+}
+
 /// Two layers — what two replicas of a service would be — given one store
 /// enforce one shared limit, and both go through the store for every
 /// acquire and token record.
@@ -185,6 +224,44 @@ async fn model_window_resets_after_the_window_elapses() {
     svc.call(LlmRequest::Chat(chat_req("gpt-4")))
         .await
         .expect("the elapsed window must reset the counter");
+}
+
+/// Two layers over one store and one model but different windows must keep
+/// independent counters: the store's unit is `(key, window)`, so an exhausted
+/// minute window does not reject the hour layer's first request.
+#[tokio::test]
+async fn shared_store_keys_model_counters_by_window() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let per_minute = RateLimitConfig {
+        rpm: Some(1),
+        tpm: None,
+        window: Duration::from_secs(60),
+    };
+    let per_hour = RateLimitConfig {
+        rpm: Some(1),
+        tpm: None,
+        window: Duration::from_secs(3600),
+    };
+
+    let mut minute_svc = ModelRateLimitLayer::new(per_minute)
+        .with_store(Arc::clone(&store))
+        .layer(LlmService::new(MockClient::ok()));
+    let mut hour_svc = ModelRateLimitLayer::new(per_hour)
+        .with_store(Arc::clone(&store))
+        .layer(LlmService::new(MockClient::ok()));
+
+    minute_svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect("the minute window admits its first request");
+    hour_svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect("the hour window keeps its own counter, so its first request is admitted");
+    hour_svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the hour window's own one-request cap is now reached");
 }
 
 /// The cost layer reads its windows from the configured store.
@@ -567,6 +644,83 @@ async fn cost_rate_limit_records_spend_for_streamed_response() {
         matches!(err, LiterLlmError::RateLimited { .. }),
         "expected RateLimited once streamed spend is recorded; got {err:?}"
     );
+}
+
+/// A network-backed store's `observe` suspends, so the cost windows are only
+/// updated if the write outlives the caller.
+#[derive(Debug, Default)]
+struct SuspendingStore {
+    inner: InMemoryRateLimitStore,
+    observes: AtomicU64,
+}
+
+impl RateLimitStore for SuspendingStore {
+    fn acquire<'a>(
+        &'a self,
+        key: &'a str,
+        limits: RateLimitLimits,
+        window: Duration,
+    ) -> BoxFuture<'a, RateLimitDecision> {
+        self.inner.acquire(key, limits, window)
+    }
+
+    fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
+        self.inner.record(key, tokens, window)
+    }
+
+    fn observe<'a>(&'a self, key: &'a str, usd: f64, window: Duration) -> BoxFuture<'a, f64> {
+        self.observes.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            self.inner.observe(key, usd, window).await
+        })
+    }
+}
+
+/// A caller that drops the response future must not leave the hour and day
+/// windows short of spend the minute window already holds: `record_spend`
+/// updates three windows, and the update has to finish on its own.
+#[tokio::test]
+async fn cost_spend_reaches_every_window_when_the_caller_is_dropped() {
+    let store = Arc::new(SuspendingStore::default());
+    let config = CostRateLimitConfig {
+        max_usd_per_minute: Some(1_000.0),
+        ..Default::default()
+    };
+    let mut svc = CostRateLimitLayer::new(config)
+        .with_store(store.clone())
+        .layer(LlmService::new(MockClient::ok()));
+
+    let mut response = Box::pin(svc.call(LlmRequest::Chat(chat_req("gpt-4"))));
+    // The first observe checks the minute window; the second is the recorded
+    // spend. Once it has started, cancel the caller mid-update.
+    let mut polls = 0;
+    loop {
+        let polled = futures_util::poll!(response.as_mut());
+        if store.observes.load(Ordering::Relaxed) >= 2 {
+            break;
+        }
+        assert!(
+            matches!(polled, std::task::Poll::Pending),
+            "the response resolved before the spend update started"
+        );
+        tokio::task::yield_now().await;
+        polls += 1;
+        assert!(polls < 16, "the spend update never started");
+    }
+    drop(response);
+
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    for (window, label) in COST_WINDOWS {
+        let spend = store.inner.observe(COST_KEY, 0.0, window).await;
+        assert!(
+            spend > 0.0,
+            "the {label} window must keep the recorded spend, got ${spend}"
+        );
+    }
 }
 
 /// The cost rate limiter prices cache reads and writes through the same

@@ -19,6 +19,10 @@
 //! [`ModelRateLimitLayer::with_store`] or [`CostRateLimitLayer::with_store`] so
 //! several replicas enforce one limit instead of one limit each.
 //!
+//! The store check is asynchronous, so the services move the polled-ready inner
+//! service into their response future and leave a standby clone behind (Tower's
+//! contract); the inner service must therefore implement [`Clone`].
+//!
 //! # Cost-based rate limiting
 //!
 //! [`CostRateLimitLayer`] adds a parallel rate-limit axis keyed on cost (USD)
@@ -203,13 +207,11 @@ pub async fn assert_rate_limit_store_contract(store: Arc<dyn RateLimitStore>) {
         );
     }
     let rejected = store.acquire("contract/requests", requests, window).await;
-    assert_eq!(
+    assert_rejected(
         rejected,
-        RateLimitDecision::Reject {
-            exceeded: RateLimitExceeded::Requests { limit: 2 },
-            retry_after: window,
-        },
-        "a third acquire against a 2-request window must reject with the request cap"
+        RateLimitExceeded::Requests { limit: 2 },
+        window,
+        "a third acquire against a 2-request window must reject with the request cap",
     );
 
     assert_eq!(
@@ -217,6 +219,8 @@ pub async fn assert_rate_limit_store_contract(store: Arc<dyn RateLimitStore>) {
         RateLimitDecision::Admit,
         "keys must not share a window"
     );
+
+    assert_window_scoped_counter(store.as_ref(), "contract/requests", requests).await;
 
     let tokens = RateLimitLimits {
         requests: None,
@@ -228,13 +232,11 @@ pub async fn assert_rate_limit_store_contract(store: Arc<dyn RateLimitStore>) {
         "the first acquire against a token cap must be admitted"
     );
     store.record("contract/tokens", 10, window).await;
-    assert_eq!(
+    assert_rejected(
         store.acquire("contract/tokens", tokens, window).await,
-        RateLimitDecision::Reject {
-            exceeded: RateLimitExceeded::Tokens { limit: 10 },
-            retry_after: window,
-        },
-        "record must add tokens that count against the token cap"
+        RateLimitExceeded::Tokens { limit: 10 },
+        window,
+        "record must add tokens that count against the token cap",
     );
 
     let orphans = RateLimitLimits {
@@ -263,6 +265,39 @@ pub async fn assert_rate_limit_store_contract(store: Arc<dyn RateLimitStore>) {
     assert!(
         store.observe("contract/spend", 0.0, Duration::from_secs(60)).await < 1e-12,
         "spend windows of different lengths must not share a counter"
+    );
+}
+
+/// Assert that `decision` rejects for `exceeded` with a retry delay inside
+/// `window`.
+///
+/// The delay is a wait, not a property of the window: a store may report the
+/// full window or only what is left of it, so only its bounds are checked.
+fn assert_rejected(decision: RateLimitDecision, exceeded: RateLimitExceeded, window: Duration, context: &str) {
+    let RateLimitDecision::Reject {
+        exceeded: actual,
+        retry_after,
+    } = decision
+    else {
+        panic!("{context}: expected a rejection, got {decision:?}");
+    };
+    assert_eq!(
+        actual, exceeded,
+        "{context}: the rejection must name the cap that was reached"
+    );
+    assert!(
+        !retry_after.is_zero() && retry_after <= window,
+        "{context}: retry_after {retry_after:?} must be a positive wait within the {window:?} window"
+    );
+}
+
+/// Assert that `key`'s counters are per window: `key`'s `window` is already
+/// exhausted, and the same key over another window must still be admitted.
+async fn assert_window_scoped_counter(store: &dyn RateLimitStore, key: &str, limits: RateLimitLimits) {
+    assert_eq!(
+        store.acquire(key, limits, Duration::from_secs(60)).await,
+        RateLimitDecision::Admit,
+        "one key used with two windows must be two independent counters"
     );
 }
 
@@ -301,11 +336,12 @@ impl ModelRateState {
 ///
 /// Request and token windows use the monotonic clock; spend windows use
 /// wall-clock seconds so a long-running process observes the same boundaries
-/// as a reader of [`SystemTime`].
+/// as a reader of [`SystemTime`].  Every window is keyed by `(key, window)`, so
+/// one key limited over two windows keeps two independent counters.
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Default)]
 pub struct InMemoryRateLimitStore {
-    models: DashMap<String, ModelRateState>,
+    models: DashMap<(String, Duration), ModelRateState>,
     spend: DashMap<(String, u64), CostWindow>,
 }
 
@@ -328,7 +364,10 @@ impl RateLimitStore for InMemoryRateLimitStore {
         Box::pin(async move {
             // ~keep The entry guard makes reset-check-increment atomic, so
             // ~keep concurrent callers cannot both slip under the cap.
-            let mut entry = self.models.entry(key.to_owned()).or_insert_with(ModelRateState::new);
+            let mut entry = self
+                .models
+                .entry((key.to_owned(), window))
+                .or_insert_with(ModelRateState::new);
             entry.maybe_reset(window);
 
             if let Some(limit) = limits.requests
@@ -356,7 +395,7 @@ impl RateLimitStore for InMemoryRateLimitStore {
 
     fn record<'a>(&'a self, key: &'a str, tokens: u64, window: Duration) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(mut entry) = self.models.get_mut(key) {
+            if let Some(mut entry) = self.models.get_mut(&(key.to_owned(), window)) {
                 entry.maybe_reset(window);
                 entry.token_count += tokens;
             }
@@ -562,11 +601,13 @@ fn rate_limited_error(
 
 /// Complete `fut` if it is ready, otherwise run it on the current runtime.
 ///
-/// The stream-completion callbacks are synchronous. The default
+/// Post-response accounting runs where the caller may drop the future — the
+/// stream consumer's synchronous callback, and the tail of the response future
+/// itself — so a pending store write must finish on its own. The default
 /// [`InMemoryRateLimitStore`] resolves its futures immediately, so polling once
-/// keeps the old exact accounting — the record is visible to the very next
-/// request.  A pending future, which only an external store produces, is
-/// spawned so it never blocks the stream consumer.
+/// keeps the old exact accounting: the record is visible to the very next
+/// request. A pending future, which only an external store produces, is spawned
+/// so it neither blocks the caller nor dies with it.
 fn complete_or_spawn(mut fut: BoxFuture<'static, ()>) {
     let waker = futures_util::task::noop_waker();
     let mut cx = Context::from_waker(&waker);
@@ -861,7 +902,11 @@ where
                         && let Some(usage) = other.usage()
                         && let Some(usd) = usage_spend(pricing.as_deref(), &model, usage)
                     {
-                        record_spend(Arc::clone(&store), usd).await;
+                        // ~keep A store whose observe suspends would otherwise lose the
+                        // ~keep hour and day windows when the caller drops this future
+                        // ~keep after the minute window landed; complete_or_spawn finishes
+                        // ~keep the whole update regardless of the caller.
+                        complete_or_spawn(Box::pin(record_spend(Arc::clone(&store), usd)));
                     }
                     Ok(other)
                 }
