@@ -33,6 +33,12 @@
 //! stream that completes or is dropped without a usage chunk is released too,
 //! because no provider cost could be observed.
 //!
+//! # Calls with no known cost
+//!
+//! [`BudgetLedgerLayer::with_unknown_cost_policy`] makes a model with no price,
+//! or a response with no usage, explicit: [`UnknownCostPolicy`] can refuse it or
+//! charge a configured estimate. The default charges nothing.
+//!
 //! # Cache hits
 //!
 //! Both budget layers skip charging a response served from the cache by
@@ -185,6 +191,7 @@ pub struct CostCheckContext<'a> {
 
 pub use ledger::InMemoryBudgetLedger;
 pub use reservation::{Reservation, ReservationId};
+pub use unknown_cost::UnknownCostPolicy;
 
 /// A point-in-time snapshot of cumulative spend across all tracked dimensions.
 ///
@@ -512,6 +519,7 @@ pub struct BudgetLedgerLayer<L: BudgetLedger> {
     pricing: Option<Arc<dyn PricingSource>>,
     charge_cache_hits: bool,
     defer_cache_admission: bool,
+    unknown_cost: UnknownCostPolicy,
 }
 
 impl<L: BudgetLedger> BudgetLedgerLayer<L> {
@@ -528,6 +536,7 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
             pricing: None,
             charge_cache_hits: false,
             defer_cache_admission: false,
+            unknown_cost: UnknownCostPolicy::Allow,
         }
     }
 
@@ -543,6 +552,7 @@ impl<L: BudgetLedger> BudgetLedgerLayer<L> {
             pricing: Some(pricing),
             charge_cache_hits: false,
             defer_cache_admission: false,
+            unknown_cost: UnknownCostPolicy::Allow,
         }
     }
 
@@ -589,6 +599,7 @@ impl<L: BudgetLedger, S> Layer<S> for BudgetLedgerLayer<L> {
             pricing: self.pricing.clone(),
             charge_cache_hits: self.charge_cache_hits,
             defer_cache_admission: self.defer_cache_admission,
+            unknown_cost: self.unknown_cost,
         }
     }
 }
@@ -602,6 +613,7 @@ pub struct BudgetLedgerService<L: BudgetLedger, S> {
     pricing: Option<Arc<dyn PricingSource>>,
     charge_cache_hits: bool,
     defer_cache_admission: bool,
+    unknown_cost: UnknownCostPolicy,
 }
 
 impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
@@ -613,6 +625,7 @@ impl<L: BudgetLedger, S: Clone> Clone for BudgetLedgerService<L, S> {
             pricing: self.pricing.clone(),
             charge_cache_hits: self.charge_cache_hits,
             defer_cache_admission: self.defer_cache_admission,
+            unknown_cost: self.unknown_cost,
         }
     }
 }
@@ -969,6 +982,7 @@ mod ledger;
 mod ledger_service;
 mod reservation;
 mod should_hedge;
+mod unknown_cost;
 mod window;
 
 #[cfg(test)]
@@ -979,3 +993,5 @@ mod ledger_tests;
 mod reservation_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_cost_tests;

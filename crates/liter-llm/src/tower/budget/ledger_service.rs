@@ -9,8 +9,9 @@ use tower::Service;
 
 use super::{
     AttemptDispatch, BudgetAdmission, BudgetDimension, BudgetLedger, BudgetLedgerService, BudgetVerdict,
-    CostCheckContext, CostRecordContext, Enforcement, Reservation, begin_attempt_preflight, current_attempt_dispatch,
-    mark_attempt_accounted, mark_attempt_dispatched, provider_of, rejection_error, scope_budget_admission, user_id_of,
+    CostCheckContext, CostRecordContext, Enforcement, Reservation, UnknownCostPolicy, begin_attempt_preflight,
+    current_attempt_dispatch, mark_attempt_accounted, mark_attempt_dispatched, provider_of, rejection_error,
+    scope_budget_admission, user_id_of,
 };
 use crate::client::BoxFuture;
 use crate::cost;
@@ -73,6 +74,11 @@ impl LedgerCallMeta {
         cost::usage_cost_with_source(pricing, &self.model, usage)
     }
 
+    /// Whether the model resolves to a price, so a call to it can be charged.
+    fn is_priced(&self, pricing: Option<&dyn PricingSource>) -> bool {
+        cost::model_is_priced(pricing, &self.model)
+    }
+
     /// Attribution for an estimate-only charge (a loser whose usage never arrived).
     fn estimate_ctx(&self, usd: f64) -> CostRecordContext<'_> {
         CostRecordContext {
@@ -92,6 +98,14 @@ impl LedgerCallMeta {
 /// Map a ledger rejection onto the error returned to the caller.
 fn budget_exceeded(reason: String, dimension: &super::BudgetDimension) -> LiterLlmError {
     rejection_error(&reason, dimension)
+}
+
+/// The error [`UnknownCostPolicy::Reject`] returns for a model with no price.
+fn unknown_cost_rejection(model: &str) -> LiterLlmError {
+    LiterLlmError::BudgetExceeded {
+        message: format!("unknown cost: model {model} has no pricing entry and the budget policy refuses it"),
+        model: Some(model.to_owned()),
+    }
 }
 
 /// Decide what a pre-flight reservation means for dispatch.
@@ -319,6 +333,47 @@ async fn run_detached(task: impl Future<Output = ()> + Send + 'static) {
     }
 }
 
+/// Cost resolution for one call: the pricing source and the policy for a call
+/// that source cannot price.
+#[derive(Clone)]
+struct CallCosting {
+    pricing: Option<Arc<dyn PricingSource>>,
+    unknown_cost: UnknownCostPolicy,
+}
+
+impl CallCosting {
+    /// Observed cost of `usage`, or `None` when the model has no price.
+    fn cost_of(&self, meta: &LedgerCallMeta, usage: Option<&Usage>) -> Option<f64> {
+        usage.and_then(|usage| meta.cost_of(usage, self.pricing.as_deref()))
+    }
+
+    /// The amount to charge when no cost could be observed.
+    fn unknown_charge(&self) -> Option<f64> {
+        self.unknown_cost.charge_usd()
+    }
+
+    /// The amount to reserve before dispatch.
+    ///
+    /// An unpriced model estimates to zero, which would admit every concurrent
+    /// call against the same headroom; hold the configured unknown-call charge
+    /// instead so a hard limit cannot be overshot by one charge per call.
+    fn reservation_estimate(&self, meta: &LedgerCallMeta, estimate_usd: f64) -> f64 {
+        if meta.is_priced(self.pricing.as_deref()) {
+            estimate_usd
+        } else {
+            self.unknown_charge().unwrap_or(estimate_usd)
+        }
+    }
+
+    /// The refusal a hard `Reject` policy returns for an unpriced model.
+    fn reject_unpriced(&self, meta: &LedgerCallMeta, enforcement: Enforcement) -> Option<LiterLlmError> {
+        (enforcement == Enforcement::Hard
+            && self.unknown_cost == UnknownCostPolicy::Reject
+            && !meta.is_priced(self.pricing.as_deref()))
+        .then(|| unknown_cost_rejection(&meta.model))
+    }
+}
+
 /// Settle a call's reservation with the observed cost, or release it when the
 /// provider billed nothing (cache hit). Without a reservation — soft
 /// enforcement declined the hold — record the cost as before.
@@ -332,29 +387,34 @@ async fn discharge_call<L: BudgetLedger>(
     meta: LedgerCallMeta,
     usage: Option<Usage>,
     cache_hit: bool,
-    pricing: Option<Arc<dyn PricingSource>>,
+    costing: CallCosting,
 ) {
     let cost = if cache_hit {
         None
     } else {
-        usage.as_ref().and_then(|usage| meta.cost_of(usage, pricing.as_deref()))
+        costing.cost_of(&meta, usage.as_ref())
     };
+    // ~keep A cache hit is free: its stored usage was billed to the call that populated it.
+    let unknown_charge = if cache_hit { None } else { costing.unknown_charge() };
 
     let task = async move {
         match guard {
             Some(guard) => {
-                // ~keep A successful call with no observed usage is not charged the estimate:
-                // ~keep that matches the pre-reservation path. A losing hedge attempt is settled
-                // ~keep by its guard's drop instead.
-                if cache_hit || cost.is_none() {
+                // ~keep A successful call with no observed usage is not charged the estimate
+                // ~keep under the default policy: that matches the pre-reservation path. A
+                // ~keep losing hedge attempt is settled by its guard's drop instead.
+                if cache_hit || (cost.is_none() && unknown_charge.is_none()) {
                     ledger.release(guard.discharge()).await;
                 } else {
-                    ledger.settle(guard.discharge(), cost, usage).await;
+                    ledger.settle(guard.discharge(), cost.or(unknown_charge), usage).await;
                 }
             }
             None => {
-                if let (Some(usd), Some(usage)) = (cost, usage) {
-                    let ctx = meta.record_ctx(usd, &usage);
+                if let Some(usd) = cost.or(unknown_charge) {
+                    let ctx = match usage.as_ref() {
+                        Some(usage) => meta.record_ctx(usd, usage),
+                        None => meta.estimate_ctx(usd),
+                    };
                     ledger.record(&ctx).await;
                 }
             }
@@ -371,10 +431,11 @@ async fn reject_after_response<L: BudgetLedger>(
     meta: LedgerCallMeta,
     resp: Result<LlmResponse>,
     denied: (String, BudgetDimension),
-    pricing: Option<Arc<dyn PricingSource>>,
+    costing: CallCosting,
 ) -> Result<LlmResponse> {
     if let Ok(response) = &resp {
-        discharge_call(ledger, guard, meta, response.usage().cloned(), false, pricing).await;
+        let usage = response.usage().cloned();
+        discharge_call(ledger, guard, meta, usage, false, costing).await;
     }
     Err(budget_exceeded(denied.0, &denied.1))
 }
@@ -384,7 +445,7 @@ async fn reject_after_response<L: BudgetLedger>(
 fn record_stream_on_completion<L: BudgetLedger>(
     ledger: Arc<L>,
     meta: LedgerCallMeta,
-    pricing: Option<Arc<dyn PricingSource>>,
+    costing: CallCosting,
     guard: Option<ReservationGuard<L>>,
     resp: LlmResponse,
 ) -> LlmResponse {
@@ -404,9 +465,9 @@ fn record_stream_on_completion<L: BudgetLedger>(
         let settle = async move {
             match guard {
                 Some(guard) => {
-                    let cost = usage.as_ref().and_then(|usage| meta.cost_of(usage, pricing.as_deref()));
-                    if let Some(cost) = cost {
-                        ledger.settle(guard.discharge(), Some(cost), usage).await;
+                    let cost = costing.cost_of(&meta, usage.as_ref());
+                    if let Some(usd) = cost.or(costing.unknown_charge()) {
+                        ledger.settle(guard.discharge(), Some(usd), usage).await;
                     } else if guard.is_loser() {
                         // ~keep A discarded losing stream that reported no usage still reached
                         // ~keep the provider; settle its held estimate once.
@@ -418,9 +479,11 @@ fn record_stream_on_completion<L: BudgetLedger>(
                     }
                 }
                 None => {
-                    let cost = usage.as_ref().and_then(|usage| meta.cost_of(usage, pricing.as_deref()));
-                    if let Some(usd) = cost {
-                        let ctx = meta.record_ctx(usd, usage.as_ref().expect("cost implies usage"));
+                    if let Some(usd) = costing.cost_of(&meta, usage.as_ref()).or(costing.unknown_charge()) {
+                        let ctx = match usage.as_ref() {
+                            Some(usage) => meta.record_ctx(usd, usage),
+                            None => meta.estimate_ctx(usd),
+                        };
                         ledger.record(&ctx).await;
                     } else if let Some(dispatch) = &dispatch
                         && dispatch.is_loser()
@@ -461,12 +524,16 @@ where
 
     fn call(&mut self, req: LlmRequest) -> Self::Future {
         let meta = LedgerCallMeta::from_request(&req);
-        let estimate_usd = estimate_request_cost_usd(&req, self.pricing.as_deref());
         let ledger = Arc::clone(&self.ledger);
         let enforcement = self.enforcement;
-        let pricing = self.pricing.clone();
         let charge_cache_hits = self.charge_cache_hits;
         let defer_cache_admission = self.defer_cache_admission;
+        let costing = CallCosting {
+            pricing: self.pricing.clone(),
+            unknown_cost: self.unknown_cost,
+        };
+        let request_estimate = estimate_request_cost_usd(&req, self.pricing.as_deref());
+        let estimate_usd = costing.reservation_estimate(&meta, request_estimate);
 
         // ~keep The pre-flight reservation is async (ledger-backed), so it must run inside the returned
         // ~keep future, before `inner.call(req)`. Consume the polled-ready instance and leave a fresh
@@ -478,6 +545,9 @@ where
             // ~keep A hedged attempt that is cancelled while this reservation is pending never
             // ~keep reaches the provider, so the hedge layer must not charge it an estimate.
             begin_attempt_preflight();
+            if let Some(err) = costing.reject_unpriced(&meta, enforcement) {
+                return Err(err);
+            }
             let admission = Arc::new(BudgetAdmission::default());
             // ~keep Soft enforcement never blocked dispatch on the ledger before reservations
             // ~keep existed; do not start waiting on a legacy ledger's `check` now. Hard mode
@@ -511,7 +581,7 @@ where
             if let Some(denied) = denied
                 && !cache_hit
             {
-                return reject_after_response(ledger, guard.take(), meta, resp, denied, pricing).await;
+                return reject_after_response(ledger, guard.take(), meta, resp, denied, costing).await;
             }
 
             // ~keep Dropping `guard` here discharges the hold for a failed call.
@@ -521,11 +591,11 @@ where
             mark_attempt_accounted();
 
             if matches!(resp, LlmResponse::ChatStream(_)) {
-                return Ok(record_stream_on_completion(ledger, meta, pricing, guard.take(), resp));
+                return Ok(record_stream_on_completion(ledger, meta, costing, guard.take(), resp));
             }
 
             let usage = resp.usage().cloned();
-            discharge_call(Arc::clone(&ledger), guard.take(), meta, usage, cache_hit, pricing).await;
+            discharge_call(Arc::clone(&ledger), guard.take(), meta, usage, cache_hit, costing).await;
             Ok(resp)
         })
     }
