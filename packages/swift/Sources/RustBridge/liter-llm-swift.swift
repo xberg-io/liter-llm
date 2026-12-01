@@ -1739,6 +1739,10 @@ extension AssistantMessageRef {
     public func thinkingBlocks() -> RustString {
         RustString(ptr: __swift_bridge__$AssistantMessage$thinking_blocks(ptr))
     }
+
+    public func thoughtSignatures() -> RustString {
+        RustString(ptr: __swift_bridge__$AssistantMessage$thought_signatures(ptr))
+    }
 }
 extension AssistantMessage: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
@@ -10447,8 +10451,8 @@ public class StreamToolCall: StreamToolCallRefMut {
     }
 }
 extension StreamToolCall {
-    public convenience init<GenericIntoRustString: IntoRustString>(_ index: UInt32, _ id: Optional<GenericIntoRustString>, _ call_type: Optional<ToolType>, _ function: Optional<StreamFunctionCall>) {
-        self.init(ptr: __swift_bridge__$StreamToolCall$new(index, { if let rustString = optionalStringIntoRustString(id) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let val = call_type { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = function { val.isOwned = false; return val.ptr } else { return nil } }()))
+    public convenience init<GenericIntoRustString: IntoRustString>(_ index: UInt32, _ id: Optional<GenericIntoRustString>, _ call_type: Optional<ToolType>, _ function: Optional<StreamFunctionCall>, _ thought_signature: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$StreamToolCall$new(index, { if let rustString = optionalStringIntoRustString(id) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let val = call_type { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = function { val.isOwned = false; return val.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(thought_signature) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
     }
 }
 public class StreamToolCallRefMut: StreamToolCallRef {
@@ -10478,6 +10482,10 @@ extension StreamToolCallRef {
 
     public func function() -> Optional<StreamFunctionCall> {
         { let val = __swift_bridge__$StreamToolCall$function(ptr); if val != nil { return StreamFunctionCall(ptr: val!) } else { return nil } }()
+    }
+
+    public func thoughtSignature() -> Optional<RustString> {
+        { let val = __swift_bridge__$StreamToolCall$thought_signature(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
 }
 extension StreamToolCall: Vectorizable {

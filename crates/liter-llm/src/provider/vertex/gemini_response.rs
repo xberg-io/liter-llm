@@ -60,6 +60,9 @@ pub(crate) fn transform_gemini_response(body: &mut Value) -> Result<()> {
     if let Some(reasoning) = collected.reasoning_text {
         message["reasoning_content"] = json!(reasoning);
     }
+    if let Some(signatures) = thought_signatures_from_parts(&parts) {
+        message["thought_signatures"] = json!(signatures);
+    }
 
     let grounding_metadata = candidate.as_ref().and_then(|c| c.get("groundingMetadata")).cloned();
 
@@ -240,11 +243,33 @@ fn collect_parts(parts: &[Value]) -> CollectedParts {
     }
 }
 
-/// Separator between the generated tool-call id and the Gemini
+/// Separator older versions used between a generated tool-call id and the Gemini
 /// `thoughtSignature` carried inside it (#513). `|` cannot appear in a
 /// `functionCall` name, so a name containing `thought` cannot be mistaken for a
-/// signature boundary.
+/// signature boundary. Still read on replay so messages stored before #541 keep
+/// working.
 pub(super) const THOUGHT_SIGNATURE_SEPARATOR: &str = "|thought|";
+
+/// Maximum byte length of a generated tool-call id. OpenAI rejects a longer
+/// `tool_call_id`, so the signature is carried outside the id (#541).
+const MAX_TOOL_CALL_ID_LEN: usize = 40;
+
+/// A process-unique tool-call id of at most [`MAX_TOOL_CALL_ID_LEN`] bytes. The
+/// function name is truncated when it does not fit; the counter keeps the full id
+/// unique.
+fn tool_call_id(name: &str, counter: u64) -> String {
+    let suffix = format!("_{counter}");
+    let mut id = String::with_capacity(MAX_TOOL_CALL_ID_LEN);
+    id.push_str("call_");
+    for ch in name.chars() {
+        if id.len() + ch.len_utf8() + suffix.len() > MAX_TOOL_CALL_ID_LEN {
+            break;
+        }
+        id.push(ch);
+    }
+    id.push_str(&suffix);
+    id
+}
 
 /// OpenAI `tool_calls` for every `functionCall` part, each with a fresh
 /// process-unique id.
@@ -256,20 +281,8 @@ fn tool_calls_from_parts(parts: &[Value]) -> Vec<Value> {
                 let name = fc.get("name").and_then(|n| n.as_str()).unwrap_or("unknown");
                 let call_id = TOOL_CALL_COUNTER.fetch_add(1, Ordering::Relaxed);
                 let arguments = serde_json::to_string(fc.get("args").unwrap_or(&json!({}))).unwrap_or_default();
-                // ~keep Gemini 3 rejects a replayed function-call turn that lacks the
-                // `thoughtSignature` it returned, so the signature rides inside the tool-call
-                // id (the only field able to carry it) and `model_message` puts it back (#513).
-                let mut id = format!("call_{name}_{call_id}");
-                if let Some(signature) = p
-                    .get("thoughtSignature")
-                    .and_then(Value::as_str)
-                    .filter(|signature| !signature.is_empty())
-                {
-                    id.push_str(THOUGHT_SIGNATURE_SEPARATOR);
-                    id.push_str(signature);
-                }
                 json!({
-                    "id": id,
+                    "id": tool_call_id(name, call_id),
                     "type": "function",
                     "function": {
                         "name": fc.get("name"),
@@ -279,6 +292,26 @@ fn tool_calls_from_parts(parts: &[Value]) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// Gemini `thoughtSignature`s of the `functionCall` parts, in tool-call order.
+/// `None` when no call carried one; an empty string marks a call without a
+/// signature, so the entries stay aligned with `tool_calls`.
+fn thought_signatures_from_parts(parts: &[Value]) -> Option<Vec<String>> {
+    let signatures: Vec<String> = parts
+        .iter()
+        .filter(|p| p.get("functionCall").is_some())
+        .map(|p| {
+            p.get("thoughtSignature")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    signatures
+        .iter()
+        .any(|signature| !signature.is_empty())
+        .then_some(signatures)
 }
 
 /// Map a Gemini `finishReason` to an OpenAI `finish_reason`.

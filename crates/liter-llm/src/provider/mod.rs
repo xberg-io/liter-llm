@@ -859,6 +859,17 @@ pub(crate) trait Provider: Send + Sync {
         false
     }
 
+    /// Whether the provider's chat transform consumes `thought_signatures` on assistant
+    /// messages.
+    ///
+    /// Default: `false`. The client then removes the field from every message, since it
+    /// holds one Gemini provider's function-call signatures and strict OpenAI-compatible
+    /// servers reject unknown message keys (#292). Gemini and Vertex override this and
+    /// send the signatures back.
+    fn accepts_thought_signatures(&self) -> bool {
+        false
+    }
+
     /// Build the full URL for a streaming request.
     ///
     /// Default: delegates to [`Provider::build_url`].  Providers whose

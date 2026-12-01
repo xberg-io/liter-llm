@@ -312,6 +312,16 @@ pub struct AssistantMessage {
     /// back at its `index` in the turn. Other providers never receive them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_blocks: Option<Vec<ThinkingBlock>>,
+    /// Gemini 3 `thoughtSignature`s that the provider requires back unchanged: one
+    /// entry per [`Self::tool_calls`] item, in order, with an empty string for a call
+    /// that carried none.
+    ///
+    /// Leave them on the message when you send the turn back: Gemini rejects a replayed
+    /// function-call turn whose part lost its signature. A streaming reply carries each
+    /// signature on the streamed tool call's signature field instead. Other providers
+    /// never receive them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_signatures: Option<Vec<String>>,
 }
 
 impl AssistantMessage {
@@ -485,6 +495,7 @@ impl Message {
             function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
+            thought_signatures: None,
         })
     }
 

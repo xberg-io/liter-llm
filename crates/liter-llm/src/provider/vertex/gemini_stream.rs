@@ -105,6 +105,9 @@ pub(crate) fn parse_gemini_stream_event(event_data: &str) -> Result<Option<ChatC
 /// Streaming tool-call deltas from the normalized choice's `tool_calls`, or
 /// `None` when there are none.
 fn stream_tool_calls(choice: Option<&Value>) -> Option<Vec<StreamToolCall>> {
+    let signatures = choice
+        .and_then(|c| c.pointer("/message/thought_signatures"))
+        .and_then(Value::as_array);
     choice
         .and_then(|c| c.pointer("/message/tool_calls"))
         .and_then(|v| v.as_array())
@@ -120,6 +123,11 @@ fn stream_tool_calls(choice: Option<&Value>) -> Option<Vec<StreamToolCall>> {
                         name: f.get("name").and_then(|v| v.as_str()).map(ToOwned::to_owned),
                         arguments: f.get("arguments").and_then(|v| v.as_str()).map(ToOwned::to_owned),
                     }),
+                    thought_signature: signatures
+                        .and_then(|signatures| signatures.get(idx))
+                        .and_then(Value::as_str)
+                        .filter(|signature| !signature.is_empty())
+                        .map(ToOwned::to_owned),
                 })
                 .collect::<Vec<_>>()
         })

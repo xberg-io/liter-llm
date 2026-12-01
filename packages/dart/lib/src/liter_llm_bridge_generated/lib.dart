@@ -315,8 +315,10 @@ Future<void> clear() => RustLib.instance.api.crateClear();
 ///
 /// **Errors:**
 ///
-/// Returns `LiterLlmError.BadRequest` if the tokenizer cannot be loaded
-/// (e.g. network failure on first use) or if tokenization itself fails.
+/// Returns `LiterLlmError.Network` if the tokenizer cannot be loaded from
+/// HuggingFace Hub (e.g. a network failure on first use),
+/// `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
+/// `LiterLlmError.BadRequest` if the text cannot be tokenized.
 Future<PlatformInt64> countTokens({
   required String model,
   required String text,
@@ -331,8 +333,9 @@ Future<PlatformInt64> countTokens({
 ///
 /// **Errors:**
 ///
-/// Returns `LiterLlmError.BadRequest` if the tokenizer cannot be loaded or
-/// if tokenization fails for any message.
+/// Returns `LiterLlmError.Network` if the tokenizer cannot be loaded,
+/// `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
+/// `LiterLlmError.BadRequest` if tokenization fails for any message.
 Future<PlatformInt64> countRequestTokens({
   required String model,
   required ChatCompletionRequest req,
@@ -954,6 +957,16 @@ class AssistantMessage {
   /// back at its `index` in the turn. Other providers never receive them.
   final List<ThinkingBlock>? thinkingBlocks;
 
+  /// Gemini 3 `thoughtSignature`s that the provider requires back unchanged: one
+  /// entry per [`Self::tool_calls`] item, in order, with an empty string for a call
+  /// that carried none.
+  ///
+  /// Leave them on the message when you send the turn back: Gemini rejects a replayed
+  /// function-call turn whose part lost its signature. A streaming reply carries each
+  /// signature on the streamed tool call's signature field instead. Other providers
+  /// never receive them.
+  final List<String>? thoughtSignatures;
+
   const AssistantMessage({
     this.content,
     this.name,
@@ -962,6 +975,7 @@ class AssistantMessage {
     this.functionCall,
     this.reasoningContent,
     this.thinkingBlocks,
+    this.thoughtSignatures,
   });
 
   @override
@@ -972,7 +986,8 @@ class AssistantMessage {
       refusal.hashCode ^
       functionCall.hashCode ^
       reasoningContent.hashCode ^
-      thinkingBlocks.hashCode;
+      thinkingBlocks.hashCode ^
+      thoughtSignatures.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -985,7 +1000,8 @@ class AssistantMessage {
           refusal == other.refusal &&
           functionCall == other.functionCall &&
           reasoningContent == other.reasoningContent &&
-          thinkingBlocks == other.thinkingBlocks;
+          thinkingBlocks == other.thinkingBlocks &&
+          thoughtSignatures == other.thoughtSignatures;
 }
 
 @freezed
@@ -5371,16 +5387,26 @@ class StreamToolCall {
   /// Partial function name and arguments.
   final StreamFunctionCall? function;
 
+  /// Provider-specific signature that must go back with the call on the next turn
+  /// (Gemini `thoughtSignature`). Merge it into the matching entry of the assistant
+  /// message's signature field.
+  final String? thoughtSignature;
+
   const StreamToolCall({
     required this.index,
     this.id,
     this.callType,
     this.function,
+    this.thoughtSignature,
   });
 
   @override
   int get hashCode =>
-      index.hashCode ^ id.hashCode ^ callType.hashCode ^ function.hashCode;
+      index.hashCode ^
+      id.hashCode ^
+      callType.hashCode ^
+      function.hashCode ^
+      thoughtSignature.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -5390,7 +5416,8 @@ class StreamToolCall {
           index == other.index &&
           id == other.id &&
           callType == other.callType &&
-          function == other.function;
+          function == other.function &&
+          thoughtSignature == other.thoughtSignature;
 }
 
 /// System message guiding model behavior for the entire conversation.

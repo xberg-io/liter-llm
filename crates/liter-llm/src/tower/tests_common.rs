@@ -218,6 +218,7 @@ pub fn make_chat_response(model: &str) -> ChatCompletionResponse {
                 function_call: None,
                 reasoning_content: None,
                 thinking_blocks: None,
+                thought_signatures: None,
             },
             finish_reason: Some(FinishReason::Stop),
             logprobs: None,

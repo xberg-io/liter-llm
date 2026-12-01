@@ -266,10 +266,11 @@ impl ChoiceAccumulator {
     }
 
     fn finish(self, index: u32, policy: InvalidToolArguments) -> Result<Choice> {
-        let tool_calls = if self.tool_calls.is_empty() {
-            None
+        let (tool_calls, thought_signatures) = if self.tool_calls.is_empty() {
+            (None, None)
         } else {
-            Some(finish_tool_calls(self.tool_calls, policy)?)
+            let (tool_calls, thought_signatures) = finish_tool_calls(self.tool_calls, policy)?;
+            (Some(tool_calls), thought_signatures)
         };
         let thinking_blocks = self.thinking_blocks.finish();
         Ok(Choice {
@@ -280,6 +281,7 @@ impl ChoiceAccumulator {
                 refusal: self.has_refusal.then_some(self.refusal),
                 reasoning_content: self.has_reasoning_content.then_some(self.reasoning_content),
                 thinking_blocks: (!thinking_blocks.is_empty()).then_some(thinking_blocks),
+                thought_signatures,
                 ..Default::default()
             },
             finish_reason: self.finish_reason,
@@ -295,6 +297,7 @@ struct ToolCallBuilder {
     call_type: Option<ToolType>,
     name: String,
     arguments: String,
+    thought_signature: Option<String>,
 }
 
 fn merge_tool_call(call: &mut ToolCallBuilder, fragment: &StreamToolCall) {
@@ -303,6 +306,9 @@ fn merge_tool_call(call: &mut ToolCallBuilder, fragment: &StreamToolCall) {
     }
     if let Some(call_type) = &fragment.call_type {
         call.call_type = Some(call_type.clone());
+    }
+    if let Some(thought_signature) = &fragment.thought_signature {
+        call.thought_signature = Some(thought_signature.clone());
     }
     let Some(function) = &fragment.function else {
         return;
@@ -315,11 +321,19 @@ fn merge_tool_call(call: &mut ToolCallBuilder, fragment: &StreamToolCall) {
     }
 }
 
-fn finish_tool_calls(mut calls: Vec<ToolCallBuilder>, policy: InvalidToolArguments) -> Result<Vec<ToolCall>> {
+fn finish_tool_calls(
+    mut calls: Vec<ToolCallBuilder>,
+    policy: InvalidToolArguments,
+) -> Result<(Vec<ToolCall>, Option<Vec<String>>)> {
     calls.sort_by_key(|call| call.index);
-    calls
+    let mut thought_signatures = Vec::with_capacity(calls.len());
+    let mut has_signature = false;
+    let tool_calls = calls
         .into_iter()
         .map(|call| {
+            let signature = call.thought_signature.unwrap_or_default();
+            has_signature |= !signature.is_empty();
+            thought_signatures.push(signature);
             let arguments = if call.arguments.trim().is_empty() {
                 "{}".to_owned()
             } else {
@@ -342,7 +356,8 @@ fn finish_tool_calls(mut calls: Vec<ToolCallBuilder>, policy: InvalidToolArgumen
                 },
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    Ok((tool_calls, has_signature.then_some(thought_signatures)))
 }
 
 #[cfg(test)]
@@ -631,6 +646,40 @@ mod tests {
                 ..Default::default()
             }])
         );
+    }
+
+    #[test]
+    fn streamed_thought_signatures_reach_the_message() {
+        let response = accumulate(&[
+            chunk(
+                json!({"tool_calls": [
+                    {"index": 0, "id": "call_a", "type": "function",
+                     "function": {"name": "get_weather", "arguments": "{}"},
+                     "thought_signature": "sig-weather"},
+                    {"index": 1, "id": "call_b", "type": "function",
+                     "function": {"name": "get_time", "arguments": "{}"}}
+                ]}),
+                None,
+            ),
+            chunk(json!({}), Some(FinishReason::ToolCalls)),
+        ]);
+        assert_eq!(
+            response.choices[0].message.thought_signatures,
+            Some(vec!["sig-weather".into(), String::new()])
+        );
+    }
+
+    #[test]
+    fn a_stream_without_thought_signatures_leaves_the_field_out() {
+        let response = accumulate(&[
+            chunk(
+                json!({"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                 "function": {"name": "get_time", "arguments": "{}"}}]}),
+                None,
+            ),
+            chunk(json!({}), Some(FinishReason::ToolCalls)),
+        ]);
+        assert_eq!(response.choices[0].message.thought_signatures, None);
     }
 
     #[test]

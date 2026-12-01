@@ -44,6 +44,7 @@ impl liter_llm::client::LlmClient for ConcurrencyMockClient {
                     function_call: None,
                     reasoning_content: None,
                     thinking_blocks: None,
+                    thought_signatures: None,
                 },
                 finish_reason: Some(liter_llm::types::FinishReason::Stop),
                 logprobs: None,

@@ -171,7 +171,7 @@ fn text_parts(content: Option<&Value>) -> Vec<Value> {
 fn model_message(msg: &Value, content: Option<&Value>) -> Value {
     let mut parts = text_parts(content);
     if let Some(tool_calls) = msg.get("tool_calls").and_then(|t| t.as_array()) {
-        for tc in tool_calls {
+        for (index, tc) in tool_calls.iter().enumerate() {
             let mut part = json!({
                 "functionCall": {
                     "name": tc.pointer("/function/name"),
@@ -179,9 +179,8 @@ fn model_message(msg: &Value, content: Option<&Value>) -> Value {
                 }
             });
             // ~keep Gemini 3 requires the `thoughtSignature` from the returned
-            // `functionCall` part to come back alongside the replayed part (#513); it was
-            // carried inside the tool-call id by `tool_calls_from_parts`.
-            if let Some(signature) = thought_signature(tc) {
+            // `functionCall` part to come back alongside the replayed part (#513).
+            if let Some(signature) = thought_signature(msg, index, tc) {
                 part["thoughtSignature"] = json!(signature);
             }
             parts.push(part);
@@ -193,13 +192,23 @@ fn model_message(msg: &Value, content: Option<&Value>) -> Value {
     json!({"role": "model", "parts": parts})
 }
 
-/// The Gemini `thoughtSignature` encoded in a tool call's `id`, if any.
-fn thought_signature(tc: &Value) -> Option<&str> {
-    tc.get("id")
-        .and_then(|id| id.as_str())
-        .and_then(|id| id.split_once(THOUGHT_SIGNATURE_SEPARATOR))
-        .map(|(_, signature)| signature)
-        .filter(|signature| !signature.is_empty())
+/// The Gemini `thoughtSignature` to replay for the tool call at `index`: the
+/// message's `thought_signatures` entry, or the signature an older version encoded
+/// in the call id (#513).
+fn thought_signature<'a>(msg: &'a Value, index: usize, tc: &'a Value) -> Option<&'a str> {
+    let from_message = msg
+        .get("thought_signatures")
+        .and_then(Value::as_array)
+        .and_then(|signatures| signatures.get(index))
+        .and_then(Value::as_str)
+        .filter(|signature| !signature.is_empty());
+    from_message.or_else(|| {
+        tc.get("id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.split_once(THOUGHT_SIGNATURE_SEPARATOR))
+            .map(|(_, signature)| signature)
+            .filter(|signature| !signature.is_empty())
+    })
 }
 
 /// Parse a tool call's JSON `arguments` string into `functionCall.args`,

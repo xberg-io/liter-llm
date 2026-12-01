@@ -5582,6 +5582,7 @@ const _: fn() = || {
         let _: Option<crate::FunctionCall> = AssistantMessage.function_call;
         let _: Option<String> = AssistantMessage.reasoning_content;
         let _: Option<Vec<crate::ThinkingBlock>> = AssistantMessage.thinking_blocks;
+        let _: Option<Vec<String>> = AssistantMessage.thought_signatures;
     }
     match None::<crate::AssistantPart>.unwrap() {
         crate::AssistantPart::Text { text } => {
@@ -6481,6 +6482,7 @@ const _: fn() = || {
         let _: Option<String> = StreamToolCall.id;
         let _: Option<crate::ToolType> = StreamToolCall.call_type;
         let _: Option<crate::StreamFunctionCall> = StreamToolCall.function;
+        let _: Option<String> = StreamToolCall.thought_signature;
     }
     {
         let SystemMessage = None::<crate::SystemMessage>.unwrap();
@@ -6726,6 +6728,7 @@ impl SseDecode for crate::AssistantMessage {
         let mut var_functionCall = <Option<crate::FunctionCall>>::sse_decode(deserializer);
         let mut var_reasoningContent = <Option<String>>::sse_decode(deserializer);
         let mut var_thinkingBlocks = <Option<Vec<crate::ThinkingBlock>>>::sse_decode(deserializer);
+        let mut var_thoughtSignatures = <Option<Vec<String>>>::sse_decode(deserializer);
         return crate::AssistantMessage {
             content: var_content,
             name: var_name,
@@ -6734,6 +6737,7 @@ impl SseDecode for crate::AssistantMessage {
             function_call: var_functionCall,
             reasoning_content: var_reasoningContent,
             thinking_blocks: var_thinkingBlocks,
+            thought_signatures: var_thoughtSignatures,
         };
     }
 }
@@ -9921,11 +9925,13 @@ impl SseDecode for crate::StreamToolCall {
         let mut var_id = <Option<String>>::sse_decode(deserializer);
         let mut var_callType = <Option<crate::ToolType>>::sse_decode(deserializer);
         let mut var_function = <Option<crate::StreamFunctionCall>>::sse_decode(deserializer);
+        let mut var_thoughtSignature = <Option<String>>::sse_decode(deserializer);
         return crate::StreamToolCall {
             index: var_index,
             id: var_id,
             call_type: var_callType,
             function: var_function,
+            thought_signature: var_thoughtSignature,
         };
     }
 }
@@ -10512,6 +10518,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::AssistantMessage> {
             self.0.function_call.into_into_dart().into_dart(),
             self.0.reasoning_content.into_into_dart().into_dart(),
             self.0.thinking_blocks.into_into_dart().into_dart(),
+            self.0.thought_signatures.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -12774,6 +12781,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::StreamToolCall> {
             self.0.id.into_into_dart().into_dart(),
             self.0.call_type.into_into_dart().into_dart(),
             self.0.function.into_into_dart().into_dart(),
+            self.0.thought_signature.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13163,6 +13171,7 @@ impl SseEncode for crate::AssistantMessage {
         <Option<crate::FunctionCall>>::sse_encode(self.function_call, serializer);
         <Option<String>>::sse_encode(self.reasoning_content, serializer);
         <Option<Vec<crate::ThinkingBlock>>>::sse_encode(self.thinking_blocks, serializer);
+        <Option<Vec<String>>>::sse_encode(self.thought_signatures, serializer);
     }
 }
 
@@ -15635,6 +15644,7 @@ impl SseEncode for crate::StreamToolCall {
         <Option<String>>::sse_encode(self.id, serializer);
         <Option<crate::ToolType>>::sse_encode(self.call_type, serializer);
         <Option<crate::StreamFunctionCall>>::sse_encode(self.function, serializer);
+        <Option<String>>::sse_encode(self.thought_signature, serializer);
     }
 }
 
