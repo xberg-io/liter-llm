@@ -82,7 +82,7 @@ schema = ["dep:utoipa"]
 # ~keep and strips the prefix, but sends unsigned requests for mock base URLs.
 bedrock = ["native-http", "dep:aws-credential-types", "dep:aws-sigv4"]
 
-azure-auth = ["native-http"]
+azure-auth = ["native-http", "dep:jiff", "dep:pem", "dep:ring", "dep:sha1"]
 
 copilot-auth = ["native-http"]
 
@@ -168,10 +168,12 @@ hex.workspace = true
 http.workspace = true
 httpdate.workspace = true
 ipnet = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
 jsonwebtoken = { workspace = true, optional = true }
 memchr = { workspace = true, optional = true }
 opendal = { workspace = true, optional = true }
 opentelemetry = { workspace = true, optional = true }
+pem = { version = "4", optional = true }
 percent-encoding = { workspace = true }
 pin-project-lite = { workspace = true }
 # ~keep Only for RoutingStrategy::WeightedRandom's per-router PRNG (tower/router.rs);
@@ -181,10 +183,12 @@ pin-project-lite = { workspace = true }
 # ~keep today — liter-llm-wasm pins `default-features = false, features = ["wasm-http"]`.
 rand = { version = "0.10", default-features = false, features = ["std", "sys_rng"], optional = true }
 regex = "1"
+ring = { version = "0.17", optional = true }
 rust_decimal = { workspace = true }
 secrecy = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha1 = { version = "0.11", optional = true }
 sha2.workspace = true
 thiserror = { workspace = true }
 tokenizers = { workspace = true, optional = true }

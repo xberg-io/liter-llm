@@ -1005,6 +1005,8 @@ pub use adapter::ProviderAdapter;
 pub(crate) use network_rule::NetworkRule;
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub use outbound_policy::configure_outbound_client_builder;
+#[cfg(feature = "azure-auth")]
+pub(crate) use outbound_policy::credential_outbound_client;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 // ~keep The re-export is only reachable from feature-gated auth modules, so a WASM build
 // ~keep without those features compiles no caller.
@@ -1013,7 +1015,8 @@ pub(crate) use outbound_policy::outbound_forbidden_from_reqwest;
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use outbound_policy::validate_literal_host_for;
 pub use outbound_policy::{
-    OutboundPolicy, current_policy, set_outbound_policy, validate_outbound_url, validate_outbound_url_sync,
+    OutboundPolicy, TrustedCredentialEndpoint, current_policy, set_outbound_policy, validate_outbound_url,
+    validate_outbound_url_sync, validate_outbound_url_with_trusted,
 };
 #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
 pub(crate) use outbound_policy::{
