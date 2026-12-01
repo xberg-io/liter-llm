@@ -112,6 +112,30 @@ impl LlmClient for StreamingClient {
         self.inner.embed(req)
     }
 
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        self.chat(req)
+    }
+
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        self.chat_stream(req)
+    }
+
+    fn embed_with(
+        &self,
+        req: EmbeddingRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        self.embed(req)
+    }
+
     fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
         self.inner.list_models()
     }
@@ -307,6 +331,30 @@ impl LlmClient for MockClient {
             }),
         };
         Box::pin(async move { Ok(resp) })
+    }
+
+    fn chat_with(
+        &self,
+        req: ChatCompletionRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
+        self.chat(req)
+    }
+
+    fn chat_stream_with(
+        &self,
+        req: ChatCompletionRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
+        self.chat_stream(req)
+    }
+
+    fn embed_with(
+        &self,
+        req: EmbeddingRequest,
+        _options: crate::CallOptions,
+    ) -> BoxFuture<'_, Result<EmbeddingResponse>> {
+        self.embed(req)
     }
 
     fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {

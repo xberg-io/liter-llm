@@ -41,14 +41,20 @@ fn start_timer(limit: Duration) -> Pin<Box<TimerFuture>> {
     }
 }
 
+/// The clock a deadline is measured against: the browser clock in a browser, Tokio's elsewhere.
+#[cfg(target_arch = "wasm32")]
+type Clock = web_time::Instant;
+#[cfg(not(target_arch = "wasm32"))]
+type Clock = tokio::time::Instant;
+
 /// The time limit of one attempt, from the moment the attempt starts.
 ///
-/// One value covers the whole attempt: sending the request and reading the reply body.
+/// One value covers the whole attempt: sending the request and reading the reply body. The
+/// absolute end is fixed when the attempt starts, so several races against the same `Deadline`
+/// share one budget instead of each starting a fresh one.
 #[derive(Clone, Copy)]
 pub(crate) struct Deadline {
-    limit: Option<Duration>,
-    #[cfg(target_arch = "wasm32")]
-    end: Option<web_time::Instant>,
+    end: Option<Clock>,
 }
 
 /// The attempt outlived its `Deadline`.
@@ -57,13 +63,14 @@ pub(crate) struct Elapsed;
 
 impl Deadline {
     /// Start the clock for one attempt. `None` means the attempt has no limit.
+    ///
+    /// A limit the clock cannot represent as an instant is treated as unlimited rather than
+    /// panicking, which is what [`Duration::MAX`] would otherwise do.
     pub(crate) fn after(limit: Option<Duration>) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let limit = limit.filter(|limit| *limit <= MAX_TIMER);
         Self {
-            limit,
-            #[cfg(target_arch = "wasm32")]
-            end: limit
-                .filter(|limit| *limit <= MAX_TIMER)
-                .map(|limit| web_time::Instant::now() + limit),
+            end: limit.and_then(|limit| Clock::now().checked_add(limit)),
         }
     }
 
@@ -75,9 +82,9 @@ impl Deadline {
     pub(crate) async fn race<F: Future>(self, fut: F) -> Result<F::Output, Elapsed> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            match self.limit {
+            match self.end {
                 None => Ok(fut.await),
-                Some(limit) => tokio::time::timeout(limit, fut).await.map_err(|_| Elapsed),
+                Some(end) => tokio::time::timeout_at(end, fut).await.map_err(|_| Elapsed),
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -88,9 +95,7 @@ impl Deadline {
                 return Ok(fut.await);
             };
             let mut fut = std::pin::pin!(fut);
-            let mut timer = std::pin::pin!(gloo_timers::future::sleep(
-                end.saturating_duration_since(web_time::Instant::now())
-            ));
+            let mut timer = std::pin::pin!(gloo_timers::future::sleep(end.saturating_duration_since(Clock::now())));
             std::future::poll_fn(|cx| {
                 if let Poll::Ready(output) = fut.as_mut().poll(cx) {
                     return Poll::Ready(Ok(output));
@@ -175,5 +180,39 @@ where
                 Poll::Pending
             }
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn races_against_one_deadline_share_its_budget() {
+        let deadline = Deadline::after(Some(Duration::from_millis(100)));
+
+        let first = deadline.race(tokio::time::sleep(Duration::from_millis(60))).await;
+        assert!(first.is_ok(), "the send must fit in the attempt budget");
+
+        let second = deadline.race(tokio::time::sleep(Duration::from_millis(60))).await;
+        assert!(
+            matches!(second, Err(Elapsed)),
+            "the body read must see the 40 ms left, not a fresh 100 ms"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deadline_without_a_limit_passes_through() {
+        let deadline = Deadline::after(None);
+        assert!(deadline.race(async { 7 }).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_unrepresentable_limit_is_unlimited() {
+        let deadline = Deadline::after(Some(Duration::MAX));
+        assert!(
+            deadline.race(async { 7 }).await.is_ok(),
+            "a limit the clock cannot represent must not panic"
+        );
     }
 }

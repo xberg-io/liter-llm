@@ -316,80 +316,57 @@ impl AzureManagedIdentityCredentialProvider {
         let trusted = self.endpoint.trusted();
         let resource = resource_from_scope(&self.scope);
 
-        match &self.endpoint {
+        let (url, extra, source) = match &self.endpoint {
             ManagedIdentityEndpoint::Imds { base_url, .. } => {
                 let mut url = Url::parse(&format!(
                     "{}/metadata/identity/oauth2/token",
                     base_url.trim_end_matches('/')
                 ))
                 .map_err(|error| auth_error(format!("invalid managed identity endpoint: {error}")))?;
-                {
-                    let mut query = url.query_pairs_mut();
-                    query.append_pair("api-version", IMDS_API_VERSION);
-                    query.append_pair("resource", resource);
-                    if let Some(client_id) = &self.client_id {
-                        query.append_pair("client_id", client_id);
-                    }
-                }
-                crate::provider::validate_outbound_url_with_trusted(url.as_str(), &trusted).await?;
-                crate::provider::validate_literal_host_for(url.as_str(), rule)?;
-                // ~keep The metadata services must answer on the host itself: a proxy would
-                // ~keep receive the request and the token it returns.
-                let client = outbound_client(
-                    &trusted,
-                    self.http_client.as_ref(),
-                    rule,
-                    true,
-                    METADATA_REQUEST_TIMEOUT,
-                    host_is_literal_ip(url.as_str()),
-                )?;
-                let request = build_request(
-                    http::Method::GET,
-                    url.as_str(),
-                    RequestHeaders {
-                        auth: None,
-                        extra: &[("Metadata", "true")],
-                        defaults: &[],
-                    },
-                    None,
-                    Bytes::new(),
-                )?;
-                managed_identity_token(&ReqwestTransport::new(client), request, "Azure IMDS").await
+                add_identity_query(&mut url, IMDS_API_VERSION, resource, self.client_id.as_deref());
+                (url, vec![("Metadata", "true")], "Azure IMDS")
             }
             ManagedIdentityEndpoint::Identity { url, header, .. } => {
                 let mut url = url.clone();
-                {
-                    let mut query = url.query_pairs_mut();
-                    query.append_pair("api-version", IDENTITY_ENDPOINT_API_VERSION);
-                    query.append_pair("resource", resource);
-                    if let Some(client_id) = &self.client_id {
-                        query.append_pair("client_id", client_id);
-                    }
-                }
-                crate::provider::validate_outbound_url_with_trusted(url.as_str(), &trusted).await?;
-                crate::provider::validate_literal_host_for(url.as_str(), rule)?;
-                let client = outbound_client(
-                    &trusted,
-                    self.http_client.as_ref(),
-                    rule,
-                    true,
-                    METADATA_REQUEST_TIMEOUT,
-                    host_is_literal_ip(url.as_str()),
-                )?;
-                let request = build_request(
-                    http::Method::GET,
-                    url.as_str(),
-                    RequestHeaders {
-                        auth: None,
-                        extra: &[("X-IDENTITY-HEADER", header.expose_secret())],
-                        defaults: &[],
-                    },
-                    None,
-                    Bytes::new(),
-                )?;
-                managed_identity_token(&ReqwestTransport::new(client), request, "Azure identity endpoint").await
+                add_identity_query(
+                    &mut url,
+                    IDENTITY_ENDPOINT_API_VERSION,
+                    resource,
+                    self.client_id.as_deref(),
+                );
+                (
+                    url,
+                    vec![("X-IDENTITY-HEADER", header.expose_secret())],
+                    "Azure identity endpoint",
+                )
             }
-        }
+        };
+
+        crate::provider::validate_outbound_url_with_trusted(url.as_str(), &trusted).await?;
+        crate::provider::validate_literal_host_for(url.as_str(), rule)?;
+        // ~keep The metadata services must answer on the host itself: a proxy would
+        // ~keep receive the request and the token it returns.
+        let client = outbound_client(
+            &trusted,
+            self.http_client.as_ref(),
+            rule,
+            true,
+            METADATA_REQUEST_TIMEOUT,
+            host_is_literal_ip(url.as_str()),
+        )?;
+        let request = build_request(
+            http::Method::GET,
+            url.as_str(),
+            RequestHeaders {
+                auth: None,
+                extra: &extra,
+                request_headers: &[],
+                defaults: &[],
+            },
+            None,
+            Bytes::new(),
+        )?;
+        managed_identity_token(&ReqwestTransport::new(client), request, source).await
     }
 }
 
@@ -836,6 +813,7 @@ async fn post_token_request(
         RequestHeaders {
             auth: None,
             extra: &[],
+            request_headers: &[],
             defaults: &[],
         },
         Some("application/x-www-form-urlencoded"),
@@ -898,6 +876,16 @@ fn valid_tenant_id(tenant_id: &str) -> bool {
 /// `/.default` suffix.
 fn resource_from_scope(scope: &str) -> &str {
     scope.strip_suffix("/.default").unwrap_or(scope)
+}
+
+/// Add the managed identity query parameters to `url`.
+fn add_identity_query(url: &mut Url, api_version: &str, resource: &str, client_id: Option<&str>) {
+    let mut query = url.query_pairs_mut();
+    query.append_pair("api-version", api_version);
+    query.append_pair("resource", resource);
+    if let Some(client_id) = client_id {
+        query.append_pair("client_id", client_id);
+    }
 }
 
 fn certificate_der_from_pem(pem: &str) -> Result<Vec<u8>, LiterLlmError> {

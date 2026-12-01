@@ -836,3 +836,55 @@ async fn a_per_request_timeout_overrides_the_built_clients_own_timeout() {
     assert!(matches!(error, LiterLlmError::Timeout), "{error:?}");
     server.abort();
 }
+
+/// A transport that delays the response headers and then the single body chunk separately.
+struct SplitDelayTransport {
+    header_delay: Duration,
+    body_delay: Duration,
+}
+
+impl HttpTransport for SplitDelayTransport {
+    fn execute<'a>(
+        &'a self,
+        _request: ::http::Request<Bytes>,
+    ) -> TransportFuture<'a, std::result::Result<TransportResponse, TransportError>> {
+        Box::pin(async move {
+            tokio::time::sleep(self.header_delay).await;
+            let body_delay = self.body_delay;
+            let body = futures_util::stream::once(async move {
+                tokio::time::sleep(body_delay).await;
+                Ok(Bytes::from_static(CHAT_REPLY.as_bytes()))
+            });
+            let mut response = ::http::Response::new(TransportBody::from_stream(body));
+            *response.status_mut() = ::http::StatusCode::OK;
+            Ok(response)
+        })
+    }
+}
+
+#[tokio::test]
+#[serial(outbound_policy)]
+async fn one_attempt_timeout_covers_the_send_and_the_body_read_together() {
+    set_outbound_policy(OutboundPolicy::Off);
+    let transport = Arc::new(SplitDelayTransport {
+        header_delay: Duration::from_millis(60),
+        body_delay: Duration::from_millis(60),
+    });
+    let config = ClientConfigBuilder::new("test-key")
+        .base_url("http://transport.invalid/v1")
+        .load_env(false)
+        .timeout(Duration::from_millis(100))
+        .max_retries(0)
+        .http_transport(transport)
+        .build();
+    let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
+
+    let error = client
+        .chat(chat_request())
+        .await
+        .expect_err("the body read must share the attempt deadline with the send");
+    assert!(
+        matches!(error, LiterLlmError::Timeout),
+        "60 ms to the headers plus 60 ms for the body must exceed the 100 ms attempt: {error:?}"
+    );
+}
