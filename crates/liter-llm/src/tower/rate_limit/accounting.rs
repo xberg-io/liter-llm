@@ -9,10 +9,15 @@
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
+use super::RateLimitStore;
 use super::RateLimitStoreError;
+use super::upstream::{QuotaObservingStream, observe_retry_after};
 use crate::client::{BoxFuture, BoxStream};
 use crate::error::{LiterLlmError, Result as LiterResult};
+use crate::tower::cost::observe_stream_usage;
+use crate::tower::types::LlmResponse;
 use crate::types::ChatCompletionChunk;
 
 /// Map a [`RateLimitStoreError`] to [`LiterLlmError::InternalError`].
@@ -237,5 +242,94 @@ impl futures_core::Stream for SettlingStream {
                 emitted => return emitted,
             }
         }
+    }
+}
+
+/// Record the wait a failed call asked for, when it carries one.
+///
+/// The error already reached the caller, so a failed write is logged: the call
+/// still stands, and the next admission falls back to the local window.
+pub(super) async fn record_error_retry_after(
+    store: &Arc<dyn RateLimitStore>,
+    key: &str,
+    error: &LiterLlmError,
+    window: Duration,
+) {
+    if let Some(retry_after) = error.retry_after() {
+        observe_retry_after(Arc::clone(store), key.to_owned(), retry_after, window).await;
+    }
+}
+
+/// Account an admitted response: its tokens, and any rate-limit event inside
+/// a stream.
+///
+/// // ~keep LlmResponse::usage() always returns None for ChatStream; a stream's
+/// tokens are recorded once it completes instead of silently skipping every
+/// streamed request.
+pub(super) async fn account_response(
+    resp: LlmResponse,
+    store: &Arc<dyn RateLimitStore>,
+    key: String,
+    window: Duration,
+    cache_hit: bool,
+    runtime: Option<tokio::runtime::Handle>,
+) -> LiterResult<LlmResponse> {
+    match resp {
+        LlmResponse::ChatStream(stream) => {
+            let stream = accounted_stream(stream, store, key, window, runtime);
+            Ok(LlmResponse::ChatStream(stream))
+        }
+        other => {
+            if !cache_hit && let Some(usage) = other.usage() {
+                let tokens = usage.prompt_tokens + usage.completion_tokens;
+                let tokens_record = Box::pin(record_tokens(Arc::clone(store), key, tokens, window));
+                commit_write(tokens_record, runtime.as_ref()).await;
+            }
+            Ok(other)
+        }
+    }
+}
+
+/// Wrap a stream so its token usage and mid-stream error delays reach the store.
+///
+/// // ~keep A rate-limit event inside the stream arrives after the call returned,
+/// so the quota wrapper records its `Retry-After` as it passes through.
+fn accounted_stream(
+    stream: BoxStream<'static, LiterResult<ChatCompletionChunk>>,
+    store: &Arc<dyn RateLimitStore>,
+    key: String,
+    window: Duration,
+    runtime: Option<tokio::runtime::Handle>,
+) -> BoxStream<'static, LiterResult<ChatCompletionChunk>> {
+    let observed_stream = Box::pin(QuotaObservingStream::new(
+        stream,
+        Arc::clone(store),
+        key.clone(),
+        window,
+        runtime.clone(),
+    ));
+    let slot = write_slot();
+    let callback_slot = Arc::clone(&slot);
+    let stored = Arc::clone(store);
+    let callback_runtime = runtime;
+    let observed = observe_stream_usage(observed_stream, move |usage| {
+        let Some(usage) = usage else { return };
+        let tokens = usage.prompt_tokens + usage.completion_tokens;
+        // ~keep The callback is synchronous and also runs while an abandoned
+        // ~keep stream drains, so the write starts here and the stream wrapper
+        // ~keep settles it once the stream ends.
+        let tokens_record = Box::pin(record_tokens(Arc::clone(&stored), key.clone(), tokens, window));
+        dispatch(&callback_slot, tokens_record, callback_runtime.as_ref());
+    });
+    Box::pin(SettlingStream::new(observed, slot))
+}
+
+/// Add `tokens` to `key`'s window, logging a store failure.
+///
+/// The response already reached the caller, so a failed token write has nowhere
+/// to be returned; the call stands and the shortfall is reported in the log.
+async fn record_tokens(store: Arc<dyn RateLimitStore>, key: String, tokens: u64, window: Duration) {
+    if let Err(error) = store.record(&key, tokens, window).await {
+        tracing::warn!(%error, "rate limit store: token accounting failed");
     }
 }

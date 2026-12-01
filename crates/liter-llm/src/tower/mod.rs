@@ -14,7 +14,8 @@
 //! - [`cost::CostTrackingLayer`] / [`cost::CostTrackingService`] — emit
 //!   `gen_ai.usage.cost` tracing span attribute from embedded pricing data.
 //! - [`rate_limit::ModelRateLimitLayer`] / [`rate_limit::ModelRateLimitService`]
-//!   — per-model RPM / TPM rate limiting.
+//!   — per-model RPM / TPM rate limiting that also honours what the provider
+//!   reports about its own limits (`Retry-After` and quota headers).
 //! - [`cache::CacheLayer`] / [`cache::CacheService`] — in-memory response
 //!   caching for non-streaming requests.
 //! - [`cache_negative::NegativeCacheLayer`] / [`cache_negative::NegativeCacheService`]
@@ -136,7 +137,7 @@ pub use cache_singleflight::{
     SingleflightService,
 };
 pub use circuit::{CircuitLayer, CircuitPolicy, CircuitService, CircuitState, ExponentialBackoffCircuit};
-pub use cooldown::{CooldownLayer, CooldownService};
+pub use cooldown::{CooldownLayer, CooldownService, DEFAULT_MAX_COOLDOWN};
 pub use cost::{CostTrackingLayer, CostTrackingService, SourcedCostTrackingLayer, observe_stream_usage};
 pub use fallback::{FallbackLayer, FallbackService};
 pub use fallback_chain::{DefaultRetryPolicy, FallbackChainLayer, FallbackChainService, RetryClass, RetryPolicy};
@@ -163,8 +164,8 @@ pub use in_flight::{InFlightLimitConfig, InFlightLimitLayer, InFlightLimitServic
 pub use metrics::{MetricsLayer, MetricsService};
 pub use rate_limit::{
     CostRateLimitConfig, CostRateLimitLayer, CostRateLimitService, InMemoryRateLimitStore, ModelRateLimitLayer,
-    ModelRateLimitService, RateLimitConfig, RateLimitDecision, RateLimitExceeded, RateLimitLimits, RateLimitStore,
-    RateLimitStoreError, assert_rate_limit_store_contract,
+    ModelRateLimitService, ProviderQuota, RateLimitConfig, RateLimitDecision, RateLimitExceeded, RateLimitLimits,
+    RateLimitStore, RateLimitStoreError, assert_rate_limit_store_contract, observe_provider_headers,
 };
 pub use route_classify::{
     CascadeClassifier, ClassifierVerdictCache, ClassifyContext, EmbeddingSimilarityClassifier, IntentPrototype,

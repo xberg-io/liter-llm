@@ -155,6 +155,267 @@ async fn in_memory_store_satisfies_the_store_contract() {
     assert_rate_limit_store_contract(&InMemoryRateLimitStore::new()).await;
 }
 
+/// The `Retry-After` of a failed call delays the next admission, before the
+/// provider has to answer 429 again.
+#[tokio::test]
+async fn provider_retry_after_delays_the_next_admission() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let client = MockClient::failing_rate_limited_for(Duration::from_secs(120));
+    let calls = Arc::clone(&client.call_count);
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(client));
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the provider answers 429");
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the recorded Retry-After must reject the next admission");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected the layer's RateLimited, got {err:?}");
+    };
+    let retry_after = retry_after.expect("the rejection reports the wait");
+    assert!(
+        (119..=120).contains(&retry_after.as_secs()),
+        "expected the provider's 120 s delay, got {retry_after:?}"
+    );
+    assert_eq!(
+        calls.load(Ordering::Relaxed),
+        1,
+        "the second call must be rejected before it reaches the provider"
+    );
+}
+
+/// An error with no `Retry-After` leaves admission on the local window.
+#[tokio::test]
+async fn an_error_without_retry_after_falls_back_to_the_local_window() {
+    let config = RateLimitConfig {
+        rpm: Some(1),
+        tpm: None,
+        window: Duration::from_secs(60),
+    };
+    let layer = ModelRateLimitLayer::new(config);
+    let mut svc = layer.layer(LlmService::new(MockClient::failing_rate_limited()));
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the client reports a 429 with no delay");
+    assert!(
+        matches!(err, LiterLlmError::RateLimited { retry_after: None, .. }),
+        "the inner error must keep its absent delay, got {err:?}"
+    );
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the local one-request window rejects");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected the local window's RateLimited, got {err:?}");
+    };
+    assert_eq!(
+        retry_after,
+        Some(Duration::from_secs(60)),
+        "without a provider report the local window is the only limit"
+    );
+}
+
+/// Quota headers learned from a successful reply lower admission before the
+/// provider has to answer 429.
+#[tokio::test]
+async fn quota_headers_lower_admission_before_a_429() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let headers = quota_headers(&[
+        ("x-ratelimit-limit-requests", "100"),
+        ("x-ratelimit-remaining-requests", "0"),
+        ("x-ratelimit-reset-requests", "30s"),
+    ]);
+    observe_provider_headers(store.as_ref(), "gpt-4", &headers, Duration::from_secs(60))
+        .await
+        .expect("the in-memory store cannot fail");
+
+    let client = MockClient::ok();
+    let calls = Arc::clone(&client.call_count);
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(client));
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the provider reported no requests left");
+    let LiterLlmError::RateLimited { message, retry_after } = err else {
+        panic!("expected RateLimited from the learned quota, got {err:?}");
+    };
+    assert!(
+        message.contains("exceeded 100 requests"),
+        "the rejection must name the provider's cap, got {message}"
+    );
+    assert!(
+        (29..=30).contains(&retry_after.expect("the reset is reported").as_secs()),
+        "expected the provider's 30 s reset, got {retry_after:?}"
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 0, "the call must not reach the provider");
+}
+
+/// A remaining count of one admits the next request and rejects the one after
+/// it, without waiting for a 429.
+#[tokio::test]
+async fn a_remaining_request_count_is_used_up_by_admission() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let headers = quota_headers(&[
+        ("x-ratelimit-limit-requests", "10"),
+        ("x-ratelimit-remaining-requests", "1"),
+        ("x-ratelimit-reset-requests", "30s"),
+    ]);
+    observe_provider_headers(store.as_ref(), "gpt-4", &headers, Duration::from_secs(60))
+        .await
+        .expect("the in-memory store cannot fail");
+
+    let client = MockClient::ok();
+    let calls = Arc::clone(&client.call_count);
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(client));
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect("the last reported request is admitted");
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the reported allowance is used up");
+    assert!(
+        matches!(err, LiterLlmError::RateLimited { .. }),
+        "expected RateLimited after the remaining count reached zero, got {err:?}"
+    );
+    assert_eq!(
+        calls.load(Ordering::Relaxed),
+        1,
+        "only the admitted request reaches the provider"
+    );
+}
+
+/// A token exhaustion blocks until the token window resets, not the request one.
+#[tokio::test]
+async fn token_exhaustion_uses_the_token_reset() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let headers = quota_headers(&[
+        ("x-ratelimit-limit-requests", "500"),
+        ("x-ratelimit-remaining-requests", "99"),
+        ("x-ratelimit-limit-tokens", "200000"),
+        ("x-ratelimit-remaining-tokens", "0"),
+        ("x-ratelimit-reset-requests", "1s"),
+        ("x-ratelimit-reset-tokens", "6m0s"),
+    ]);
+    observe_provider_headers(store.as_ref(), "gpt-4", &headers, Duration::from_secs(60))
+        .await
+        .expect("the in-memory store cannot fail");
+
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(MockClient::ok()));
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the provider reported no tokens left");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected RateLimited from the learned quota, got {err:?}");
+    };
+    assert!(
+        (359..=360).contains(&retry_after.expect("the reset is reported").as_secs()),
+        "the token block must use the token reset (6m), not the request reset (1s), got {retry_after:?}"
+    );
+}
+
+/// An unusable quota header leaves the local window in charge.
+#[tokio::test]
+async fn an_invalid_quota_header_falls_back_to_the_local_window() {
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let headers = quota_headers(&[
+        ("x-ratelimit-remaining-requests", "not-a-number"),
+        ("x-ratelimit-reset-requests", "tomorrow"),
+    ]);
+    observe_provider_headers(store.as_ref(), "gpt-4", &headers, Duration::from_secs(60))
+        .await
+        .expect("an unusable report is a no-op");
+
+    let config = RateLimitConfig {
+        rpm: Some(1),
+        tpm: None,
+        window: Duration::from_secs(60),
+    };
+    let layer = ModelRateLimitLayer::new(config).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(MockClient::ok()));
+
+    svc.call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect("the local window admits its first request");
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the local window rejects the second");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected the local window's RateLimited, got {err:?}");
+    };
+    assert_eq!(
+        retry_after,
+        Some(Duration::from_secs(60)),
+        "an unusable header must not change the local window's wait"
+    );
+}
+
+/// A rate-limit event inside a stream is recorded once it passes through.
+#[tokio::test]
+async fn a_streamed_error_retry_after_is_recorded() {
+    use futures_util::StreamExt as _;
+
+    let store: Arc<dyn RateLimitStore> = Arc::new(InMemoryRateLimitStore::new());
+    let client = MockClient::failing_stream_rate_limited_for(Duration::from_secs(120));
+    let calls = Arc::clone(&client.call_count);
+    let layer = ModelRateLimitLayer::new(RateLimitConfig::default()).with_store(Arc::clone(&store));
+    let mut svc = layer.layer(LlmService::new(client));
+
+    let response = svc
+        .call(LlmRequest::ChatStream(chat_req("gpt-4")))
+        .await
+        .expect("the stream is returned before its error");
+    let LlmResponse::ChatStream(mut stream) = response else {
+        panic!("expected a chat stream");
+    };
+    assert!(
+        stream.next().await.expect("one item").is_err(),
+        "the stream's only item is the rate-limit event"
+    );
+    assert!(stream.next().await.is_none(), "the stream ends after the error");
+
+    let err = svc
+        .call(LlmRequest::Chat(chat_req("gpt-4")))
+        .await
+        .expect_err("the streamed Retry-After must delay the next admission");
+    let LiterLlmError::RateLimited { retry_after, .. } = err else {
+        panic!("expected RateLimited, got {err:?}");
+    };
+    assert!(
+        (119..=120).contains(&retry_after.expect("the rejection reports the wait").as_secs()),
+        "expected the streamed 120 s delay, got {retry_after:?}"
+    );
+    assert_eq!(
+        calls.load(Ordering::Relaxed),
+        1,
+        "the next call must be rejected before it reaches the provider"
+    );
+}
+
+/// Build a header map from provider reply headers.
+fn quota_headers(pairs: &[(&'static str, &'static str)]) -> http::HeaderMap {
+    let mut headers = http::HeaderMap::new();
+    for (name, value) in pairs {
+        headers.insert(*name, http::HeaderValue::from_static(value));
+    }
+    headers
+}
+
 /// Tokens reported after the window they were admitted in elapsed count in the
 /// window that starts now, not nowhere: `record` rolls the counter over instead
 /// of treating the key as one it has never seen.
