@@ -540,6 +540,65 @@ fn strip_unaccepted_message_fields(prov: &dyn Provider, body: &mut serde_json::V
     }
 }
 
+/// Remove `cache_control` and `is_error` markers from a chat body bound for a provider whose
+/// transform does not consume them ([`Provider::accepts_cache_control_for`],
+/// [`Provider::accepts_tool_result_error`]).
+///
+/// `cache_control` is asked for `model`, because one provider instance can serve both a
+/// cache-capable and a non-capable model family (Vertex AI's Claude and Gemini routes).
+///
+/// Only typed markers are removed: they are serialized unconditionally from the request
+/// types, while a caller's raw `extra_body` is merged after this runs and keeps whatever
+/// it carries.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn strip_unaccepted_cache_markers(prov: &dyn Provider, model: &str, body: &mut serde_json::Value) {
+    let cache_control = prov.accepts_cache_control_for(model);
+    let tool_result_error = prov.accepts_tool_result_error();
+    if cache_control && tool_result_error {
+        return;
+    }
+    let Some(fields) = body.as_object_mut() else {
+        return;
+    };
+    if !cache_control && let Some(tools) = fields.get_mut("tools").and_then(serde_json::Value::as_array_mut) {
+        for tool in tools {
+            if let Some(tool) = tool.as_object_mut() {
+                tool.remove("cache_control");
+            }
+        }
+    }
+    let Some(messages) = fields.get_mut("messages").and_then(serde_json::Value::as_array_mut) else {
+        return;
+    };
+    for message in messages {
+        let Some(fields) = message.as_object_mut() else {
+            continue;
+        };
+        if !cache_control {
+            fields.remove("cache_control");
+            if let Some(content) = fields.get_mut("content") {
+                strip_cache_control_from_parts(content);
+            }
+        }
+        if !tool_result_error {
+            fields.remove("is_error");
+        }
+    }
+}
+
+/// Remove `cache_control` from every object in a message `content` array.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn strip_cache_control_from_parts(content: &mut serde_json::Value) {
+    let Some(parts) = content.as_array_mut() else {
+        return;
+    };
+    for part in parts {
+        if let Some(part) = part.as_object_mut() {
+            part.remove("cache_control");
+        }
+    }
+}
+
 /// Shallow-merge a top-level `"extra_body"` key into `body`, OpenAI-Python-SDK
 /// style: `{**body, **extra_body}` — extra_body keys override identically
 /// named top-level keys.
@@ -1883,6 +1942,7 @@ impl DefaultClient {
             }
         }
         strip_unaccepted_message_fields(prov.as_ref(), &mut body);
+        strip_unaccepted_cache_markers(prov.as_ref(), &bare_model, &mut body);
         if endpoint == provider::Endpoint::Embedding {
             prov.transform_embedding_request(&mut body)?;
         } else {
@@ -4586,6 +4646,177 @@ mod build_provider_tests {
             assert_eq!(body["native_sentinel"], 17);
             assert_eq!(body["stream"], stream);
         }
+    }
+
+    fn weather_tool(cache_control: Option<crate::types::CacheControl>) -> crate::types::ChatCompletionTool {
+        crate::types::ChatCompletionTool {
+            tool_type: crate::types::ToolType::Function,
+            function: crate::types::FunctionDefinition {
+                name: "get_weather".into(),
+                description: Some("Get weather".into()),
+                parameters: Some(serde_json::json!({"type": "object", "properties": {}})),
+                strict: None,
+            },
+            cache_control,
+        }
+    }
+
+    #[test]
+    fn typed_cache_control_matches_the_extra_body_workaround_on_anthropic() {
+        use crate::types::{CacheControl, Message, SystemMessage, UserContent, UserMessage};
+
+        let model = "claude-3-5-sonnet-20241022";
+        let typed = ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![
+                Message::System(SystemMessage {
+                    content: "Cached instructions".into(),
+                    name: None,
+                    cache_control: Some(CacheControl::ephemeral()),
+                }),
+                Message::User(UserMessage {
+                    content: UserContent::Text("Hi".into()),
+                    name: None,
+                }),
+            ],
+            tools: Some(vec![weather_tool(Some(CacheControl::ephemeral()))]),
+            ..Default::default()
+        };
+        // The pre-#547 workaround: hand the provider the raw Anthropic-shaped blocks.
+        let workaround = ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![Message::User(UserMessage {
+                content: UserContent::Text("Hi".into()),
+                name: None,
+            })],
+            extra_body: Some(serde_json::json!({
+                "system": [{
+                    "type": "text",
+                    "text": "Cached instructions",
+                    "cache_control": {"type": "ephemeral"}
+                }],
+                "tools": [{
+                    "name": "get_weather",
+                    "description": "Get weather",
+                    "input_schema": {"type": "object", "properties": {}},
+                    "cache_control": {"type": "ephemeral"}
+                }],
+            })),
+            ..Default::default()
+        };
+
+        let typed_body = prepare_chat_body(&typed);
+        assert_eq!(typed_body["system"][0]["cache_control"]["type"], "ephemeral");
+        assert_eq!(typed_body["tools"][0]["cache_control"]["type"], "ephemeral");
+        assert_eq!(typed_body, prepare_chat_body(&workaround));
+    }
+
+    #[test]
+    fn typed_tool_result_error_reaches_anthropic_as_is_error() {
+        use crate::types::{Message, ToolMessage, UserContent};
+
+        let body = prepare_chat_body(&ChatCompletionRequest {
+            model: "claude-3-5-sonnet-20241022".into(),
+            messages: vec![Message::Tool(ToolMessage {
+                content: UserContent::Text("boom".into()),
+                tool_call_id: "call_1".into(),
+                name: None,
+                is_error: Some(true),
+            })],
+            ..Default::default()
+        });
+
+        assert_eq!(body["messages"][0]["content"][0]["type"], "tool_result");
+        assert_eq!(body["messages"][0]["content"][0]["is_error"], true);
+    }
+
+    #[test]
+    fn typed_cache_markers_never_reach_a_provider_without_prompt_caching() {
+        use crate::types::{CacheControl, ContentPart, Message, SystemMessage, ToolMessage, UserContent, UserMessage};
+
+        let body = prepare_chat_body(&ChatCompletionRequest {
+            model: "gpt-4o-mini".into(),
+            messages: vec![
+                Message::System(SystemMessage {
+                    content: "sys".into(),
+                    name: None,
+                    cache_control: Some(CacheControl::ephemeral()),
+                }),
+                Message::User(UserMessage {
+                    content: UserContent::Parts(vec![
+                        ContentPart::text("hi").with_cache_control(CacheControl::ephemeral()),
+                    ]),
+                    name: None,
+                }),
+                Message::Tool(ToolMessage {
+                    content: UserContent::Text("out".into()),
+                    tool_call_id: "call_1".into(),
+                    name: None,
+                    is_error: Some(true),
+                }),
+            ],
+            tools: Some(vec![weather_tool(Some(CacheControl::ephemeral()))]),
+            ..Default::default()
+        });
+
+        assert!(body["messages"][0].get("cache_control").is_none(), "{body}");
+        assert!(
+            body["messages"][1]["content"][0].get("cache_control").is_none(),
+            "{body}"
+        );
+        assert!(body["messages"][2].get("is_error").is_none(), "{body}");
+        assert!(body["tools"][0].get("cache_control").is_none(), "{body}");
+    }
+
+    /// Vertex serves Claude and Gemini from one provider instance; only the Claude transform
+    /// (the Anthropic one) reads typed cache markers.
+    #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
+    #[test]
+    #[serial_test::serial]
+    fn vertex_claude_keeps_typed_cache_markers_and_gemini_drops_them() {
+        use crate::types::{CacheControl, ContentPart, Message, SystemMessage, ToolMessage, UserContent, UserMessage};
+
+        let request = |model: &str| ChatCompletionRequest {
+            model: model.into(),
+            messages: vec![
+                Message::System(SystemMessage {
+                    content: "sys".into(),
+                    name: None,
+                    cache_control: Some(CacheControl::ephemeral()),
+                }),
+                Message::User(UserMessage {
+                    content: UserContent::Parts(vec![
+                        ContentPart::text("hi").with_cache_control(CacheControl::ephemeral()),
+                    ]),
+                    name: None,
+                }),
+                Message::Tool(ToolMessage {
+                    content: UserContent::Text("out".into()),
+                    tool_call_id: "call_1".into(),
+                    name: None,
+                    is_error: Some(true),
+                }),
+            ],
+            tools: Some(vec![weather_tool(Some(CacheControl::ephemeral()))]),
+            ..Default::default()
+        };
+
+        let _guard = VertexProjectGuard::set();
+        let claude = prepare_chat_body(&request("vertex_ai/claude-3-5-sonnet@20240620"));
+        assert_eq!(claude["system"][0]["cache_control"]["type"], "ephemeral", "{claude}");
+        assert_eq!(claude["tools"][0]["cache_control"]["type"], "ephemeral", "{claude}");
+        let tool_result = claude["messages"]
+            .as_array()
+            .expect("messages array")
+            .iter()
+            .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default())
+            .find(|block| block["type"] == "tool_result")
+            .expect("a tool_result block");
+        assert_eq!(tool_result["is_error"], true, "{claude}");
+
+        let gemini = prepare_chat_body(&request("vertex_ai/gemini-2.5-flash"));
+        assert!(!gemini.to_string().contains("cache_control"), "{gemini}");
+        assert!(!gemini.to_string().contains("is_error"), "{gemini}");
     }
 
     fn base_response_request() -> CreateResponseRequest {

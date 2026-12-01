@@ -252,6 +252,18 @@ impl Provider for BaseUrlOverride {
         self.inner.accepts_thought_signatures()
     }
 
+    fn accepts_cache_control(&self) -> bool {
+        self.inner.accepts_cache_control()
+    }
+
+    fn accepts_cache_control_for(&self, model: &str) -> bool {
+        self.inner.accepts_cache_control_for(model)
+    }
+
+    fn accepts_tool_result_error(&self) -> bool {
+        self.inner.accepts_tool_result_error()
+    }
+
     fn signing_headers(&self, method: &str, url: &str, body: &[u8]) -> Result<Vec<(String, String)>> {
         self.inner.signing_headers(method, url, body)
     }
@@ -594,6 +606,9 @@ mod tests {
         reports_invalid_key_as_400: bool,
         stream_tool_call_indexes_restart: bool,
         accepts_thinking_blocks: bool,
+        accepts_cache_control: bool,
+        accepts_cache_control_for: Vec<(&'static str, bool)>,
+        accepts_tool_result_error: bool,
         supports_streaming: bool,
     }
 
@@ -740,6 +755,12 @@ mod tests {
             reports_invalid_key_as_400: provider.reports_invalid_key_as_400(),
             stream_tool_call_indexes_restart: provider.stream_tool_call_indexes_restart(),
             accepts_thinking_blocks: provider.accepts_thinking_blocks(),
+            accepts_cache_control: provider.accepts_cache_control(),
+            accepts_cache_control_for: ["claude-3-5-sonnet", "gemini-1.5-pro"]
+                .into_iter()
+                .map(|model| (model, provider.accepts_cache_control_for(model)))
+                .collect(),
+            accepts_tool_result_error: provider.accepts_tool_result_error(),
             supports_streaming: provider.supports_streaming(),
             name,
         }

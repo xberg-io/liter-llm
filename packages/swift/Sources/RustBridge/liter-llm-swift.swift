@@ -855,6 +855,9 @@ public func budgetConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: 
 public func cacheConfigFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CacheConfig {
     try { let val = __swift_bridge__$cache_config_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CacheConfig(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func cacheControlFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CacheControl {
+    try { let val = __swift_bridge__$cache_control_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CacheControl(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func catalogInfoFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CatalogInfo {
     try { let val = __swift_bridge__$catalog_info_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CatalogInfo(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -1131,6 +1134,12 @@ public func batchStatusFromJson<GenericIntoRustString: IntoRustString>(_ json: G
 public func cacheBackendFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CacheBackend {
     try { let val = __swift_bridge__$cache_backend_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CacheBackend(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
+public func cacheTtlFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CacheTtl {
+    try { let val = __swift_bridge__$cache_ttl_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CacheTtl(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
+public func cacheTypeFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> CacheType {
+    try { let val = __swift_bridge__$cache_type_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return CacheType(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
+}
 public func contentPartFromJson<GenericIntoRustString: IntoRustString>(_ json: GenericIntoRustString) throws -> ContentPart {
     try { let val = __swift_bridge__$content_part_from_json({ let rustString = json.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val.is_ok { return ContentPart(ptr: val.ok_or_err!) } else { throw AlefBridgeError(ptr: val.ok_or_err!) } }()
 }
@@ -1220,6 +1229,9 @@ public func __alef_phantom_vec_batch_request_counts() -> RustVec<BatchRequestCou
 }
 public func __alef_phantom_vec_bedrock_config() -> RustVec<BedrockConfig> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_bedrock_config())
+}
+public func __alef_phantom_vec_cache_control() -> RustVec<CacheControl> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_cache_control())
 }
 public func __alef_phantom_vec_catalog_info() -> RustVec<CatalogInfo> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_catalog_info())
@@ -1481,6 +1493,12 @@ public func __alef_phantom_vec_auth_type() -> RustVec<AuthType> {
 }
 public func __alef_phantom_vec_batch_status() -> RustVec<BatchStatus> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_batch_status())
+}
+public func __alef_phantom_vec_cache_ttl() -> RustVec<CacheTtl> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_cache_ttl())
+}
+public func __alef_phantom_vec_cache_type() -> RustVec<CacheType> {
+    RustVec(ptr: __swift_bridge__$__alef_phantom_vec_cache_type())
 }
 public func __alef_phantom_vec_content_part() -> RustVec<ContentPart> {
     RustVec(ptr: __swift_bridge__$__alef_phantom_vec_content_part())
@@ -2665,6 +2683,95 @@ extension CacheConfig: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_CacheConfig$len(vecPtr)
+    }
+}
+
+
+public class CacheControl: CacheControlRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$CacheControl$_free(ptr)
+        }
+    }
+}
+extension CacheControl {
+    public convenience init(_ cache_type: CacheType, _ ttl: Optional<CacheTtl>) {
+        self.init(ptr: __swift_bridge__$CacheControl$new({cache_type.isOwned = false; return cache_type.ptr;}(), { if let val = ttl { val.isOwned = false; return val.ptr } else { return nil } }()))
+    }
+}
+public class CacheControlRefMut: CacheControlRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class CacheControlRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension CacheControlRef {
+    public func cacheType() -> RustString {
+        RustString(ptr: __swift_bridge__$CacheControl$cache_type(ptr))
+    }
+
+    public func ttl() -> Optional<RustString> {
+        { let val = __swift_bridge__$CacheControl$ttl(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+}
+extension CacheControl: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_CacheControl$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_CacheControl$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: CacheControl) {
+        __swift_bridge__$Vec_CacheControl$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_CacheControl$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (CacheControl(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheControlRef> {
+        let pointer = __swift_bridge__$Vec_CacheControl$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheControlRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheControlRefMut> {
+        let pointer = __swift_bridge__$Vec_CacheControl$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheControlRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<CacheControlRef> {
+        UnsafePointer<CacheControlRef>(OpaquePointer(__swift_bridge__$Vec_CacheControl$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_CacheControl$len(vecPtr)
     }
 }
 
@@ -10838,8 +10945,8 @@ public class ToolMessage: ToolMessageRefMut {
     }
 }
 extension ToolMessage {
-    public convenience init<GenericIntoRustString: IntoRustString>(_ content: UserContent, _ tool_call_id: GenericIntoRustString, _ name: Optional<GenericIntoRustString>) {
-        self.init(ptr: __swift_bridge__$ToolMessage$new({content.isOwned = false; return content.ptr;}(), { let rustString = tool_call_id.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(name) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
+    public convenience init<GenericIntoRustString: IntoRustString>(_ content: UserContent, _ tool_call_id: GenericIntoRustString, _ name: Optional<GenericIntoRustString>, _ is_error: Optional<Bool>) {
+        self.init(ptr: __swift_bridge__$ToolMessage$new({content.isOwned = false; return content.ptr;}(), { let rustString = tool_call_id.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(name) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), is_error.intoFfiRepr()))
     }
 }
 public class ToolMessageRefMut: ToolMessageRef {
@@ -10865,6 +10972,10 @@ extension ToolMessageRef {
 
     public func name() -> Optional<RustString> {
         { let val = __swift_bridge__$ToolMessage$name(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func isError() -> Optional<Bool> {
+        __swift_bridge__$ToolMessage$is_error(ptr).intoSwiftRepr()
     }
 }
 extension ToolMessage: Vectorizable {
@@ -11869,6 +11980,166 @@ extension CacheBackend: Vectorizable {
 
     public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
         __swift_bridge__$Vec_CacheBackend$len(vecPtr)
+    }
+}
+
+
+public class CacheTtl: CacheTtlRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$CacheTtl$_free(ptr)
+        }
+    }
+}
+public class CacheTtlRefMut: CacheTtlRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class CacheTtlRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension CacheTtlRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$CacheTtl$to_string(ptr))
+    }
+}
+extension CacheTtl: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_CacheTtl$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_CacheTtl$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: CacheTtl) {
+        __swift_bridge__$Vec_CacheTtl$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_CacheTtl$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (CacheTtl(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheTtlRef> {
+        let pointer = __swift_bridge__$Vec_CacheTtl$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheTtlRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheTtlRefMut> {
+        let pointer = __swift_bridge__$Vec_CacheTtl$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheTtlRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<CacheTtlRef> {
+        UnsafePointer<CacheTtlRef>(OpaquePointer(__swift_bridge__$Vec_CacheTtl$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_CacheTtl$len(vecPtr)
+    }
+}
+
+
+public class CacheType: CacheTypeRefMut {
+    public var isOwned: Bool = true
+
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+
+    deinit {
+        if isOwned {
+            __swift_bridge__$CacheType$_free(ptr)
+        }
+    }
+}
+public class CacheTypeRefMut: CacheTypeRef {
+    public override init(ptr: UnsafeMutableRawPointer) {
+        super.init(ptr: ptr)
+    }
+}
+public class CacheTypeRef {
+    public var ptr: UnsafeMutableRawPointer
+
+    public init(ptr: UnsafeMutableRawPointer) {
+        self.ptr = ptr
+    }
+}
+extension CacheTypeRef {
+    public func to_string() -> RustString {
+        RustString(ptr: __swift_bridge__$CacheType$to_string(ptr))
+    }
+}
+extension CacheType: Vectorizable {
+    public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
+        __swift_bridge__$Vec_CacheType$new()
+    }
+
+    public static func vecOfSelfFree(vecPtr: UnsafeMutableRawPointer) {
+        __swift_bridge__$Vec_CacheType$drop(vecPtr)
+    }
+
+    public static func vecOfSelfPush(vecPtr: UnsafeMutableRawPointer, value: CacheType) {
+        __swift_bridge__$Vec_CacheType$push(vecPtr, {value.isOwned = false; return value.ptr;}())
+    }
+
+    public static func vecOfSelfPop(vecPtr: UnsafeMutableRawPointer) -> Optional<Self> {
+        let pointer = __swift_bridge__$Vec_CacheType$pop(vecPtr)
+        if pointer == nil {
+            return nil
+        } else {
+            return (CacheType(ptr: pointer!) as! Self)
+        }
+    }
+
+    public static func vecOfSelfGet(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheTypeRef> {
+        let pointer = __swift_bridge__$Vec_CacheType$get(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheTypeRef(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfGetMut(vecPtr: UnsafeMutableRawPointer, index: UInt) -> Optional<CacheTypeRefMut> {
+        let pointer = __swift_bridge__$Vec_CacheType$get_mut(vecPtr, index)
+        if pointer == nil {
+            return nil
+        } else {
+            return CacheTypeRefMut(ptr: pointer!)
+        }
+    }
+
+    public static func vecOfSelfAsPtr(vecPtr: UnsafeMutableRawPointer) -> UnsafePointer<CacheTypeRef> {
+        UnsafePointer<CacheTypeRef>(OpaquePointer(__swift_bridge__$Vec_CacheType$as_ptr(vecPtr)))
+    }
+
+    public static func vecOfSelfLen(vecPtr: UnsafeMutableRawPointer) -> UInt {
+        __swift_bridge__$Vec_CacheType$len(vecPtr)
     }
 }
 

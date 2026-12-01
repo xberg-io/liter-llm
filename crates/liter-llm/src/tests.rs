@@ -99,6 +99,7 @@ mod serde_tests {
                 Message::System(SystemMessage {
                     content: "You are helpful.".into(),
                     name: None,
+                    cache_control: None,
                 }),
                 Message::User(UserMessage {
                     content: UserContent::Text("Hello!".into()),
@@ -206,12 +207,14 @@ mod serde_tests {
             content: UserContent::Parts(vec![
                 ContentPart::Text {
                     text: "What's in this image?".into(),
+                    cache_control: None,
                 },
                 ContentPart::ImageUrl {
                     image_url: ImageUrl {
                         url: "https://example.com/image.png".into(),
                         detail: Some(ImageDetail::High),
                     },
+                    cache_control: None,
                 },
             ]),
             name: None,
@@ -533,6 +536,7 @@ mod serde_tests {
             messages: vec![Message::System(SystemMessage {
                 content: "You are helpful.".into(),
                 name: None,
+                cache_control: None,
             })],
             temperature: Some(0.7),
             max_tokens: Some(100),
@@ -577,16 +581,19 @@ mod serde_tests {
         let msg1 = Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         });
         let msg2 = Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         });
         assert_eq!(msg1, msg2);
 
         let msg3 = Message::System(SystemMessage {
             content: "different".into(),
             name: None,
+            cache_control: None,
         });
         assert_ne!(msg1, msg3);
     }
@@ -625,6 +632,7 @@ mod serde_tests {
             content: r#"{"result": "sunny"}"#.into(),
             tool_call_id: "call_456".into(),
             name: Some("get_weather".into()),
+            is_error: None,
         });
         let json = serde_json::to_string(&msg).expect("serialization should not fail");
         let parsed: Message = serde_json::from_str(&json).expect("deserialization should not fail");
@@ -643,12 +651,14 @@ mod serde_tests {
             content: UserContent::Parts(vec![
                 ContentPart::Text {
                     text: "Describe this".into(),
+                    cache_control: None,
                 },
                 ContentPart::ImageUrl {
                     image_url: ImageUrl {
                         url: "https://example.com/img.png".into(),
                         detail: Some(ImageDetail::Low),
                     },
+                    cache_control: None,
                 },
             ]),
             name: None,
@@ -666,6 +676,7 @@ mod serde_tests {
                     url: "https://example.com/img.png".into(),
                     detail: Some(ImageDetail::Auto),
                 },
+                cache_control: None,
             }]),
             name: None,
         });
@@ -2323,6 +2334,7 @@ mod content_part_root_reexport_tests {
                 url: "https://example.com/image.png".into(),
                 detail: None,
             },
+            cache_control: None,
         };
         assert!(matches!(part, ContentPart::ImageUrl { .. }));
     }

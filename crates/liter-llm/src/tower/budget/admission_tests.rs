@@ -521,6 +521,7 @@ async fn deferred_denial_still_serves_a_free_semantic_hit() {
     other.messages = vec![Message::System(SystemMessage {
         content: "a different prompt".into(),
         name: None,
+        cache_control: None,
     })];
     let req = LlmRequest::Chat(other);
     let (ledger, _) = exhausted_ledger(&req).await;

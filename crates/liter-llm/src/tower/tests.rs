@@ -293,6 +293,7 @@ fn chat_req(model: &str) -> ChatCompletionRequest {
         messages: vec![Message::System(SystemMessage {
             content: "test".into(),
             name: None,
+            cache_control: None,
         })],
         ..Default::default()
     }

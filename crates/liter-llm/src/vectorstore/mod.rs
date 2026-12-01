@@ -60,9 +60,10 @@ impl VectorMetadata {
     /// Convert the stored image payload into a chat content part.
     #[must_use]
     pub fn image_content_part(&self) -> Option<ContentPart> {
-        self.image_url
-            .clone()
-            .map(|image_url| ContentPart::ImageUrl { image_url })
+        self.image_url.clone().map(|image_url| ContentPart::ImageUrl {
+            image_url,
+            cache_control: None,
+        })
     }
 }
 

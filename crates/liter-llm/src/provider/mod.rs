@@ -917,6 +917,32 @@ pub(crate) trait Provider: Send + Sync {
         false
     }
 
+    /// Whether the provider's chat transform consumes `cache_control` on system
+    /// messages, content parts and tool definitions.
+    ///
+    /// Default: `false`. The client then removes the field from the request body,
+    /// since strict OpenAI-compatible servers reject unknown message keys.
+    fn accepts_cache_control(&self) -> bool {
+        false
+    }
+
+    /// Whether the provider's chat transform consumes `cache_control` for `model`.
+    ///
+    /// Default: [`Provider::accepts_cache_control`]. A provider that serves both a
+    /// cache-capable and a non-capable model family over one instance answers for the
+    /// request model here, the same way [`Provider::stream_is_anthropic`] does.
+    fn accepts_cache_control_for(&self, _model: &str) -> bool {
+        self.accepts_cache_control()
+    }
+
+    /// Whether the provider's chat transform consumes `is_error` on tool messages.
+    ///
+    /// Default: `false`. The client then removes the field from the request body,
+    /// for the same reason as [`Provider::accepts_cache_control`].
+    fn accepts_tool_result_error(&self) -> bool {
+        false
+    }
+
     /// Build the full URL for a streaming request.
     ///
     /// Default: delegates to [`Provider::build_url`].  Providers whose
@@ -1854,6 +1880,7 @@ mod tests {
             ]),
             tool_call_id: "call_shot".into(),
             name: None,
+            is_error: None,
         });
         let mut body = json!({"model": "gpt-4o", "messages": [message]});
 

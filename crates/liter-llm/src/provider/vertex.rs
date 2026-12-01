@@ -191,6 +191,18 @@ impl Provider for VertexAiProvider {
         true
     }
 
+    /// Claude models run the Anthropic transform, which reads `cache_control`; Gemini's
+    /// `generateContent` body has no such field, so it is stripped for those requests.
+    fn accepts_cache_control_for(&self, model: &str) -> bool {
+        is_claude_model(model)
+    }
+
+    /// Only the Claude transform reads `is_error`; Gemini rebuilds its body without the
+    /// key, so keeping it for every model is safe.
+    fn accepts_tool_result_error(&self) -> bool {
+        true
+    }
+
     /// Vertex AI base URL constructed from project and location.
     ///
     /// Returns an empty string when the provider was constructed without a

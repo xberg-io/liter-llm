@@ -573,6 +573,10 @@ impl Provider for BedrockProvider {
         true
     }
 
+    fn accepts_tool_result_error(&self) -> bool {
+        true
+    }
+
     fn transform_request(&self, body: &mut serde_json::Value) -> Result<()> {
         // ~keep Re-checked on every request (not just at client construction): credentials
         // can become unavailable between construction and send. `signing_headers` now also

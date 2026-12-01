@@ -107,6 +107,33 @@ typedef struct LITERLLMCacheBackend LITERLLMCacheBackend;
  */
 typedef struct LITERLLMCacheConfig LITERLLMCacheConfig;
 /**
+ * Prompt-cache breakpoint: the prefix up to and including the marked block is
+ * cached by providers that support prompt caching.
+ *
+ * Set it on a `ContentPart`, a `SystemMessage` or a `ChatCompletionTool`.
+ * Anthropic reads it on each of those; providers without prompt caching drop it
+ * from the outgoing request.
+ *
+ * The fields that carry it are binding-excluded: alef 0.132.8 emits a mismatched
+ * keyword for this serde-renamed enum field on a converted struct, which fails the
+ * generated Python type check. The Rust API is unaffected.
+ * \code
+ * use liter_llm::types::{CacheControl, CacheTtl, ContentPart};
+ *
+ * let part = ContentPart::text("Long, reused instructions")
+ *     .with_cache_control(CacheControl::ephemeral_for(CacheTtl::OneHour));
+ * \endcode
+ */
+typedef struct LITERLLMCacheControl LITERLLMCacheControl;
+/**
+ * Lifetime of a cached prompt prefix.
+ */
+typedef struct LITERLLMCacheTtl LITERLLMCacheTtl;
+/**
+ * The cache type discriminator; `ephemeral` is the only value in use.
+ */
+typedef struct LITERLLMCacheType LITERLLMCacheType;
+/**
  * Provenance for the active model catalog.
  */
 typedef struct LITERLLMCatalogInfo LITERLLMCatalogInfo;
@@ -1729,6 +1756,61 @@ LITERLLMAlefHandle literllm_cache_config_backend(LITERLLMAlefHandle handle);
  */
 LITERLLMAlefHandle literllm_cache_config_default(void);
 #endif
+
+/**
+ * Create a `CacheControl` from a JSON string. Returns null on failure.
+ * # Safety
+ * JSON string must be valid UTF-8 and null-terminated.
+ * Returned handle must be freed with `literllm_cache_control_free`.
+ */
+LITERLLMAlefHandle literllm_cache_control_from_json(const char *json);
+
+/**
+ * Serialize a `CacheControl` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_cache_control_to_json(LITERLLMAlefHandle handle);
+
+/**
+ * Free a `CacheControl` handle.
+ * # Safety
+ * Handle must have been returned by this library, or be zero.
+ */
+void literllm_cache_control_free(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `cache_type` field from a `CacheControl`.
+ * A non-null returned handle is owned by the caller.
+ * It must be freed with `literllm_cache_type_free`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_cache_control_cache_type(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `ttl` field from a `CacheControl`.
+ * A non-null returned handle is owned by the caller.
+ * It must be freed with `literllm_cache_ttl_free`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_cache_control_ttl(LITERLLMAlefHandle handle);
+
+/**
+ * An ephemeral cache marker with the provider's default lifetime.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
+ * freed with the appropriate free function.
+ */
+LITERLLMAlefHandle literllm_cache_control_ephemeral(void);
+
+/**
+ * An ephemeral cache marker with an explicit lifetime.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
+ * freed with the appropriate free function.
+ */
+LITERLLMAlefHandle literllm_cache_control_ephemeral_for(int32_t ttl);
 
 /**
  * Create a `CatalogInfo` from a JSON string. Returns null on failure.
@@ -8739,6 +8821,26 @@ char *literllm_tool_message_tool_call_id(LITERLLMAlefHandle handle);
 char *literllm_tool_message_name(LITERLLMAlefHandle handle);
 
 /**
+ * Get the `is_error` field from a `ToolMessage`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_tool_message_is_error(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `is_error` field on a `ToolMessage` is `Some`.
+ *
+ * `literllm_tool_message_is_error` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_tool_message_has_is_error(LITERLLMAlefHandle handle);
+
+/**
  * Create a `TranscriptionResponse` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -9141,6 +9243,36 @@ int32_t literllm_cache_backend_from_i32(int32_t value);
  * Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t literllm_cache_backend_from_str(const char *name);
+
+/**
+ * Convert an integer to a `CacheTtl` variant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * Returned pointers must be freed with the appropriate free function.
+ */
+int32_t literllm_cache_ttl_from_i32(int32_t value);
+
+/**
+ * Convert a `CacheTtl` serde wire value (C string) to its integer discriminant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
+ */
+int32_t literllm_cache_ttl_from_str(const char *name);
+
+/**
+ * Convert an integer to a `CacheType` variant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * Returned pointers must be freed with the appropriate free function.
+ */
+int32_t literllm_cache_type_from_i32(int32_t value);
+
+/**
+ * Convert a `CacheType` serde wire value (C string) to its integer discriminant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
+ */
+int32_t literllm_cache_type_from_str(const char *name);
 
 /**
  * Convert an integer to a `CircuitState` variant. Returns -1 on invalid input.
@@ -9632,6 +9764,56 @@ char *literllm_cache_backend_to_json(LITERLLMAlefHandle handle);
  */
 char *literllm_cache_backend_to_string(LITERLLMAlefHandle handle);
 #endif
+
+/**
+ * Free a `CacheTtl` handle.
+ * # Safety
+ * Handle must have been returned by this library, or be zero.
+ */
+void literllm_cache_ttl_free(LITERLLMAlefHandle handle);
+
+/**
+ * Serialize a `CacheTtl` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_cache_ttl_to_json(LITERLLMAlefHandle handle);
+
+/**
+ * Render a `CacheTtl` as its string representation
+ * (the unit-variant name as serialized by serde — e.g. `"completed"`,
+ * without surrounding JSON quotes).
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_cache_ttl_to_string(LITERLLMAlefHandle handle);
+
+/**
+ * Free a `CacheType` handle.
+ * # Safety
+ * Handle must have been returned by this library, or be zero.
+ */
+void literllm_cache_type_free(LITERLLMAlefHandle handle);
+
+/**
+ * Serialize a `CacheType` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_cache_type_to_json(LITERLLMAlefHandle handle);
+
+/**
+ * Render a `CacheType` as its string representation
+ * (the unit-variant name as serialized by serde — e.g. `"completed"`,
+ * without surrounding JSON quotes).
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `literllm` function.
+ * The returned string must be freed with `literllm_free_string`.
+ */
+char *literllm_cache_type_to_string(LITERLLMAlefHandle handle);
 
 /**
  * Free a `EmbeddingFormat` handle.

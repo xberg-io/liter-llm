@@ -2740,30 +2740,67 @@ as String,
 /// @nodoc
 mixin _$ContentPart {
 
-
+/// Prompt-cache breakpoint after this part.
+ CacheControl? get cacheControl;
+/// Create a copy of ContentPart
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ContentPartCopyWith<ContentPart> get copyWith => _$ContentPartCopyWithImpl<ContentPart>(this as ContentPart, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart);
+  final _this = this as ContentPart;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart&&(identical(other.cacheControl, _this.cacheControl) || other.cacheControl == _this.cacheControl));
 }
 
 
 @override
-int get hashCode => runtimeType.hashCode;
+int get hashCode {
+  final _this = this as ContentPart;
+  return Object.hash(runtimeType,_this.cacheControl);
+}
 
 @override
 String toString() {
-    return 'ContentPart()';
+  final _this = this as ContentPart;
+  return 'ContentPart(cacheControl: ${_this.cacheControl})';
 }
 
 
 }
 
 /// @nodoc
-class $ContentPartCopyWith<$Res>  {
-$ContentPartCopyWith(ContentPart _, $Res Function(ContentPart) __);
+abstract mixin class $ContentPartCopyWith<$Res>  {
+  factory $ContentPartCopyWith(ContentPart value, $Res Function(ContentPart) _then) = _$ContentPartCopyWithImpl;
+@useResult
+$Res call({
+ CacheControl? cacheControl
+});
+
+
+
+
+}
+/// @nodoc
+class _$ContentPartCopyWithImpl<$Res>
+    implements $ContentPartCopyWith<$Res> {
+  _$ContentPartCopyWithImpl(this._self, this._then);
+
+  final ContentPart _self;
+  final $Res Function(ContentPart) _then;
+
+/// Create a copy of ContentPart
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? cacheControl = freezed,}) {
+  return _then(_self.copyWith(
+cacheControl: freezed == cacheControl ? _self.cacheControl : cacheControl // ignore: cast_nullable_to_non_nullable
+as CacheControl?,
+  ));
+}
+
 }
 
 
@@ -2851,13 +2888,13 @@ return inputAudio(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text)?  text,TResult Function( ImageUrl imageUrl)?  imageUrl,TResult Function( DocumentContent document)?  document,TResult Function( AudioContent inputAudio)?  inputAudio,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String text,  CacheControl? cacheControl)?  text,TResult Function( ImageUrl imageUrl,  CacheControl? cacheControl)?  imageUrl,TResult Function( DocumentContent document,  CacheControl? cacheControl)?  document,TResult Function( AudioContent inputAudio,  CacheControl? cacheControl)?  inputAudio,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ContentPart_Text() when text != null:
-return text(_that.text);case ContentPart_ImageUrl() when imageUrl != null:
-return imageUrl(_that.imageUrl);case ContentPart_Document() when document != null:
-return document(_that.document);case ContentPart_InputAudio() when inputAudio != null:
-return inputAudio(_that.inputAudio);case _:
+return text(_that.text,_that.cacheControl);case ContentPart_ImageUrl() when imageUrl != null:
+return imageUrl(_that.imageUrl,_that.cacheControl);case ContentPart_Document() when document != null:
+return document(_that.document,_that.cacheControl);case ContentPart_InputAudio() when inputAudio != null:
+return inputAudio(_that.inputAudio,_that.cacheControl);case _:
   return orElse();
 
 }
@@ -2875,13 +2912,13 @@ return inputAudio(_that.inputAudio);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text)  text,required TResult Function( ImageUrl imageUrl)  imageUrl,required TResult Function( DocumentContent document)  document,required TResult Function( AudioContent inputAudio)  inputAudio,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String text,  CacheControl? cacheControl)  text,required TResult Function( ImageUrl imageUrl,  CacheControl? cacheControl)  imageUrl,required TResult Function( DocumentContent document,  CacheControl? cacheControl)  document,required TResult Function( AudioContent inputAudio,  CacheControl? cacheControl)  inputAudio,}) {final _that = this;
 switch (_that) {
 case ContentPart_Text():
-return text(_that.text);case ContentPart_ImageUrl():
-return imageUrl(_that.imageUrl);case ContentPart_Document():
-return document(_that.document);case ContentPart_InputAudio():
-return inputAudio(_that.inputAudio);}
+return text(_that.text,_that.cacheControl);case ContentPart_ImageUrl():
+return imageUrl(_that.imageUrl,_that.cacheControl);case ContentPart_Document():
+return document(_that.document,_that.cacheControl);case ContentPart_InputAudio():
+return inputAudio(_that.inputAudio,_that.cacheControl);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -2895,13 +2932,13 @@ return inputAudio(_that.inputAudio);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text)?  text,TResult? Function( ImageUrl imageUrl)?  imageUrl,TResult? Function( DocumentContent document)?  document,TResult? Function( AudioContent inputAudio)?  inputAudio,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String text,  CacheControl? cacheControl)?  text,TResult? Function( ImageUrl imageUrl,  CacheControl? cacheControl)?  imageUrl,TResult? Function( DocumentContent document,  CacheControl? cacheControl)?  document,TResult? Function( AudioContent inputAudio,  CacheControl? cacheControl)?  inputAudio,}) {final _that = this;
 switch (_that) {
 case ContentPart_Text() when text != null:
-return text(_that.text);case ContentPart_ImageUrl() when imageUrl != null:
-return imageUrl(_that.imageUrl);case ContentPart_Document() when document != null:
-return document(_that.document);case ContentPart_InputAudio() when inputAudio != null:
-return inputAudio(_that.inputAudio);case _:
+return text(_that.text,_that.cacheControl);case ContentPart_ImageUrl() when imageUrl != null:
+return imageUrl(_that.imageUrl,_that.cacheControl);case ContentPart_Document() when document != null:
+return document(_that.document,_that.cacheControl);case ContentPart_InputAudio() when inputAudio != null:
+return inputAudio(_that.inputAudio,_that.cacheControl);case _:
   return null;
 
 }
@@ -2913,14 +2950,16 @@ return inputAudio(_that.inputAudio);case _:
 
 
 class ContentPart_Text extends ContentPart {
-  const ContentPart_Text({required this.text}): super._();
+  const ContentPart_Text({required this.text, this.cacheControl}): super._();
 
 
  final  String text;
+/// Prompt-cache breakpoint after this part.
+@override final  CacheControl? cacheControl;
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
+@override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $ContentPart_TextCopyWith<ContentPart_Text> get copyWith => _$ContentPart_TextCopyWithImpl<ContentPart_Text>(this, _$identity);
 
@@ -2928,18 +2967,18 @@ $ContentPart_TextCopyWith<ContentPart_Text> get copyWith => _$ContentPart_TextCo
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_Text&&(identical(other.text, text) || other.text == text));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_Text&&(identical(other.text, text) || other.text == text)&&(identical(other.cacheControl, cacheControl) || other.cacheControl == cacheControl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,text);
+    return Object.hash(runtimeType,text,cacheControl);
 }
 
 @override
 String toString() {
-    return 'ContentPart.text(text: $text)';
+    return 'ContentPart.text(text: $text, cacheControl: $cacheControl)';
 }
 
 
@@ -2948,9 +2987,9 @@ String toString() {
 /// @nodoc
 abstract mixin class $ContentPart_TextCopyWith<$Res> implements $ContentPartCopyWith<$Res> {
   factory $ContentPart_TextCopyWith(ContentPart_Text value, $Res Function(ContentPart_Text) _then) = _$ContentPart_TextCopyWithImpl;
-@useResult
+@override @useResult
 $Res call({
- String text
+ String text, CacheControl? cacheControl
 });
 
 
@@ -2967,10 +3006,11 @@ class _$ContentPart_TextCopyWithImpl<$Res>
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? text = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? cacheControl = freezed,}) {
   return _then(ContentPart_Text(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
-as String,
+as String,cacheControl: freezed == cacheControl ? _self.cacheControl : cacheControl // ignore: cast_nullable_to_non_nullable
+as CacheControl?,
   ));
 }
 
@@ -2981,14 +3021,16 @@ as String,
 
 
 class ContentPart_ImageUrl extends ContentPart {
-  const ContentPart_ImageUrl({required this.imageUrl}): super._();
+  const ContentPart_ImageUrl({required this.imageUrl, this.cacheControl}): super._();
 
 
  final  ImageUrl imageUrl;
+/// Prompt-cache breakpoint after this part.
+@override final  CacheControl? cacheControl;
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
+@override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $ContentPart_ImageUrlCopyWith<ContentPart_ImageUrl> get copyWith => _$ContentPart_ImageUrlCopyWithImpl<ContentPart_ImageUrl>(this, _$identity);
 
@@ -2996,18 +3038,18 @@ $ContentPart_ImageUrlCopyWith<ContentPart_ImageUrl> get copyWith => _$ContentPar
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_ImageUrl&&(identical(other.imageUrl, imageUrl) || other.imageUrl == imageUrl));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_ImageUrl&&(identical(other.imageUrl, imageUrl) || other.imageUrl == imageUrl)&&(identical(other.cacheControl, cacheControl) || other.cacheControl == cacheControl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,imageUrl);
+    return Object.hash(runtimeType,imageUrl,cacheControl);
 }
 
 @override
 String toString() {
-    return 'ContentPart.imageUrl(imageUrl: $imageUrl)';
+    return 'ContentPart.imageUrl(imageUrl: $imageUrl, cacheControl: $cacheControl)';
 }
 
 
@@ -3016,9 +3058,9 @@ String toString() {
 /// @nodoc
 abstract mixin class $ContentPart_ImageUrlCopyWith<$Res> implements $ContentPartCopyWith<$Res> {
   factory $ContentPart_ImageUrlCopyWith(ContentPart_ImageUrl value, $Res Function(ContentPart_ImageUrl) _then) = _$ContentPart_ImageUrlCopyWithImpl;
-@useResult
+@override @useResult
 $Res call({
- ImageUrl imageUrl
+ ImageUrl imageUrl, CacheControl? cacheControl
 });
 
 
@@ -3035,10 +3077,11 @@ class _$ContentPart_ImageUrlCopyWithImpl<$Res>
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? imageUrl = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? imageUrl = null,Object? cacheControl = freezed,}) {
   return _then(ContentPart_ImageUrl(
 imageUrl: null == imageUrl ? _self.imageUrl : imageUrl // ignore: cast_nullable_to_non_nullable
-as ImageUrl,
+as ImageUrl,cacheControl: freezed == cacheControl ? _self.cacheControl : cacheControl // ignore: cast_nullable_to_non_nullable
+as CacheControl?,
   ));
 }
 
@@ -3049,14 +3092,16 @@ as ImageUrl,
 
 
 class ContentPart_Document extends ContentPart {
-  const ContentPart_Document({required this.document}): super._();
+  const ContentPart_Document({required this.document, this.cacheControl}): super._();
 
 
  final  DocumentContent document;
+/// Prompt-cache breakpoint after this part.
+@override final  CacheControl? cacheControl;
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
+@override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $ContentPart_DocumentCopyWith<ContentPart_Document> get copyWith => _$ContentPart_DocumentCopyWithImpl<ContentPart_Document>(this, _$identity);
 
@@ -3064,18 +3109,18 @@ $ContentPart_DocumentCopyWith<ContentPart_Document> get copyWith => _$ContentPar
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_Document&&(identical(other.document, document) || other.document == document));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_Document&&(identical(other.document, document) || other.document == document)&&(identical(other.cacheControl, cacheControl) || other.cacheControl == cacheControl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,document);
+    return Object.hash(runtimeType,document,cacheControl);
 }
 
 @override
 String toString() {
-    return 'ContentPart.document(document: $document)';
+    return 'ContentPart.document(document: $document, cacheControl: $cacheControl)';
 }
 
 
@@ -3084,9 +3129,9 @@ String toString() {
 /// @nodoc
 abstract mixin class $ContentPart_DocumentCopyWith<$Res> implements $ContentPartCopyWith<$Res> {
   factory $ContentPart_DocumentCopyWith(ContentPart_Document value, $Res Function(ContentPart_Document) _then) = _$ContentPart_DocumentCopyWithImpl;
-@useResult
+@override @useResult
 $Res call({
- DocumentContent document
+ DocumentContent document, CacheControl? cacheControl
 });
 
 
@@ -3103,10 +3148,11 @@ class _$ContentPart_DocumentCopyWithImpl<$Res>
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? document = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? document = null,Object? cacheControl = freezed,}) {
   return _then(ContentPart_Document(
 document: null == document ? _self.document : document // ignore: cast_nullable_to_non_nullable
-as DocumentContent,
+as DocumentContent,cacheControl: freezed == cacheControl ? _self.cacheControl : cacheControl // ignore: cast_nullable_to_non_nullable
+as CacheControl?,
   ));
 }
 
@@ -3117,14 +3163,16 @@ as DocumentContent,
 
 
 class ContentPart_InputAudio extends ContentPart {
-  const ContentPart_InputAudio({required this.inputAudio}): super._();
+  const ContentPart_InputAudio({required this.inputAudio, this.cacheControl}): super._();
 
 
  final  AudioContent inputAudio;
+/// Prompt-cache breakpoint after this part.
+@override final  CacheControl? cacheControl;
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
+@override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $ContentPart_InputAudioCopyWith<ContentPart_InputAudio> get copyWith => _$ContentPart_InputAudioCopyWithImpl<ContentPart_InputAudio>(this, _$identity);
 
@@ -3132,18 +3180,18 @@ $ContentPart_InputAudioCopyWith<ContentPart_InputAudio> get copyWith => _$Conten
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_InputAudio&&(identical(other.inputAudio, inputAudio) || other.inputAudio == inputAudio));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ContentPart_InputAudio&&(identical(other.inputAudio, inputAudio) || other.inputAudio == inputAudio)&&(identical(other.cacheControl, cacheControl) || other.cacheControl == cacheControl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,inputAudio);
+    return Object.hash(runtimeType,inputAudio,cacheControl);
 }
 
 @override
 String toString() {
-    return 'ContentPart.inputAudio(inputAudio: $inputAudio)';
+    return 'ContentPart.inputAudio(inputAudio: $inputAudio, cacheControl: $cacheControl)';
 }
 
 
@@ -3152,9 +3200,9 @@ String toString() {
 /// @nodoc
 abstract mixin class $ContentPart_InputAudioCopyWith<$Res> implements $ContentPartCopyWith<$Res> {
   factory $ContentPart_InputAudioCopyWith(ContentPart_InputAudio value, $Res Function(ContentPart_InputAudio) _then) = _$ContentPart_InputAudioCopyWithImpl;
-@useResult
+@override @useResult
 $Res call({
- AudioContent inputAudio
+ AudioContent inputAudio, CacheControl? cacheControl
 });
 
 
@@ -3171,10 +3219,11 @@ class _$ContentPart_InputAudioCopyWithImpl<$Res>
 
 /// Create a copy of ContentPart
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? inputAudio = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? inputAudio = null,Object? cacheControl = freezed,}) {
   return _then(ContentPart_InputAudio(
 inputAudio: null == inputAudio ? _self.inputAudio : inputAudio // ignore: cast_nullable_to_non_nullable
-as AudioContent,
+as AudioContent,cacheControl: freezed == cacheControl ? _self.cacheControl : cacheControl // ignore: cast_nullable_to_non_nullable
+as CacheControl?,
   ));
 }
 
