@@ -67,6 +67,7 @@ pub fn create_client_with_options(options: ClientOptions) -> Result<DefaultClien
         let limit = usize::try_from(limit).map_err(|_| LiterLlmError::BadRequest {
             message: "max_response_bytes exceeds the platform limit".into(),
             status: 400,
+            upstream: None,
         })?;
         builder = builder.max_response_bytes(limit)?;
     }
@@ -129,6 +130,7 @@ pub fn create_client_from_json(json: &str) -> Result<DefaultClient> {
     let file_config: FileConfig = serde_json::from_str(json).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid client config JSON: {error}"),
         status: 400,
+        upstream: None,
     })?;
 
     #[cfg(not(all(feature = "native-http", feature = "tower")))]
@@ -184,6 +186,7 @@ fn reject_unsupported_middleware(file_config: &FileConfig) -> Result<()> {
             set.join(", ")
         ),
         status: 400,
+        upstream: None,
     })
 }
 
@@ -285,7 +288,7 @@ mod tests {
         .err()
         .expect("middleware keys must not be silently dropped");
         match err {
-            LiterLlmError::BadRequest { message, status } => {
+            LiterLlmError::BadRequest { message, status, .. } => {
                 assert_eq!(status, 400);
                 assert!(message.contains("cache, budget"), "message = {message}");
                 assert!(

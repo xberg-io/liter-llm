@@ -28,6 +28,12 @@ extra_clippy_allows = ["single_match", "collapsible_match"]
 # remedy alef's own DRIFTED message prescribes, and matches what xberg already does.
 [workspace.ownership]
 user_owned = [
+  # ~keep alef 0.132.8 emits rustc-link-arg-tests/-benches/-examples here, which cargo rejects
+  # for these cdylib-only crates on macOS. The plain rustc-link-arg template landed after that
+  # release; keep the working script until a release carries it, then drop these three entries.
+  "crates/liter-llm-php/build.rs",
+  "crates/liter-llm-py/build.rs",
+  "packages/ruby/ext/liter_llm_rb/native/build.rs",
   "e2e/csharp/LiterLlm.E2eTests.csproj",
   "e2e/dart/pubspec.yaml",
   "e2e/go/go.mod",

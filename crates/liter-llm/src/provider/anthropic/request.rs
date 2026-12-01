@@ -40,6 +40,7 @@ pub(super) fn transform_request(body: &mut Value) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "messages must contain at least one non-empty message".to_owned(),
             status: 400,
+            upstream: None,
         });
     }
 
@@ -90,6 +91,7 @@ fn take_messages(body: &mut Value) -> Result<Vec<Value>> {
         return Err(LiterLlmError::BadRequest {
             message: "messages array must not be empty".to_owned(),
             status: 400,
+            upstream: None,
         });
     }
     Ok(messages)

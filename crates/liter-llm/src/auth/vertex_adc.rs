@@ -210,6 +210,7 @@ impl VertexAdcCredentialProvider {
                     LiterLlmError::Authentication {
                         message: format!("Vertex ADC metadata request failed: {error}"),
                         status: 401,
+                        upstream: None,
                     }
                 })
             });
@@ -260,6 +261,7 @@ impl VertexAdcCredentialProvider {
         let provider = gcp_auth::provider().await.map_err(|e| LiterLlmError::Authentication {
             message: format!("gcp_auth ADC discovery failed: {e}"),
             status: 401,
+            upstream: None,
         })?;
 
         let scopes = &[self.scope.as_str()];
@@ -269,6 +271,7 @@ impl VertexAdcCredentialProvider {
             .map_err(|e| LiterLlmError::Authentication {
                 message: format!("gcp_auth token acquisition failed: {e}"),
                 status: 401,
+                upstream: None,
             })?;
 
         tracing::info!("obtained access token via gcp_auth ADC discovery");
@@ -293,6 +296,7 @@ impl VertexAdcCredentialProvider {
             Err(LiterLlmError::Authentication {
                 message: "Vertex AI ADC: metadata server unavailable and gcp_auth fallback is disabled".into(),
                 status: 401,
+                upstream: None,
             })
         }
     }

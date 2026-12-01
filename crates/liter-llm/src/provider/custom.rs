@@ -105,6 +105,7 @@ pub fn register_custom_provider(config: CustomProviderConfig) -> Result<()> {
     let mut providers = CUSTOM_PROVIDERS.write().map_err(|e| LiterLlmError::ServerError {
         message: format!("custom provider registry lock poisoned: {e}"),
         status: 500,
+        upstream: None,
     })?;
 
     if let Some(existing) = providers.iter_mut().find(|p| p.name == config.name) {
@@ -129,6 +130,7 @@ pub fn unregister_custom_provider(name: &str) -> Result<bool> {
     let mut providers = CUSTOM_PROVIDERS.write().map_err(|e| LiterLlmError::ServerError {
         message: format!("custom provider registry lock poisoned: {e}"),
         status: 500,
+        upstream: None,
     })?;
 
     let before = providers.len();
@@ -207,18 +209,21 @@ pub(crate) fn validate_config(config: &CustomProviderConfig) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "custom provider name must not be empty or whitespace-only".into(),
             status: 400,
+            upstream: None,
         });
     }
     if config.base_url.trim().is_empty() {
         return Err(LiterLlmError::BadRequest {
             message: "custom provider base_url must not be empty or whitespace-only".into(),
             status: 400,
+            upstream: None,
         });
     }
     if config.model_prefixes.is_empty() {
         return Err(LiterLlmError::BadRequest {
             message: "custom provider must have at least one model prefix".into(),
             status: 400,
+            upstream: None,
         });
     }
     for prefix in &config.model_prefixes {
@@ -226,6 +231,7 @@ pub(crate) fn validate_config(config: &CustomProviderConfig) -> Result<()> {
             return Err(LiterLlmError::BadRequest {
                 message: "custom provider model prefix must not be empty (would match all models)".into(),
                 status: 400,
+                upstream: None,
             });
         }
     }
@@ -235,6 +241,7 @@ pub(crate) fn validate_config(config: &CustomProviderConfig) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "custom provider API-key header name must be a valid HTTP header name".into(),
             status: 400,
+            upstream: None,
         });
     }
     Ok(())

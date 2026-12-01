@@ -13,34 +13,132 @@ use crate::http::transport::{HttpTransport, ReqwestTransport, TransportError, Tr
 fn sensitive_header_values<'a>(
     auth_header: Option<(&'a str, &'a str)>,
     extra_headers: &'a [(&'a str, &'a str)],
+    default_headers: &'a [(String, String)],
 ) -> Vec<&'a str> {
-    let mut values: Vec<&str> = auth_header
-        .into_iter()
-        .chain(extra_headers.iter().copied())
-        .filter(|(name, _)| {
-            name.eq_ignore_ascii_case("authorization")
-                || name.eq_ignore_ascii_case("x-api-key")
-                || name.eq_ignore_ascii_case("x-goog-api-key")
-        })
-        .map(|(_, value)| value)
-        .filter(|value| !value.is_empty())
-        .collect();
-    let bearer_tokens: Vec<&str> = values
-        .iter()
-        .filter_map(|value| value.strip_prefix("Bearer "))
-        .filter(|value| !value.is_empty())
-        .collect();
-    values.extend(bearer_tokens);
+    let mut values = Vec::new();
+    // ~keep The auth header is the provider's credential whatever its name, which a
+    // ~keep custom provider chooses; only the other header sources need a name match.
+    if let Some((_, value)) = auth_header {
+        push_credential(value, &mut values);
+    }
+    for (name, value) in extra_headers.iter().copied().chain(
+        default_headers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    ) {
+        if is_sensitive_header_name(name) {
+            push_credential(value, &mut values);
+        }
+    }
     values
 }
 
+/// True for a header name that conventionally carries a credential.
+fn is_sensitive_header_name(name: &str) -> bool {
+    [
+        "authorization",
+        "x-api-key",
+        "api-key",
+        "x-goog-api-key",
+        "x-amz-security-token",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
+}
+
+/// Record a credential value and, for a bearer or basic scheme, its bare token.
+fn push_credential<'a>(value: &'a str, values: &mut Vec<&'a str>) {
+    if value.is_empty() {
+        return;
+    }
+    values.push(value);
+    for scheme in ["Bearer ", "Basic "] {
+        if let Some(token) = value.strip_prefix(scheme).filter(|token| !token.is_empty()) {
+            values.push(token);
+        }
+    }
+}
+
+/// The `Authorization` value the built request carries.
+///
+/// [`build_request`] derives a Basic header from credentials in the URL, which no
+/// header argument names, so the redaction list reads it from the request it sent.
+fn request_authorization(request: &http::Request<Bytes>) -> Option<String> {
+    request
+        .headers()
+        .get(http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+}
+
 fn redact_sensitive_values(message: &str, sensitive_values: &[&str]) -> String {
-    sensitive_values
+    crate::error::redact_sensitive_text(message, sensitive_values)
+}
+
+/// Copy reply headers for [`crate::error::UpstreamError`], redacting request credentials.
+///
+/// `Set-Cookie` is dropped: it carries credentials of its own that the request's
+/// sensitive values cannot identify.
+fn upstream_headers(headers: &http::HeaderMap, sensitive_values: &[&str]) -> Vec<(String, String)> {
+    headers
         .iter()
-        .filter(|value| !value.is_empty())
-        .fold(message.to_owned(), |redacted, value| {
-            redacted.replace(value, "[REDACTED]")
+        .filter(|(name, _)| !name.as_str().eq_ignore_ascii_case("set-cookie"))
+        .filter_map(|(name, value)| {
+            let value = value.to_str().ok()?;
+            Some((
+                name.as_str().to_owned(),
+                redact_sensitive_values(value, sensitive_values),
+            ))
         })
+        .collect()
+}
+
+/// Build the detail of a failed reply read outside the retry pipeline.
+///
+/// The auth modules call their own token endpoints, so they build the same
+/// bounded, redacted detail here instead of copying the redaction rules.
+#[cfg(any(
+    feature = "azure-auth",
+    feature = "bedrock-auth",
+    feature = "copilot-auth",
+    feature = "vertex-auth"
+))]
+pub(crate) fn reply_detail(
+    provider: Option<&str>,
+    status: u16,
+    body: &str,
+    headers: &http::HeaderMap,
+    sensitive_values: &[&str],
+) -> crate::error::UpstreamError {
+    let body = redact_sensitive_values(body, sensitive_values);
+    let headers = upstream_headers(headers, sensitive_values);
+    crate::error::UpstreamError::from_reply(provider, status, &body, headers, sensitive_values)
+}
+
+/// Build the `Authentication` error for a failed token-endpoint reply.
+///
+/// Every token exchange keeps the same shape here: the provider, the reply status
+/// and a bounded, redacted body behind [`crate::error::LiterLlmError::upstream`].
+#[cfg(any(
+    feature = "azure-auth",
+    feature = "bedrock-auth",
+    feature = "copilot-auth",
+    feature = "vertex-auth"
+))]
+pub(crate) fn auth_reply_error(
+    provider: &str,
+    status: http::StatusCode,
+    body: &str,
+    headers: &http::HeaderMap,
+    sensitive_values: &[&str],
+    message: String,
+) -> crate::error::LiterLlmError {
+    let detail = reply_detail(Some(provider), status.as_u16(), body, headers, sensitive_values);
+    crate::error::LiterLlmError::Authentication {
+        message,
+        status: 401,
+        upstream: Some(Box::new(detail)),
+    }
 }
 
 /// Extract an optional `Retry-After` delay from response headers.
@@ -86,6 +184,7 @@ pub(crate) async fn with_retry(
             retry_policy: retry::default_retry_policy(),
             default_headers: &[],
             request_headers: &[],
+            provider: None,
         },
         &[],
         || transport.execute(request.clone()),
@@ -126,11 +225,13 @@ pub(crate) fn build_request(
     let mut normalized = url::Url::parse(url).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid request URL: {error}"),
         status: 400,
+        upstream: None,
     })?;
     let credentials = take_url_credentials(&mut normalized)?;
     let uri = http::Uri::try_from(normalized.as_str()).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid request URL: {error}"),
         status: 400,
+        upstream: None,
     })?;
     let mut request = http::Request::new(body);
     *request.method_mut() = method;
@@ -189,6 +290,7 @@ fn take_url_credentials(url: &mut url::Url) -> Result<Option<http::HeaderValue>>
     let authority_error = |detail: &str| LiterLlmError::BadRequest {
         message: format!("the request URL authority cannot drop its credentials: {detail}"),
         status: 400,
+        upstream: None,
     };
     url.set_username("").map_err(|()| authority_error("user name"))?;
     url.set_password(None).map_err(|()| authority_error("password"))?;
@@ -295,6 +397,8 @@ fn insert_header(headers: &mut http::HeaderMap, name: &str, value: &str) -> Resu
 /// `request_headers` is the per-call headers of [`CallOptions`](crate::CallOptions),
 /// plus its idempotency key. They override a default header of the same name and cannot set
 /// an authentication header.
+///
+/// `provider` is the provider that sends the request, recorded on an upstream error reply.
 #[derive(Clone, Copy)]
 pub(crate) struct ResponseReadOptions<'a> {
     pub max_retries: u32,
@@ -305,6 +409,7 @@ pub(crate) struct ResponseReadOptions<'a> {
     pub retry_policy: &'a retry::HttpRetryPolicy,
     pub default_headers: &'a [(String, String)],
     pub request_headers: &'a [(String, String)],
+    pub provider: Option<&'a str>,
 }
 
 /// The request half of a streaming JSON `POST`: where it goes, which headers
@@ -346,7 +451,11 @@ impl StreamingPost<'_> {
             Some("application/json"),
             self.body.clone(),
         )?;
-        let secrets = sensitive_header_values(self.auth_header, self.extra_headers);
+        let authorization = request_authorization(&request);
+        let mut secrets = sensitive_header_values(self.auth_header, self.extra_headers, options.default_headers);
+        if let Some(value) = authorization.as_deref() {
+            push_credential(value, &mut secrets);
+        }
         let (resp, _deadline) = with_retry_bounded(self.url, options, &secrets, || {
             retry_count += 1;
             transport.execute(request.clone())
@@ -444,10 +553,135 @@ mod retry_header_tests {
 
     #[test]
     fn bearer_token_is_redacted_without_its_header_prefix() {
-        let secrets = sensitive_header_values(Some(("Authorization", "Bearer sk-SECRETKEY123456")), &[]);
+        let secrets = sensitive_header_values(Some(("Authorization", "Bearer sk-SECRETKEY123456")), &[], &[]);
         assert_eq!(
             redact_sensitive_values("provider echoed sk-SECRETKEY123456", &secrets),
             "provider echoed [REDACTED]"
+        );
+    }
+
+    #[test]
+    fn bedrock_session_token_is_a_sensitive_header_value() {
+        let secrets = sensitive_header_values(Some(("x-amz-security-token", "SESSIONTOKEN123456")), &[], &[]);
+        assert_eq!(secrets, vec!["SESSIONTOKEN123456"]);
+    }
+
+    #[test]
+    fn default_headers_credentials_are_sensitive_values() {
+        let defaults = [
+            ("x-api-key".to_owned(), "sk-DEFAULTKEY123456".to_owned()),
+            ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
+        ];
+        let secrets = sensitive_header_values(None, &[], &defaults);
+        assert_eq!(secrets, vec!["sk-DEFAULTKEY123456"]);
+    }
+
+    #[test]
+    fn azure_api_key_header_is_a_sensitive_value() {
+        let secrets = sensitive_header_values(Some(("api-key", "AZUREKEY123456")), &[], &[]);
+        assert_eq!(secrets, vec!["AZUREKEY123456"]);
+    }
+
+    #[test]
+    fn a_custom_auth_header_name_is_still_a_sensitive_value() {
+        let secrets = sensitive_header_values(Some(("x-custom-credential", "CUSTOMSECRET123")), &[], &[]);
+        assert_eq!(secrets, vec!["CUSTOMSECRET123"]);
+    }
+
+    #[test]
+    fn url_credentials_are_collected_from_the_built_request() {
+        let request = build_request(
+            http::Method::GET,
+            "https://user:pass@example.test/v1/models",
+            RequestHeaders {
+                auth: None,
+                extra: &[],
+                defaults: &[],
+                request_headers: &[],
+            },
+            None,
+            Bytes::new(),
+        )
+        .expect("the request builds");
+        let authorization = request_authorization(&request).expect("URL credentials become a header");
+        assert!(authorization.starts_with("Basic "), "{authorization}");
+        let mut secrets = sensitive_header_values(None, &[], &[]);
+        push_credential(&authorization, &mut secrets);
+        assert!(secrets.contains(&authorization.as_str()));
+        let token = authorization.strip_prefix("Basic ").expect("basic scheme");
+        assert!(secrets.contains(&token), "{secrets:?}");
+    }
+
+    #[cfg(any(
+        feature = "azure-auth",
+        feature = "bedrock-auth",
+        feature = "copilot-auth",
+        feature = "vertex-auth"
+    ))]
+    #[test]
+    fn echoed_auth_values_are_redacted_from_the_detail() {
+        let azure = sensitive_header_values(Some(("api-key", "AZUREKEY123456")), &[], &[]);
+        let request = build_request(
+            http::Method::GET,
+            "https://user:pass@example.test/v1/models",
+            RequestHeaders {
+                auth: None,
+                extra: &[],
+                defaults: &[],
+                request_headers: &[],
+            },
+            None,
+            Bytes::new(),
+        )
+        .expect("the request builds");
+        let authorization = request_authorization(&request).expect("URL credentials become a header");
+        let mut url = sensitive_header_values(None, &[], &[]);
+        push_credential(&authorization, &mut url);
+
+        for (secrets, echoed) in [(&azure, "AZUREKEY123456"), (&url, authorization.as_str())] {
+            let mut headers = http::HeaderMap::new();
+            headers.append("x-echo", echoed.parse().expect("header value"));
+            let detail = reply_detail(None, 401, &format!("denied: {echoed}"), &headers, secrets);
+            assert!(!detail.body.contains(echoed), "{}", detail.body);
+            assert!(
+                detail
+                    .headers
+                    .iter()
+                    .any(|(name, value)| name == "x-echo" && value == "[REDACTED]"),
+                "{:?}",
+                detail.headers
+            );
+        }
+    }
+
+    #[cfg(any(
+        feature = "azure-auth",
+        feature = "bedrock-auth",
+        feature = "copilot-auth",
+        feature = "vertex-auth"
+    ))]
+    #[test]
+    fn reply_detail_redacts_the_body_and_the_headers() {
+        let mut headers = http::HeaderMap::new();
+        headers.append("x-request-id", "req_abc123".parse().expect("header value"));
+        headers.append("x-echo", "SESSIONTOKEN123456".parse().expect("header value"));
+        let detail = reply_detail(
+            None,
+            429,
+            r#"{"error":{"message":"token SESSIONTOKEN123456 rejected"}}"#,
+            &headers,
+            &["SESSIONTOKEN123456"],
+        );
+        assert_eq!(detail.status, 429);
+        assert_eq!(detail.request_id.as_deref(), Some("req_abc123"));
+        assert!(!detail.body.contains("SESSIONTOKEN123456"), "{}", detail.body);
+        assert!(
+            detail
+                .headers
+                .iter()
+                .any(|(name, value)| name == "x-echo" && value == "[REDACTED]"),
+            "{:?}",
+            detail.headers
         );
     }
 }
@@ -485,6 +719,7 @@ where
         invalid_key_as_400,
         network_rule,
         retry_policy,
+        provider,
         ..
     } = options;
     crate::provider::validate_outbound_url(url).await?;
@@ -538,15 +773,18 @@ where
             continue;
         }
 
+        let headers = upstream_headers(resp.headers(), sensitive_values);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             sensitive_values,
         );
-        return Err(LiterLlmError::from_status(
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers, sensitive_values);
+        return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,
             server_retry_after,
             invalid_key_as_400,
+            detail,
         ));
     }
 }
@@ -562,6 +800,7 @@ fn default_options(max_retries: u32) -> ResponseReadOptions<'static> {
         retry_policy: retry::default_retry_policy(),
         default_headers: &[],
         request_headers: &[],
+        provider: None,
     }
 }
 
@@ -628,7 +867,11 @@ pub(crate) async fn post_json_raw_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -707,7 +950,11 @@ pub(crate) async fn post_binary_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -823,6 +1070,7 @@ pub(crate) async fn post_multipart_bounded(
         timeout,
         invalid_key_as_400,
         network_rule,
+        provider,
         ..
     } = options;
     crate::provider::validate_outbound_url(url).await?;
@@ -842,6 +1090,11 @@ pub(crate) async fn post_multipart_bounded(
         body,
     )?;
 
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let resp = deadline
         .run(async { transport.execute(request).await.map_err(LiterLlmError::from) })
         .await?;
@@ -854,16 +1107,18 @@ pub(crate) async fn post_multipart_bounded(
     let status = resp.status().as_u16();
     if !resp.status().is_success() {
         let server_retry_after = retry_after_from_headers(resp.headers());
-        let secrets = sensitive_header_values(auth_header, extra_headers);
+        let headers = upstream_headers(resp.headers(), &secrets);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
             &secrets,
         );
-        return Err(LiterLlmError::from_status(
+        let detail = crate::error::UpstreamError::from_reply(provider, status, &text, headers, &secrets);
+        return Err(LiterLlmError::from_status_with_upstream(
             status,
             &text,
             server_retry_after,
             invalid_key_as_400,
+            detail,
         ));
     }
 
@@ -930,7 +1185,11 @@ pub(crate) async fn get_json_raw_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1005,7 +1264,11 @@ pub(crate) async fn delete_json_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1080,7 +1343,11 @@ pub(crate) async fn get_binary_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())

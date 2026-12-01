@@ -68,6 +68,7 @@ fn transient_err() -> LiterLlmError {
         message: "503".into(),
         status: 503,
         retry_after: None,
+        upstream: None,
     }
 }
 
@@ -75,6 +76,7 @@ fn terminal_err() -> LiterLlmError {
     LiterLlmError::Authentication {
         message: "401".into(),
         status: 401,
+        upstream: None,
     }
 }
 
@@ -320,6 +322,7 @@ async fn default_policy_treats_rate_limited_as_transient() {
             future::ready(Err(LiterLlmError::RateLimited {
                 message: "429".into(),
                 retry_after: None,
+                upstream: None,
             }))
         }
     }
@@ -356,6 +359,7 @@ async fn default_policy_treats_rate_limited_as_transient() {
         Err(LiterLlmError::RateLimited {
             message: "429".into(),
             retry_after: None,
+            upstream: None,
         })
     }));
     let backup_erased = ErasedService(Arc::new(move |_req| {
@@ -389,6 +393,7 @@ async fn default_policy_treats_auth_error_as_terminal() {
     let err = LiterLlmError::Authentication {
         message: "401".into(),
         status: 401,
+        upstream: None,
     };
     assert_eq!(policy.classify(&err), RetryClass::Terminal);
 }

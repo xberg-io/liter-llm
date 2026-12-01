@@ -172,18 +172,29 @@ impl AzureAdCredentialProvider {
             Some("application/x-www-form-urlencoded"),
             Bytes::from(encoded),
         )?;
-        let (status, body) = send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
+        let (status, headers, body) =
+            send_auth_request(&ReqwestTransport::new(http_client), request, "Azure AD").await?;
 
         if !status.is_success() {
-            return Err(LiterLlmError::Authentication {
-                message: format!("Azure AD token request returned {status}: {body}"),
-                status: 401,
-            });
+            return Err(crate::http::request::auth_reply_error(
+                "azure",
+                status,
+                &body,
+                &headers,
+                &[self.client_secret.expose_secret()],
+                format!("Azure AD token request returned {status}: {body}"),
+            ));
         }
 
-        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| LiterLlmError::Authentication {
-            message: format!("Azure AD token response parse error: {e}"),
-            status: 401,
+        let parsed: TokenResponse = serde_json::from_str(&body).map_err(|e| {
+            crate::http::request::auth_reply_error(
+                "azure",
+                status,
+                &body,
+                &headers,
+                &[self.client_secret.expose_secret()],
+                format!("Azure AD token response parse error: {e}"),
+            )
         })?;
 
         Ok(CachedToken {
@@ -235,6 +246,7 @@ fn env_var_required(name: &str) -> Result<String, LiterLlmError> {
     std::env::var(name).map_err(|_| LiterLlmError::Authentication {
         message: format!("missing required environment variable: {name}"),
         status: 401,
+        upstream: None,
     })
 }
 

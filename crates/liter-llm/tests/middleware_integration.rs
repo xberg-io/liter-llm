@@ -228,6 +228,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -241,6 +242,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -250,6 +252,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -259,6 +262,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -268,6 +272,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -277,6 +282,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -286,6 +292,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -295,6 +302,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -304,6 +312,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -313,6 +322,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }
@@ -322,6 +332,7 @@ impl LlmClient for RateLimitedMockClient {
             Err(LiterLlmError::RateLimited {
                 message: "too many requests".into(),
                 retry_after: None,
+                upstream: None,
             })
         })
     }

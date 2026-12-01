@@ -360,6 +360,7 @@ fn transform_embed_request(body: &mut Value) -> Result<()> {
             return Err(LiterLlmError::BadRequest {
                 message: "Cohere embeddings need at least one input".into(),
                 status: 400,
+                upstream: None,
             });
         }
         Value::String(text) => out["texts"] = json!([text]),
@@ -370,6 +371,7 @@ fn transform_embed_request(body: &mut Value) -> Result<()> {
                           a list that mixes them, or that holds numbers or token arrays, is not supported"
                     .into(),
                 status: 400,
+                upstream: None,
             });
         }
         Value::Array(parts) => {
@@ -381,6 +383,7 @@ fn transform_embed_request(body: &mut Value) -> Result<()> {
                 message: "Cohere embeddings take a string, a list of strings or a list of content parts as input"
                     .into(),
                 status: 400,
+                upstream: None,
             });
         }
     }
@@ -414,6 +417,7 @@ fn embed_content_part(part: &Value) -> Result<Value> {
         _ => Err(LiterLlmError::BadRequest {
             message: "unsupported embedding content part for Cohere: use `text`, `image_url` or `image_base64`".into(),
             status: 400,
+            upstream: None,
         }),
     }
 }
@@ -432,6 +436,7 @@ fn transform_embed_response(body: &mut Value) -> Result<()> {
         .ok_or_else(|| LiterLlmError::ServerError {
             message: "Cohere embed reply has no `embeddings.float` list".into(),
             status: 502,
+            upstream: None,
         })?;
 
     let data: Vec<Value> = vectors
@@ -475,6 +480,7 @@ fn transform_models_response(body: &mut Value) -> Result<()> {
         return Err(LiterLlmError::ServerError {
             message: format!("Cohere has more than {MODELS_PAGE_SIZE} models, so the model list is cut at one page"),
             status: 502,
+            upstream: None,
         });
     }
 
@@ -484,6 +490,7 @@ fn transform_models_response(body: &mut Value) -> Result<()> {
         .ok_or_else(|| LiterLlmError::ServerError {
             message: "Cohere model list has no `models` array".into(),
             status: 502,
+            upstream: None,
         })?;
 
     let data = models
@@ -495,6 +502,7 @@ fn transform_models_response(body: &mut Value) -> Result<()> {
                 .ok_or_else(|| LiterLlmError::ServerError {
                     message: "Cohere model list holds a model with no `name`".into(),
                     status: 502,
+                    upstream: None,
                 })?;
             Ok(json!({"id": name, "object": "model", "created": 0, "owned_by": "cohere"}))
         })

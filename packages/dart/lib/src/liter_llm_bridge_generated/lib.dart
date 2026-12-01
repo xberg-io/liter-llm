@@ -963,8 +963,8 @@ class AssistantMessage {
   ///
   /// Leave them on the message when you send the turn back: Gemini rejects a replayed
   /// function-call turn whose part lost its signature. A streaming reply carries each
-  /// signature on the streamed tool call's signature field instead. Other providers
-  /// never receive them.
+  /// signature on the streamed tool call's thought-signature field instead. Other
+  /// providers never receive them.
   final List<String>? thoughtSignatures;
 
   const AssistantMessage({
@@ -5389,7 +5389,7 @@ class StreamToolCall {
 
   /// Provider-specific signature that must go back with the call on the next turn
   /// (Gemini `thoughtSignature`). Merge it into the matching entry of the assistant
-  /// message's signature field.
+  /// message's thought-signature list.
   final String? thoughtSignature;
 
   const StreamToolCall({

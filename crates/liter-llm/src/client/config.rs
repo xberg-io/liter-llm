@@ -19,6 +19,7 @@ pub(crate) fn validate_response_limit(limit: Option<usize>) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "max_response_bytes must be nonzero".into(),
             status: 400,
+            upstream: None,
         });
     }
     Ok(())
@@ -30,6 +31,7 @@ pub(crate) fn validate_connect_timeout(timeout: Duration) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "connect_timeout must be greater than zero".into(),
             status: 400,
+            upstream: None,
         });
     }
     Ok(())

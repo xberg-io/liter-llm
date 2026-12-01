@@ -221,6 +221,7 @@ fn check_and_reserve_rpm_tpm(
                 window.as_secs_f64()
             ),
             retry_after: Some(window),
+            upstream: None,
         });
     }
 
@@ -233,6 +234,7 @@ fn check_and_reserve_rpm_tpm(
                 window.as_secs_f64()
             ),
             retry_after: Some(window),
+            upstream: None,
         });
     }
 

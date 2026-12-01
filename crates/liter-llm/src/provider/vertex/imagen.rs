@@ -26,6 +26,7 @@ fn aspect_ratio_for_size(size: &str) -> Result<String> {
     let (width, height) = parsed.ok_or_else(|| LiterLlmError::BadRequest {
         message: format!("image size `{size}` is not of the form WIDTHxHEIGHT"),
         status: 400,
+        upstream: None,
     })?;
     let divisor = gcd(width, height);
     let ratio = (width / divisor, height / divisor);
@@ -37,6 +38,7 @@ fn aspect_ratio_for_size(size: &str) -> Result<String> {
                 "Imagen sets the shape of an image with an aspect ratio, and size `{size}` is not 1:1, 3:4, 4:3, 9:16 or 16:9"
             ),
             status: 400,
+            upstream: None,
         })
     }
 }
@@ -52,6 +54,7 @@ pub(super) fn transform_imagen_request(body: &mut Value) -> Result<()> {
         return Err(LiterLlmError::BadRequest {
             message: "Imagen returns image bytes, not URLs; omit response_format or set it to b64_json".into(),
             status: 400,
+            upstream: None,
         });
     }
 

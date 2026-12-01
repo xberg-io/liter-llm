@@ -89,6 +89,7 @@ fn failing_inner(
             Err(LiterLlmError::RateLimited {
                 message: "rate limited".into(),
                 retry_after: None,
+                upstream: None,
             })
         }
     })

@@ -245,7 +245,10 @@ async fn quota_headers_lower_admission_before_a_429() {
         .call(LlmRequest::Chat(chat_req("gpt-4")))
         .await
         .expect_err("the provider reported no requests left");
-    let LiterLlmError::RateLimited { message, retry_after } = err else {
+    let LiterLlmError::RateLimited {
+        message, retry_after, ..
+    } = err
+    else {
         panic!("expected RateLimited from the learned quota, got {err:?}");
     };
     assert!(

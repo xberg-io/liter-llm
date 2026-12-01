@@ -182,6 +182,7 @@ where
                             ),
                             status: 503,
                             retry_after: None,
+                            upstream: err.upstream().cloned().map(Box::new),
                         }),
                     }
                 }
@@ -336,6 +337,7 @@ mod tests {
                 Err(LiterLlmError::RateLimited {
                     message: "rate limited".into(),
                     retry_after,
+                    upstream: None,
                 })
             })
         }

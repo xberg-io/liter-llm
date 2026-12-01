@@ -43,6 +43,7 @@ impl CredentialProvider for FailedCredentials {
             Err(LiterLlmError::Authentication {
                 message: "credential refresh failed".into(),
                 status: 401,
+                upstream: None,
             })
         })
     }
@@ -251,7 +252,7 @@ async fn should_prevent_http_requests_when_credential_resolution_fails() {
         );
         let error = send(&client, mode).await.expect_err("resolver failure propagates");
         assert!(
-            matches!(error, LiterLlmError::Authentication { message, status: 401 } if message == "credential refresh failed")
+            matches!(error, LiterLlmError::Authentication { message, status: 401, ..} if message == "credential refresh failed")
         );
         assert_eq!(
             listener.accept().expect_err("no HTTP request is sent").kind(),

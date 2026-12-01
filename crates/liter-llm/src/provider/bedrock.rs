@@ -450,6 +450,7 @@ impl Provider for BedrockProvider {
                               Enable it, or set a Bedrock API key in AWS_BEARER_TOKEN_BEDROCK."
                         .into(),
                     status: 401,
+                    upstream: None,
                 });
             }
         }
@@ -478,6 +479,7 @@ impl Provider for BedrockProvider {
                               environment."
                         .into(),
                     status: 401,
+                    upstream: None,
                 });
             }
         }
@@ -733,6 +735,7 @@ impl Provider for BedrockProvider {
                     Err(LiterLlmError::Authentication {
                         message: "resolved AWS credentials require the `bedrock` feature to sign requests".into(),
                         status: 401,
+                        upstream: None,
                     })
                 }
             }
@@ -755,6 +758,7 @@ fn validate_resolved_credential(credential: &crate::auth::Credential) -> Result<
         return Err(LiterLlmError::Authentication {
             message: "resolved Bedrock credentials require a non-blank bearer token or access-key pair".into(),
             status: 401,
+            upstream: None,
         });
     }
     Ok(())
@@ -866,6 +870,7 @@ fn sigv4_sign(
                       the AWS_ACCESS_KEY_ID environment variable"
                 .into(),
             status: 400,
+            upstream: None,
         })?;
     let secret_key = credentials
         .resolve(credentials.secret_access_key, "AWS_SECRET_ACCESS_KEY")
@@ -874,6 +879,7 @@ fn sigv4_sign(
                       the AWS_SECRET_ACCESS_KEY environment variable"
                 .into(),
             status: 400,
+            upstream: None,
         })?;
     let session_token = credentials.resolve(credentials.session_token, "AWS_SESSION_TOKEN");
 
@@ -894,6 +900,7 @@ fn sigv4_sign(
         .map_err(|e| LiterLlmError::BadRequest {
             message: format!("failed to build SigV4 signing params: {e}"),
             status: 400,
+            upstream: None,
         })?;
 
     let signable = SignableRequest::new(
@@ -905,11 +912,13 @@ fn sigv4_sign(
     .map_err(|e| LiterLlmError::BadRequest {
         message: format!("failed to create signable request: {e}"),
         status: 400,
+        upstream: None,
     })?;
 
     let signing_output = sign(signable, &params.into()).map_err(|e| LiterLlmError::BadRequest {
         message: format!("SigV4 signing failed: {e}"),
         status: 400,
+        upstream: None,
     })?;
 
     let instructions = signing_output.output();

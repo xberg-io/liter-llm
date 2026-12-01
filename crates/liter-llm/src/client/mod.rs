@@ -648,6 +648,7 @@ fn unsupported_options<T: 'static>(method: &'static str) -> BoxFuture<'static, R
                 "{method} cannot apply per-request options on this client; call the plain method or override {method}"
             ),
             status: 400,
+            upstream: None,
         })
     })
 }
@@ -1016,6 +1017,7 @@ mod default_llm_client_trait_tests {
                 Box::pin(async {
                     Err(LiterLlmError::NotFound {
                         message: "chat ran".into(),
+                        upstream: None,
                     })
                 })
             }
@@ -1373,6 +1375,7 @@ fn network_rule_from(config: &ClientConfig) -> Result<Option<Arc<provider::Netwo
         return Err(LiterLlmError::BadRequest {
             message: "blocked_networks needs the native HTTP client; this build cannot check DNS answers".into(),
             status: 400,
+            upstream: None,
         });
     }
     Ok(Some(Arc::new(rule)))
@@ -1398,7 +1401,7 @@ impl DefaultClient {
 
     /// The options for a request that goes to `provider`. The provider is the one that
     /// serves the model, which can differ from `self.provider`.
-    fn response_read_options(&self, provider: &dyn Provider) -> http::request::ResponseReadOptions<'_> {
+    fn response_read_options<'a>(&'a self, provider: &'a dyn Provider) -> http::request::ResponseReadOptions<'a> {
         self.response_read_options_with(provider, &CallOptions::new(), &[])
     }
 
@@ -1406,7 +1409,7 @@ impl DefaultClient {
     /// where it sets a value, with `request_headers` sent only on this call.
     fn response_read_options_with<'a>(
         &'a self,
-        provider: &dyn Provider,
+        provider: &'a dyn Provider,
         options: &CallOptions,
         request_headers: &'a [(String, String)],
     ) -> http::request::ResponseReadOptions<'a> {
@@ -1419,6 +1422,7 @@ impl DefaultClient {
             retry_policy: self.config.retry_policy(),
             default_headers: self.config.headers(),
             request_headers,
+            provider: Some(provider.name()),
         }
     }
 
@@ -1529,6 +1533,7 @@ impl DefaultClient {
                     return Err(LiterLlmError::Authentication {
                         message: format!("no API key provided and environment variable {env_var_name} is not set"),
                         status: 401,
+                        upstream: None,
                     });
                 }
             }
@@ -1593,6 +1598,7 @@ impl DefaultClient {
                           the crate checks DNS answers only for the client it builds"
                     .into(),
                 status: 400,
+                upstream: None,
             });
         }
         let http: Arc<dyn http::transport::HttpTransport> = match unary_transport.clone() {
@@ -1846,6 +1852,7 @@ impl DefaultClient {
             return Err(LiterLlmError::BadRequest {
                 message: "model must not be empty".into(),
                 status: 400,
+                upstream: None,
             });
         }
 
@@ -3191,6 +3198,7 @@ impl FileClient for DefaultClient {
                 .map_err(|e| LiterLlmError::BadRequest {
                     message: format!("invalid base64 file data: {e}"),
                     status: 400,
+                    upstream: None,
                 })?;
 
             let filename = req.filename.unwrap_or_else(|| "upload".to_owned());

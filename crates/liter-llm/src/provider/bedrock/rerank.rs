@@ -43,6 +43,7 @@ fn model_arn(model: &str, region: &str) -> Result<String> {
         return Err(LiterLlmError::BadRequest {
             message: "Bedrock rerank needs a model".into(),
             status: 400,
+            upstream: None,
         });
     }
     if model.starts_with("arn:") {
@@ -57,6 +58,7 @@ fn model_arn(model: &str, region: &str) -> Result<String> {
                 "Bedrock rerank takes a foundation model id or an ARN, and `{model}` is an inference profile id; pass the ARN of the inference profile"
             ),
             status: 400,
+            upstream: None,
         });
     }
     Ok(format!(
@@ -85,6 +87,7 @@ pub(super) fn transform_rerank_request(body: &mut Value, region: &str) -> Result
             let text = document_text(document).ok_or_else(|| LiterLlmError::BadRequest {
                 message: "Bedrock rerank supports text documents only".into(),
                 status: 400,
+                upstream: None,
             })?;
             Ok(json!({
                 "type": "INLINE",

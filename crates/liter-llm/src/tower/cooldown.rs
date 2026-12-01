@@ -163,6 +163,7 @@ where
                         ),
                         status: 503,
                         retry_after: Some(remaining),
+                        upstream: None,
                     });
                 }
                 let expired = read.cooldown_until.is_some();

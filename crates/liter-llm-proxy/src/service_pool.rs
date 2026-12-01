@@ -533,7 +533,7 @@ fn missing_classifier_credentials(config: &ProxyConfig) -> Result<Option<Arc<Mis
     };
     let client_config = classifier_client_config(api_key.as_deref(), base_url.as_deref(), config);
     match DefaultClient::new(client_config, Some(embedding_model)) {
-        Err(LiterLlmError::Authentication { message, status }) => {
+        Err(LiterLlmError::Authentication { message, status, .. }) => {
             Ok(Some(Arc::new(MissingProviderCredentials { message, status })))
         }
         Ok(_) => Ok(None),
@@ -581,7 +581,7 @@ fn build_client(entry: &ModelEntry, config: &ProxyConfig) -> Result<DefaultClien
 
 fn build_request_authenticated_client(mut config: ClientConfig, model: &str) -> Result<DefaultClient, LiterLlmError> {
     match DefaultClient::new(config.clone(), Some(model)) {
-        Err(LiterLlmError::Authentication { message, status }) => {
+        Err(LiterLlmError::Authentication { message, status, .. }) => {
             config.load_env = false;
             config.credential_provider = Some(Arc::new(MissingProviderCredentials { message, status }));
             DefaultClient::new(config, Some(model))
@@ -603,6 +603,7 @@ impl CredentialProvider for MissingProviderCredentials {
             Err(LiterLlmError::Authentication {
                 message: self.message.clone(),
                 status: self.status,
+                upstream: None,
             })
         })
     }

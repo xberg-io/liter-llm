@@ -38,6 +38,7 @@ fn get_str<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| LiterLlmError::BadRequest {
             message: format!("realtime event missing required field '{key}'"),
             status: 400,
+            upstream: None,
         })
 }
 

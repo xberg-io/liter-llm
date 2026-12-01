@@ -47,7 +47,7 @@ pub(super) fn transform_bedrock_embed_request(body: &mut serde_json::Value) -> R
             return Err(LiterLlmError::BadRequest {
                 message: "Bedrock embedding adapters support text input only; use a multimodal-compatible custom provider for image embeddings".into(),
                 status: 400,
-            });
+            upstream: None,});
         }
     };
 
@@ -65,6 +65,7 @@ pub(super) fn transform_bedrock_embed_request(body: &mut serde_json::Value) -> R
                     texts.len()
                 ),
                 status: 400,
+                upstream: None,
             });
         }
         let text = texts.first().cloned().unwrap_or_default();
@@ -93,6 +94,7 @@ pub(super) fn transform_bedrock_embed_request(body: &mut serde_json::Value) -> R
              amazon.titan-embed-* and cohere.embed-* embedding models"
         ),
         status: 400,
+        upstream: None,
     })
 }
 

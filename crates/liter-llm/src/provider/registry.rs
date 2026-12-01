@@ -162,6 +162,7 @@ impl ProviderRegistry {
             return Err(LiterLlmError::BadRequest {
                 message: "custom provider adapter name must not be empty or whitespace-only".into(),
                 status: 400,
+                upstream: None,
             });
         }
         self.put(RegisteredProvider::Adapter(adapter))
@@ -229,6 +230,7 @@ fn lock_error(error: impl std::fmt::Display) -> LiterLlmError {
     LiterLlmError::ServerError {
         message: format!("custom provider registry lock poisoned: {error}"),
         status: 500,
+        upstream: None,
     }
 }
 

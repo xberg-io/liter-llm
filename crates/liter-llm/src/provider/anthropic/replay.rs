@@ -22,6 +22,7 @@ pub(in crate::provider) fn replayed_thinking_blocks(thinking_blocks: Option<&Val
     let bad_request = |message: String| LiterLlmError::BadRequest {
         message: format!("assistant message {message}"),
         status: 400,
+        upstream: None,
     };
     let blocks = match thinking_blocks {
         None | Some(Value::Null) => return Ok(Vec::new()),
