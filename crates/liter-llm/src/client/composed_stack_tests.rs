@@ -97,6 +97,7 @@ impl Service<LlmRequest> for RejectingService {
         std::future::ready(Err(LiterLlmError::RateLimited {
             message: self.message.into(),
             retry_after: None,
+            upstream: None,
         }))
     }
 }
@@ -233,7 +234,9 @@ async fn from_parts_propagates_a_caller_layer_error_unchanged() {
         .await
         .expect_err("the caller layer rejects the call");
     match error {
-        LiterLlmError::RateLimited { message, retry_after } => {
+        LiterLlmError::RateLimited {
+            message, retry_after, ..
+        } => {
             assert_eq!(message, "rejected by the caller layer");
             assert!(retry_after.is_none(), "the layer's error must not be rewritten");
         }
