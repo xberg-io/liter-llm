@@ -235,7 +235,7 @@ fn transform_request_tool_result_image_part_maps_to_exact_anthropic_block() {
 }
 
 #[test]
-fn transform_request_tool_result_document_part_degrades_to_text() {
+fn transform_request_tool_result_forwards_document_part_as_document_block() {
     let mut body = json!({
         "model": "claude-3-5-sonnet-20241022",
         "messages": [{
@@ -257,8 +257,93 @@ fn transform_request_tool_result_document_part_degrades_to_text() {
         .as_array()
         .expect("content should be an array");
     assert_eq!(result_content.len(), 1);
-    assert_eq!(result_content[0]["type"], "text");
-    assert_eq!(result_content[0]["text"], "[unsupported content in tool result]");
+    assert_eq!(
+        result_content[0],
+        json!({
+            "type": "document",
+            "source": {
+                "type": "base64",
+                "media_type": "application/pdf",
+                "data": "JVBERi0xLjQ="
+            }
+        })
+    );
+}
+
+#[test]
+fn transform_request_tool_result_audio_part_is_a_bad_request() {
+    let mut body = json!({
+        "model": "claude-3-5-sonnet-20241022",
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_audio",
+            "content": [{"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}}]
+        }]
+    });
+    let err = provider()
+        .transform_request(&mut body)
+        .expect_err("Anthropic has no audio block inside tool_result");
+    assert!(
+        matches!(err, crate::error::LiterLlmError::BadRequest { status: 400, .. }),
+        "got: {err:?}"
+    );
+    let message = err.to_string();
+    assert!(message.contains("Anthropic"), "got: {message}");
+    assert!(message.contains("input_audio"), "got: {message}");
+}
+
+/// The exact prepared body of a tool result carrying all three parts Anthropic's
+/// `tool_result.content` accepts, built through the typed public API.
+#[test]
+fn transform_request_tool_result_text_image_and_document_parts_map_to_exact_blocks() {
+    use crate::types::{ContentPart, DocumentContent, Message, ToolMessage, UserContent};
+
+    let messages = vec![Message::Tool(ToolMessage {
+        content: UserContent::Parts(vec![
+            ContentPart::text("Chart and source:"),
+            ContentPart::image_data_url("data:image/png;base64,abc123"),
+            ContentPart::Document {
+                document: DocumentContent {
+                    data: "JVBERi0xLjQ=".into(),
+                    media_type: "application/pdf".into(),
+                },
+                cache_control: None,
+            },
+        ]),
+        tool_call_id: "call_mix".into(),
+        name: None,
+        is_error: None,
+    })];
+    let messages = serde_json::to_value(&messages).expect("messages must serialise");
+    let mut body = json!({"model": "claude-3-5-sonnet-20241022", "messages": messages});
+
+    provider()
+        .transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["messages"][0],
+        json!({
+            "role": "user",
+            "content": [{
+                "type": "tool_result",
+                "tool_use_id": "call_mix",
+                "content": [
+                    {"type": "text", "text": "Chart and source:"},
+                    {"type": "image", "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": "abc123"
+                    }},
+                    {"type": "document", "source": {
+                        "type": "base64",
+                        "media_type": "application/pdf",
+                        "data": "JVBERi0xLjQ="
+                    }}
+                ]
+            }]
+        })
+    );
 }
 
 #[test]

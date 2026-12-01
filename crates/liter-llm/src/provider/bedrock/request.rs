@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 
 use super::cache::CachePoints;
-use super::{convert_content_to_bedrock_blocks, reasoning_effort_to_budget_tokens};
+use super::{
+    convert_content_to_bedrock_blocks, convert_tool_result_content_to_bedrock_blocks, reasoning_effort_to_budget_tokens,
+};
 use crate::error::Result;
 use crate::provider::anthropic::replay::{insert_by_index, positioned_blocks, replayed_thinking_blocks};
 use crate::provider::anthropic::request::{ClaudeModel, disabled_thinking};
@@ -92,7 +94,7 @@ fn convert_messages(messages: &[Value], cache_points: CachePoints) -> Result<(Ve
                 converse_messages.push(json!({"role": "user", "content": parts}));
             }
             "assistant" => converse_messages.push(assistant_message(msg, content, cache_points)?),
-            "tool" => converse_messages.push(tool_result_message(msg, content, cache_points)),
+            "tool" => converse_messages.push(tool_result_message(msg, content, cache_points)?),
             _ => {}
         }
     }
@@ -248,15 +250,16 @@ fn tool_call_input(tc: &Value) -> Value {
     }
 }
 
-/// A `tool` message: a user turn carrying one `toolResult` block. A content part's
-/// `cache_control` marker is promoted to a sibling `cachePoint` block: Nesting one in
-/// `toolResult.content` is invalid Converse.
-fn tool_result_message(msg: &Value, content: Option<&Value>, cache_points: CachePoints) -> Value {
+/// A `tool` message: a user turn carrying one `toolResult` block.
+///
+/// The result content is converted strictly: text, image and document parts map to
+/// blocks, and a part Converse cannot carry is a `BadRequest` instead of a text
+/// rewrite or a drop. `toolResult.content` must not be empty, and a `cachePoint`
+/// cannot nest in it, so a part's `cache_control` marker is promoted to a sibling
+/// `cachePoint` block.
+fn tool_result_message(msg: &Value, content: Option<&Value>, cache_points: CachePoints) -> Result<Value> {
     let tool_call_id = msg.get("tool_call_id").and_then(|t| t.as_str()).unwrap_or("");
-    // toolResult.content accepts the same text/image/document block shapes as a
-    // user turn's content, so a `ToolMessage::content` of `UserContent::Parts`
-    // reaches Bedrock natively via the shared block conversion. ~keep
-    let result_content = convert_content_to_bedrock_blocks(content, CachePoints::default());
+    let result_content = convert_tool_result_content_to_bedrock_blocks(content)?;
     let is_error = msg.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false);
     let status = if is_error { "error" } else { "success" };
     let mut blocks = vec![json!({
@@ -266,8 +269,7 @@ fn tool_result_message(msg: &Value, content: Option<&Value>, cache_points: Cache
             "status": status
         }
     })];
-    let marked = msg
-        .get("content")
+    let marked = content
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -275,7 +277,7 @@ fn tool_result_message(msg: &Value, content: Option<&Value>, cache_points: Cache
     if let Some(cache_control) = marked {
         blocks.extend(cache_points.block(cache_control));
     }
-    json!({"role": "user", "content": blocks})
+    Ok(json!({"role": "user", "content": blocks}))
 }
 
 /// `inferenceConfig` from `max_tokens` / `max_completion_tokens`,

@@ -456,7 +456,7 @@ fn transform_request_unknown_role_empty_first_then_text_keeps_only_text() {
 }
 
 #[test]
-fn transform_request_tool_result_document_part_degrades_to_text() {
+fn transform_request_tool_result_forwards_document_part_as_document_block() {
     let out = transformed_messages(json!([
         {"role": "user", "content": "go"},
         {"role": "assistant", "tool_calls": [{
@@ -464,12 +464,22 @@ fn transform_request_tool_result_document_part_degrades_to_text() {
             "function": {"name": "f", "arguments": "{}"}
         }]},
         {"role": "tool", "tool_call_id": "call_1", "content": [
-            {"type": "document", "document": {"data": "AAAA"}}
+            {"type": "document", "document": {
+                "data": "JVBERi0xLjQ=",
+                "media_type": "application/pdf"
+            }}
         ]}
     ]));
     assert_eq!(
         out[2]["content"][0]["content"],
-        json!([{"type": "text", "text": "[unsupported content in tool result]"}])
+        json!([{
+            "type": "document",
+            "source": {
+                "type": "base64",
+                "media_type": "application/pdf",
+                "data": "JVBERi0xLjQ="
+            }
+        }])
     );
 }
 

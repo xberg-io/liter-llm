@@ -168,6 +168,8 @@ impl Provider for AzureProvider {
     /// - Handles reasoning models (o1, o3, o4, gpt-5): removes `temperature`, `top_p`,
     ///   and `stream` (for o1) since Azure rejects them for reasoning models.
     /// - Maps `reasoning_effort` for reasoning models.
+    /// - A `tool` result may carry text parts; an image, document or audio part is a
+    ///   `BadRequest` naming it, matching OpenAI's text-only tool message.
     ///
     /// A deployment name does not name the model family, so the client passes its
     /// per-deployment setting through [`Provider::transform_request_with_reasoning`].
@@ -221,6 +223,7 @@ impl Provider for AzureProvider {
 
 /// Transform the request body, deciding the model family from `reasoning` when it is set.
 fn transform_azure_request(body: &mut serde_json::Value, reasoning: Option<bool>) -> Result<()> {
+    crate::provider::tool_result::ensure_text_only_tool_results("Azure OpenAI", body)?;
     if let Some(obj) = body.as_object_mut() {
         let model_name = obj.get("model").and_then(|m| m.as_str()).unwrap_or("").to_owned();
 
@@ -387,6 +390,26 @@ mod tests {
         assert!(body.get("model").is_none(), "model should be removed from body");
         assert!(body.get("messages").is_some());
         assert!(body.get("temperature").is_some());
+    }
+
+    /// Revert line: drop the `ensure_text_only_tool_results` call from
+    /// `transform_azure_request` to forward the image part.
+    #[test]
+    fn transform_request_rejects_non_text_tool_result() {
+        let provider = make_provider("https://myresource.openai.azure.com", "2024-10-21");
+        let mut body = json!({
+            "model": "gpt-4",
+            "messages": [{
+                "role": "tool",
+                "tool_call_id": "call_1",
+                "content": [{"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}}]
+            }]
+        });
+        let err = provider
+            .transform_request(&mut body)
+            .expect_err("Azure tool messages take text only");
+        assert!(err.to_string().contains("Azure OpenAI"), "got: {err}");
+        assert!(err.to_string().contains("input_audio"), "got: {err}");
     }
 
     #[test]

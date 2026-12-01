@@ -988,6 +988,121 @@ fn transform_request_tool_result_image_part_maps_to_bedrock_image_block() {
 
 #[test]
 #[serial(bedrock_env)]
+fn transform_request_tool_result_document_part_maps_to_bedrock_document_block() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [
+            {"role": "user", "content": "Read the report"},
+            {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_doc",
+                    "type": "function",
+                    "function": {"name": "read_report", "arguments": "{}"}
+                }]
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "call_doc",
+                "content": [
+                    {"type": "text", "text": "Quarterly report"},
+                    {"type": "document", "document": {
+                        "data": "JVBERi0xLjQ=",
+                        "media_type": "application/pdf"
+                    }}
+                ]
+            }
+        ]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let result_content = body["messages"][2]["content"][0]["toolResult"]["content"]
+        .as_array()
+        .expect("toolResult content should be an array");
+    assert_eq!(
+        result_content,
+        &vec![
+            json!({"text": "Quarterly report"}),
+            json!({"document": {
+                "name": "doc",
+                "format": "pdf",
+                "source": {"bytes": "JVBERi0xLjQ="}
+            }})
+        ]
+    );
+}
+
+/// Revert line: map an https image back to a text block (or accept any part) in
+/// `convert_tool_result_content_to_bedrock_blocks` to let it through.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_tool_result_remote_image_url_is_a_bad_request() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_shot",
+            "content": [{"type": "image_url", "image_url": {"url": "https://example.com/shot.png"}}]
+        }]
+    });
+
+    let err = p
+        .transform_request(&mut body)
+        .expect_err("Converse tool results need image bytes");
+    assert!(
+        matches!(err, crate::error::LiterLlmError::BadRequest { status: 400, .. }),
+        "got: {err:?}"
+    );
+    assert!(err.to_string().contains("data URL"), "got: {err}");
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_tool_result_audio_part_is_a_bad_request() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_audio",
+            "content": [{"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}}]
+        }]
+    });
+
+    let err = p
+        .transform_request(&mut body)
+        .expect_err("Converse tool results have no audio block");
+    assert!(err.to_string().contains("Bedrock"), "got: {err}");
+    assert!(err.to_string().contains("input_audio"), "got: {err}");
+}
+
+/// Converse rejects an empty `content` array, so a result with no blocks gets one
+/// empty text block instead.
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_empty_tool_result_emits_one_text_block() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{
+            "role": "tool",
+            "tool_call_id": "call_empty",
+            "content": []
+        }]
+    });
+
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(
+        body["messages"][0]["content"][0]["toolResult"]["content"],
+        json!([{"text": ""}])
+    );
+}
+
+#[test]
+#[serial(bedrock_env)]
 fn transform_request_tools_schema() {
     let p = provider();
     let mut body = json!({

@@ -722,6 +722,10 @@ pub(crate) trait Provider: Send + Sync {
     }
 
     /// Transform the request body before sending, if needed.
+    ///
+    /// The default is a no-op: an OpenAI-compatible endpoint may accept image parts in a
+    /// `tool` message, so the text-only tool-result check is opt-in. Providers with a
+    /// known text-only tool message call `ensure_text_only_tool_results`.
     fn transform_request(&self, body: &mut serde_json::Value) -> Result<()> {
         let _ = body;
         Ok(())
@@ -1026,6 +1030,7 @@ pub(crate) mod rerank_shape;
 // ~keep The stream tests exercise the numbering without an HTTP feature.
 #[cfg(any(feature = "native-http", feature = "wasm-http", test))]
 mod tool_call_numbering;
+pub(crate) mod tool_result;
 pub(crate) mod vertex;
 pub(crate) mod voyage;
 
@@ -1117,6 +1122,15 @@ impl Provider for OpenAiProvider {
 
     fn strip_model_prefix<'m>(&self, model: &'m str) -> &'m str {
         model.strip_prefix("openai/").unwrap_or(model)
+    }
+
+    /// Reject a tool result carrying a non-text part.
+    ///
+    /// OpenAI's chat-completions `tool` message content takes a string or text parts
+    /// only; an image, document or audio part is a `BadRequest` naming it instead of
+    /// reaching the API to be rejected there. A plain string result is untouched.
+    fn transform_request(&self, body: &mut serde_json::Value) -> Result<()> {
+        crate::provider::tool_result::ensure_text_only_tool_results("OpenAI", body)
     }
 
     /// Hoist OpenAI audio response data into the `content` field.
@@ -1873,18 +1887,44 @@ mod tests {
         );
     }
 
-    /// `OpenAiProvider::transform_request` is a no-op — the wire body is exactly what
-    /// serde produces from the typed `Message`/`ToolMessage` API. Asserts the exact
-    /// serialized JSON shape of a `Parts` tool result: OpenAI's chat-completions
-    /// `content` array accepts `image_url` parts inside a tool message verbatim.
+    /// OpenAI's chat-completions `tool` message takes text only. A plain string is
+    /// the wire body exactly as serde produces it: `transform_request` leaves it be.
     #[test]
-    fn openai_tool_result_image_part_serializes_to_exact_content_array() {
+    fn openai_tool_result_plain_string_is_forwarded_exactly() {
+        use crate::types::{Message, ToolMessage};
+
+        let message = Message::Tool(ToolMessage {
+            content: "Sunny, 22°C".into(),
+            tool_call_id: "call_weather".into(),
+            name: None,
+            is_error: None,
+        });
+        let mut body = json!({"model": "gpt-4o", "messages": [message]});
+
+        OpenAiProvider
+            .transform_request(&mut body)
+            .expect("a plain string tool result is accepted");
+
+        assert_eq!(
+            body["messages"][0],
+            json!({
+                "role": "tool",
+                "content": "Sunny, 22°C",
+                "tool_call_id": "call_weather"
+            })
+        );
+    }
+
+    /// A text-only parts array is already the shape OpenAI accepts, so it passes
+    /// through unchanged.
+    #[test]
+    fn openai_tool_result_text_parts_pass_through() {
         use crate::types::{ContentPart, Message, ToolMessage, UserContent};
 
         let message = Message::Tool(ToolMessage {
             content: UserContent::Parts(vec![
-                ContentPart::text("Here is a screenshot:"),
-                ContentPart::image_data_url("data:image/png;base64,abc123"),
+                ContentPart::text("Screenshot taken. "),
+                ContentPart::text("Saved as shot.png."),
             ]),
             tool_call_id: "call_shot".into(),
             name: None,
@@ -1894,19 +1934,65 @@ mod tests {
 
         OpenAiProvider
             .transform_request(&mut body)
-            .expect("transform_request should not fail");
+            .expect("text-only parts are accepted");
 
         assert_eq!(
-            body["messages"][0],
-            json!({
-                "role": "tool",
-                "content": [
-                    {"type": "text", "text": "Here is a screenshot:"},
-                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}
-                ],
-                "tool_call_id": "call_shot"
-            })
+            body["messages"][0]["content"],
+            json!([
+                {"type": "text", "text": "Screenshot taken. "},
+                {"type": "text", "text": "Saved as shot.png."}
+            ])
         );
+    }
+
+    /// Revert line: drop the `OpenAiProvider::transform_request` impl (or its
+    /// `ensure_text_only_tool_results` call) to let the image part reach the API.
+    #[test]
+    fn openai_tool_result_non_text_part_is_a_bad_request() {
+        use crate::types::{AudioContent, ContentPart, DocumentContent, Message, ToolMessage, UserContent};
+
+        let parts = [
+            ContentPart::image_data_url("data:image/png;base64,abc123"),
+            ContentPart::Document {
+                document: DocumentContent {
+                    data: "JVBERi0xLjQ=".into(),
+                    media_type: "application/pdf".into(),
+                },
+                cache_control: None,
+            },
+            ContentPart::InputAudio {
+                input_audio: AudioContent {
+                    data: "UklGRg==".into(),
+                    format: "wav".into(),
+                },
+                cache_control: None,
+            },
+        ];
+        for part in parts {
+            let expected = match &part {
+                ContentPart::ImageUrl { .. } => "image_url",
+                ContentPart::Document { .. } => "document",
+                _ => "input_audio",
+            };
+            let message = Message::Tool(ToolMessage {
+                content: UserContent::Parts(vec![ContentPart::text("Here:"), part]),
+                tool_call_id: "call_mix".into(),
+                name: None,
+                is_error: None,
+            });
+            let mut body = json!({"model": "gpt-4o", "messages": [message]});
+
+            let err = OpenAiProvider
+                .transform_request(&mut body)
+                .expect_err("OpenAI tool messages are text-only");
+            assert!(
+                matches!(err, crate::error::LiterLlmError::BadRequest { status: 400, .. }),
+                "got: {err:?}"
+            );
+            let message = err.to_string();
+            assert!(message.contains("OpenAI"), "got: {message}");
+            assert!(message.contains(expected), "expected `{expected}` in: {message}");
+        }
     }
 
     #[test]
