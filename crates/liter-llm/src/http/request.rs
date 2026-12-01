@@ -15,30 +15,60 @@ fn sensitive_header_values<'a>(
     extra_headers: &'a [(&'a str, &'a str)],
     default_headers: &'a [(String, String)],
 ) -> Vec<&'a str> {
-    let mut values: Vec<&str> = auth_header
-        .into_iter()
-        .chain(extra_headers.iter().copied())
-        .chain(
-            default_headers
-                .iter()
-                .map(|(name, value)| (name.as_str(), value.as_str())),
-        )
-        .filter(|(name, _)| {
-            name.eq_ignore_ascii_case("authorization")
-                || name.eq_ignore_ascii_case("x-api-key")
-                || name.eq_ignore_ascii_case("x-goog-api-key")
-                || name.eq_ignore_ascii_case("x-amz-security-token")
-        })
-        .map(|(_, value)| value)
-        .filter(|value| !value.is_empty())
-        .collect();
-    let bearer_tokens: Vec<&str> = values
-        .iter()
-        .filter_map(|value| value.strip_prefix("Bearer "))
-        .filter(|value| !value.is_empty())
-        .collect();
-    values.extend(bearer_tokens);
+    let mut values = Vec::new();
+    // ~keep The auth header is the provider's credential whatever its name, which a
+    // ~keep custom provider chooses; only the other header sources need a name match.
+    if let Some((_, value)) = auth_header {
+        push_credential(value, &mut values);
+    }
+    for (name, value) in extra_headers.iter().copied().chain(
+        default_headers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    ) {
+        if is_sensitive_header_name(name) {
+            push_credential(value, &mut values);
+        }
+    }
     values
+}
+
+/// True for a header name that conventionally carries a credential.
+fn is_sensitive_header_name(name: &str) -> bool {
+    [
+        "authorization",
+        "x-api-key",
+        "api-key",
+        "x-goog-api-key",
+        "x-amz-security-token",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
+}
+
+/// Record a credential value and, for a bearer or basic scheme, its bare token.
+fn push_credential<'a>(value: &'a str, values: &mut Vec<&'a str>) {
+    if value.is_empty() {
+        return;
+    }
+    values.push(value);
+    for scheme in ["Bearer ", "Basic "] {
+        if let Some(token) = value.strip_prefix(scheme).filter(|token| !token.is_empty()) {
+            values.push(token);
+        }
+    }
+}
+
+/// The `Authorization` value the built request carries.
+///
+/// [`build_request`] derives a Basic header from credentials in the URL, which no
+/// header argument names, so the redaction list reads it from the request it sent.
+fn request_authorization(request: &http::Request<Bytes>) -> Option<String> {
+    request
+        .headers()
+        .get(http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
 }
 
 fn redact_sensitive_values(message: &str, sensitive_values: &[&str]) -> String {
@@ -421,7 +451,11 @@ impl StreamingPost<'_> {
             Some("application/json"),
             self.body.clone(),
         )?;
-        let secrets = sensitive_header_values(self.auth_header, self.extra_headers, options.default_headers);
+        let authorization = request_authorization(&request);
+        let mut secrets = sensitive_header_values(self.auth_header, self.extra_headers, options.default_headers);
+        if let Some(value) = authorization.as_deref() {
+            push_credential(value, &mut secrets);
+        }
         let (resp, _deadline) = with_retry_bounded(self.url, options, &secrets, || {
             retry_count += 1;
             transport.execute(request.clone())
@@ -540,6 +574,82 @@ mod retry_header_tests {
         ];
         let secrets = sensitive_header_values(None, &[], &defaults);
         assert_eq!(secrets, vec!["sk-DEFAULTKEY123456"]);
+    }
+
+    #[test]
+    fn azure_api_key_header_is_a_sensitive_value() {
+        let secrets = sensitive_header_values(Some(("api-key", "AZUREKEY123456")), &[], &[]);
+        assert_eq!(secrets, vec!["AZUREKEY123456"]);
+    }
+
+    #[test]
+    fn a_custom_auth_header_name_is_still_a_sensitive_value() {
+        let secrets = sensitive_header_values(Some(("x-custom-credential", "CUSTOMSECRET123")), &[], &[]);
+        assert_eq!(secrets, vec!["CUSTOMSECRET123"]);
+    }
+
+    #[test]
+    fn url_credentials_are_collected_from_the_built_request() {
+        let request = build_request(
+            http::Method::GET,
+            "https://user:pass@example.test/v1/models",
+            RequestHeaders {
+                auth: None,
+                extra: &[],
+                defaults: &[],
+            },
+            None,
+            Bytes::new(),
+        )
+        .expect("the request builds");
+        let authorization = request_authorization(&request).expect("URL credentials become a header");
+        assert!(authorization.starts_with("Basic "), "{authorization}");
+        let mut secrets = sensitive_header_values(None, &[], &[]);
+        push_credential(&authorization, &mut secrets);
+        assert!(secrets.contains(&authorization.as_str()));
+        let token = authorization.strip_prefix("Basic ").expect("basic scheme");
+        assert!(secrets.contains(&token), "{secrets:?}");
+    }
+
+    #[cfg(any(
+        feature = "azure-auth",
+        feature = "bedrock-auth",
+        feature = "copilot-auth",
+        feature = "vertex-auth"
+    ))]
+    #[test]
+    fn echoed_auth_values_are_redacted_from_the_detail() {
+        let azure = sensitive_header_values(Some(("api-key", "AZUREKEY123456")), &[], &[]);
+        let request = build_request(
+            http::Method::GET,
+            "https://user:pass@example.test/v1/models",
+            RequestHeaders {
+                auth: None,
+                extra: &[],
+                defaults: &[],
+            },
+            None,
+            Bytes::new(),
+        )
+        .expect("the request builds");
+        let authorization = request_authorization(&request).expect("URL credentials become a header");
+        let mut url = sensitive_header_values(None, &[], &[]);
+        push_credential(&authorization, &mut url);
+
+        for (secrets, echoed) in [(&azure, "AZUREKEY123456"), (&url, authorization.as_str())] {
+            let mut headers = http::HeaderMap::new();
+            headers.append("x-echo", echoed.parse().expect("header value"));
+            let detail = reply_detail(None, 401, &format!("denied: {echoed}"), &headers, secrets);
+            assert!(!detail.body.contains(echoed), "{}", detail.body);
+            assert!(
+                detail
+                    .headers
+                    .iter()
+                    .any(|(name, value)| name == "x-echo" && value == "[REDACTED]"),
+                "{:?}",
+                detail.headers
+            );
+        }
     }
 
     #[cfg(any(
@@ -755,7 +865,11 @@ pub(crate) async fn post_json_raw_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -834,7 +948,11 @@ pub(crate) async fn post_binary_bounded(
         Some("application/json"),
         body,
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -970,6 +1088,11 @@ pub(crate) async fn post_multipart_bounded(
         body,
     )?;
 
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let resp = deadline
         .run(async { transport.execute(request).await.map_err(LiterLlmError::from) })
         .await?;
@@ -982,7 +1105,6 @@ pub(crate) async fn post_multipart_bounded(
     let status = resp.status().as_u16();
     if !resp.status().is_success() {
         let server_retry_after = retry_after_from_headers(resp.headers());
-        let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
         let headers = upstream_headers(resp.headers(), &secrets);
         let text = redact_sensitive_values(
             &deadline.run(read_error_text(resp, max_response_bytes)).await?,
@@ -1061,7 +1183,11 @@ pub(crate) async fn get_json_raw_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1136,7 +1262,11 @@ pub(crate) async fn delete_json_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
@@ -1211,7 +1341,11 @@ pub(crate) async fn get_binary_bounded(
         None,
         Bytes::new(),
     )?;
-    let secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    let authorization = request_authorization(&request);
+    let mut secrets = sensitive_header_values(auth_header, extra_headers, options.default_headers);
+    if let Some(value) = authorization.as_deref() {
+        push_credential(value, &mut secrets);
+    }
     let (resp, deadline) = with_retry_bounded(url, options, &secrets, || {
         retry_count += 1;
         transport.execute(request.clone())
