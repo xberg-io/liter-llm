@@ -88,13 +88,13 @@ def test_release_job_builds_all_five_wheels_for_the_tag_and_uploads_them() -> No
     assert upload["with"]["path"] == "./wheelhouse/*.whl"
 
 
-def test_pull_request_wheel_check_watches_the_crates_the_wheel_is_built_from() -> None:
-    paths = workflow("ci-python-wheels.yaml")[True]["pull_request"]["paths"]
+def test_main_push_wheel_check_watches_the_crates_the_wheel_is_built_from() -> None:
+    paths = workflow("ci-python-wheels.yaml")[True]["push"]["paths"]
     for watched in ("crates/liter-llm/**", "crates/liter-llm-py/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
         assert watched in paths
 
 
-def test_pull_request_wheel_check_runs_only_in_this_repository() -> None:
+def test_main_push_wheel_check_runs_only_in_this_repository() -> None:
     assert "github.repository == 'xberg-io/liter-llm'" in workflow("ci-python-wheels.yaml")["jobs"]["wheels"]["if"]
 
 
@@ -337,9 +337,9 @@ def test_invariant_wheel_path_holds_no_permission_beyond_the_upload() -> None:
     """The build has read access only; the PyPI job has the OIDC token and no secret."""
     assert workflow("publish.yaml")["permissions"] == {"contents": "read"}
     reusable = workflow("python-wheels.yaml")
-    pull_request = workflow("ci-python-wheels.yaml")
-    assert "pull_request" in pull_request[True]
-    for checked in (reusable, pull_request):
+    main_push = workflow("ci-python-wheels.yaml")
+    assert "push" in main_push[True]
+    for checked in (reusable, main_push):
         assert checked["permissions"] == {"contents": "read"}
         for text in strings(checked):
             for word in ("secrets", "github.token", "GITHUB_TOKEN", "id-token", "twine", "gh-action-pypi-publish"):
@@ -600,10 +600,10 @@ CHECKED_PATHS = [
 ]
 
 
-def test_pull_request_check_runs_on_every_pull_request_to_main_that_edits_the_wheel_path() -> None:
-    """The check's triggers and its one job, whole: another base branch or a narrower filter fails."""
+def test_wheel_check_runs_on_every_main_push_that_edits_the_wheel_path() -> None:
+    """The check's triggers and its one job, whole: another branch or a narrower filter fails."""
     check = workflow("ci-python-wheels.yaml")
-    assert check[True] == {"pull_request": {"branches": ["main"], "paths": CHECKED_PATHS}, "workflow_dispatch": None}
+    assert check[True] == {"push": {"branches": ["main"], "paths": CHECKED_PATHS}, "workflow_dispatch": None}
     assert without_names(check["jobs"]["wheels"]) == {
         "if": "github.repository == 'xberg-io/liter-llm' && github.actor != 'dependabot[bot]'",
         "uses": "./.github/workflows/python-wheels.yaml",
@@ -663,12 +663,11 @@ def test_release_regression_task_and_job_fail_when_this_file_fails() -> None:
 LINT_TRIGGER = {"branches": ["main"], "paths-ignore": ["README.md", "CHANGELOG.md", "LICENSE*"]}
 
 
-def test_regression_job_starts_for_every_pull_request_that_edits_what_it_tests() -> None:
+def test_regression_job_starts_for_every_main_push_that_edits_what_it_tests() -> None:
     """The lint workflow's path filters leave out documents only: no file this test file or the task reads is
-    filtered, so a pull request that edits the wheel path or these tests runs the regression job."""
+    filtered, so a main push that edits the wheel path or these tests runs the regression job."""
     assert workflow("ci-lint.yaml")[True] == {
         "push": LINT_TRIGGER,
-        "pull_request": LINT_TRIGGER,
         "workflow_dispatch": None,
     }
     ignored = [github_path_pattern(path) for path in LINT_TRIGGER["paths-ignore"]]
@@ -849,10 +848,10 @@ def github_path_pattern(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(wildcards.get(part, re.escape(part)) for part in parts))
 
 
-def test_pull_request_that_edits_the_wheel_path_runs_the_check() -> None:
-    """An edit to the reusable workflow, the check script or the package must start the pull-request wheel check."""
+def test_main_push_that_edits_the_wheel_path_runs_the_check() -> None:
+    """An edit to the reusable workflow, the check script or the package must start the main-push wheel check."""
     check_workflow = workflow("ci-python-wheels.yaml")
-    patterns = [github_path_pattern(path) for path in check_workflow[True]["pull_request"]["paths"]]
+    patterns = [github_path_pattern(path) for path in check_workflow[True]["push"]["paths"]]
     job = wheel_job()
     check = job["steps"][check_step_index(job["steps"])]
     build = next(s for s in job["steps"] if "build-python-wheels" in s.get("uses", ""))["with"]
@@ -886,10 +885,11 @@ def test_wheel_path_runs_released_action_versions() -> None:
         assert reference.startswith("./") or re.fullmatch(r"[\w.-]+/[\w./-]+@v\d+(\.\d+)*", reference), reference
 
 
-def test_wheel_path_starts_only_from_the_release_and_pull_requests() -> None:
-    """A `pull_request_target` or `push` trigger would run the build with the base repository's secrets in reach."""
+def test_wheel_path_starts_only_from_the_release_and_main() -> None:
+    """A `pull_request_target` trigger would run the build with the base repository's secrets in reach; the
+    check builds only after a merge to main, where the reviewed tree is the one under test."""
     assert set(workflow("python-wheels.yaml")[True]) == {"workflow_call"}
-    assert set(workflow("ci-python-wheels.yaml")[True]) == {"pull_request", "workflow_dispatch"}
+    assert set(workflow("ci-python-wheels.yaml")[True]) == {"push", "workflow_dispatch"}
 
 
 def test_release_regression_job_runs_this_file() -> None:
