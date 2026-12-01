@@ -310,6 +310,11 @@ impl Provider for AdapterProvider {
         self.adapter.transform_request(body)
     }
 
+    /// An adapter owns the tool schemas it sends: they are never adapted.
+    fn tool_schema_policy(&self, _model: &str) -> Option<crate::provider::tool_schema::Policy> {
+        None
+    }
+
     fn accepts_cache_control(&self) -> bool {
         self.adapter.accepts_cache_control()
     }

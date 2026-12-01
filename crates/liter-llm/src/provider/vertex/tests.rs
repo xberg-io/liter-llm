@@ -1289,3 +1289,77 @@ fn gemini_request_keeps_assistant_content_parts() {
         json!({"role": "model", "parts": [{"text": "Bonjour."}]})
     );
 }
+
+/// Gemini `parameters` is the OpenAPI 3.0 subset: the adapter inlines `$ref`, drops `$defs` and
+/// `$schema`, turns `const` into `enum`, `oneOf` into `anyOf`, and a nullable type array into
+/// `type` plus `nullable`.
+#[test]
+fn transform_request_rewrites_tool_parameters_for_gemini() {
+    let p = provider();
+    let model = "gemini-2.5-flash";
+    let mut body = json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "lookup",
+                "parameters": crate::provider::tool_schema::representative_schema()
+            }
+        }]
+    });
+
+    crate::provider::tool_schema::adapt_for_provider(&p, &mut body, model).expect("the schema is representable");
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    let parameters = &body["tools"][0]["functionDeclarations"][0]["parameters"];
+    assert!(parameters.get("$defs").is_none(), "`$defs` is inlined away");
+    assert!(parameters.get("$schema").is_none(), "`$schema` is dropped");
+    assert_eq!(parameters["properties"]["pet"]["type"], "object");
+    assert_eq!(parameters["properties"]["pet"]["properties"]["name"]["type"], "string");
+    assert_eq!(parameters["properties"]["mode"]["enum"], json!(["fast"]));
+    assert!(parameters["properties"]["either"].get("oneOf").is_none());
+    assert_eq!(
+        parameters["properties"]["either"]["anyOf"].as_array().map(Vec::len),
+        Some(2)
+    );
+    assert_eq!(parameters["properties"]["home"]["properties"]["city"]["type"], "string");
+    assert_eq!(parameters["properties"]["home"]["properties"]["city"]["nullable"], true);
+    assert_eq!(parameters["properties"]["home"]["properties"]["city"]["format"], "city");
+}
+
+/// A recursive `$ref` has no `parameters` spelling: the request fails locally instead of
+/// reaching Gemini to be rejected.
+#[test]
+fn transform_request_rejects_a_recursive_tool_parameters_ref() {
+    let p = provider();
+    let model = "gemini-2.5-flash";
+    let mut body = json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "tree",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"node": {"$ref": "#/$defs/Node"}},
+                    "$defs": {
+                        "Node": {"type": "object", "properties": {"next": {"$ref": "#/$defs/Node"}}}
+                    }
+                }
+            }
+        }]
+    });
+
+    let error = crate::provider::tool_schema::adapt_for_provider(&p, &mut body, model)
+        .expect_err("a recursive ref is unrepresentable");
+    assert_eq!(error.status_code(), 400);
+    let message = error.to_string();
+    assert!(message.contains("tree"), "the error names the tool: {message}");
+    assert!(
+        message.contains("$defs/Node"),
+        "the error names the reference: {message}"
+    );
+}

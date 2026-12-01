@@ -1785,4 +1785,25 @@ mod tests {
             assert_eq!(routed.embeddings_path(), "/embed", "{model}");
         }
     }
+
+    /// Cohere takes JSON Schema in `tools[].function.parameters`, so the adapter leaves it alone.
+    #[test]
+    fn transform_request_keeps_json_schema_tool_parameters() {
+        let provider = CohereProvider;
+        let schema = crate::provider::tool_schema::representative_schema();
+        let mut body = json!({
+            "model": "command-r",
+            "messages": [{"role": "user", "content": "hello"}],
+            "tools": [{
+                "type": "function",
+                "function": {"name": "lookup", "strict": true, "parameters": schema}
+            }]
+        });
+
+        crate::provider::tool_schema::adapt_for_provider(&provider, &mut body, "command-r")
+            .expect("Cohere takes JSON Schema");
+        provider.transform_request(&mut body).expect("transform should succeed");
+
+        assert_eq!(body["tools"][0]["function"]["parameters"], schema);
+    }
 }

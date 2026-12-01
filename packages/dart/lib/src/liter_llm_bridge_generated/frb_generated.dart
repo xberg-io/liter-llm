@@ -277,7 +277,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 599048552;
+  int get rustContentHash => 194527175;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -941,6 +941,11 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<bool> crateUnregisterCustomProvider({required String name});
+
+  Future<void> crateValidateTools({
+    required String provider,
+    required List<ChatCompletionTool> tools,
+  });
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_DefaultClient;
@@ -7072,6 +7077,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "unregister_custom_provider",
         argNames: ["name"],
       );
+
+  @override
+  Future<void> crateValidateTools({
+    required String provider,
+    required List<ChatCompletionTool> tools,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(provider, serializer);
+          sse_encode_list_chat_completion_tool(tools, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 185,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData:
+              sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAlefBridgeError,
+        ),
+        constMeta: kCrateValidateToolsConstMeta,
+        argValues: [provider, tools],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateValidateToolsConstMeta => const TaskConstMeta(
+    debugName: "validate_tools",
+    argNames: ["provider", "tools"],
+  );
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_DefaultClient => wire

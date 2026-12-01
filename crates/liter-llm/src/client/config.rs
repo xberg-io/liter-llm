@@ -135,6 +135,14 @@ pub struct ClientConfig {
     /// [`ClientConfigBuilder::reasoning`]. `None` keeps the name-prefix heuristic.
     pub(crate) reasoning: Option<bool>,
 
+    /// Whether the client adapts tool parameter schemas to the provider's dialect.
+    ///
+    /// Set to `false` through
+    /// [`ClientConfigBuilder::adapt_tool_schemas`](crate::client::ClientConfigBuilder::adapt_tool_schemas)
+    /// to send every `tools[].function.parameters` schema as written. A `ProviderAdapter` never
+    /// has its schemas adapted, whatever this is.
+    pub adapt_tool_schemas: bool,
+
     /// Optional caller-supplied pricing source for cost accounting.
     ///
     /// Cost, budget and cost-rate-limit middleware consult this before the
@@ -292,6 +300,7 @@ impl ClientConfig {
             provider_adapter: None,
             provider_registry: None,
             reasoning: None,
+            adapt_tool_schemas: true,
             pricing: None,
             load_env: true,
             transport: TransportConfig::default(),
@@ -620,6 +629,20 @@ impl ClientConfigBuilder {
     /// decides. Has no effect on providers other than Azure.
     pub fn reasoning(mut self, enabled: bool) -> Self {
         self.config.reasoning = Some(enabled);
+        self
+    }
+
+    /// Send tool parameter schemas as written instead of adapting them to the provider's
+    /// dialect (default: `true`, adapt them).
+    ///
+    /// The client rewrites `tools[].function.parameters` before the request transform: with
+    /// `strict: true` an OpenAI-compatible schema is closed and every property is listed in
+    /// `required`, a Gemini schema is rewritten into the `parameters` OpenAPI subset, and a tool
+    /// name outside the provider's rule is a `BadRequest`. With this off, the caller's schema and
+    /// tool names reach the provider unchanged. Tools supplied through `extra_body` are never
+    /// adapted. See [`crate::provider::validate_tools`] to check a tool set without a request.
+    pub fn adapt_tool_schemas(mut self, enabled: bool) -> Self {
+        self.config.adapt_tool_schemas = enabled;
         self
     }
 

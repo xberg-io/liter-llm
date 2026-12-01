@@ -121,7 +121,7 @@ pub use provider::custom::{
 };
 pub use provider::{
     AuthConfig, AuthType, ProviderAdapter, ProviderCapabilities, ProviderConfig, ProviderRegistry, RegisteredProvider,
-    StreamFormat, all_providers, capabilities, complex_provider_names,
+    StreamFormat, all_providers, capabilities, complex_provider_names, validate_tools,
 };
 #[cfg(feature = "tokenizer")]
 pub use tokenizer::{count_request_tokens, count_tokens};

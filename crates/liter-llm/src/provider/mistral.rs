@@ -225,4 +225,25 @@ mod tests {
         provider.transform_request(&mut body).expect("transform should succeed");
         assert!(body.get("tool_choice").is_none());
     }
+
+    /// Mistral takes JSON Schema in `tools[].function.parameters`, so the adapter leaves it alone.
+    #[test]
+    fn test_mistral_keeps_json_schema_tool_parameters() {
+        let provider = MistralProvider;
+        let schema = crate::provider::tool_schema::representative_schema();
+        let mut body = json!({
+            "model": "mistral-large-latest",
+            "messages": [{"role": "user", "content": "hello"}],
+            "tools": [{
+                "type": "function",
+                "function": {"name": "lookup", "strict": true, "parameters": schema}
+            }]
+        });
+
+        crate::provider::tool_schema::adapt_for_provider(&provider, &mut body, "mistral-large-latest")
+            .expect("Mistral takes JSON Schema");
+        provider.transform_request(&mut body).expect("transform should succeed");
+
+        assert_eq!(body["tools"][0]["function"]["parameters"], schema);
+    }
 }

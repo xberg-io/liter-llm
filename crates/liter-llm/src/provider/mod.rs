@@ -731,6 +731,18 @@ pub(crate) trait Provider: Send + Sync {
         Ok(())
     }
 
+    /// The tool parameter dialect this provider accepts, or `None` to send schemas as written.
+    ///
+    /// The client runs [`tool_schema::adapt_request_tools`] with this policy before
+    /// [`Self::transform_request`], for a chat request whose
+    /// [`ClientConfig::adapt_tool_schemas`](crate::client::ClientConfig) is enabled. The default
+    /// answers the dialect of the provider's name, so a built-in provider needs no override; a
+    /// provider whose transform owns its schemas returns `None` (see
+    /// [`AdapterProvider`]).
+    fn tool_schema_policy(&self, model: &str) -> Option<tool_schema::Policy> {
+        Some(tool_schema::policy_for(self.name(), model))
+    }
+
     /// Transform the request body with the client's per-deployment reasoning setting.
     ///
     /// Only Azure reads `reasoning`: its request model is the deployment name, which does
@@ -1031,6 +1043,7 @@ pub(crate) mod rerank_shape;
 #[cfg(any(feature = "native-http", feature = "wasm-http", test))]
 mod tool_call_numbering;
 pub(crate) mod tool_result;
+pub(crate) mod tool_schema;
 pub(crate) mod vertex;
 pub(crate) mod voyage;
 
@@ -1041,6 +1054,7 @@ pub(crate) use tool_call_numbering::ToolCallNumbering;
 pub(crate) use adapter::AdapterProvider;
 pub use adapter::ProviderAdapter;
 pub use registry::{ProviderRegistry, RegisteredProvider};
+pub use tool_schema::validate_tools;
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 pub(crate) use network_rule::NetworkRule;
@@ -2888,5 +2902,65 @@ mod route_model_tests {
     fn model_that_names_no_registry_provider_is_left_to_the_caller() {
         assert!(route_model("some-random-model").expect("no refusal").is_none());
         assert!(route_model("not-a-provider/model").expect("no refusal").is_none());
+    }
+}
+
+#[cfg(test)]
+mod tool_schema_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::provider::tool_schema::{adapt_for_provider, representative_schema};
+
+    fn request(strict: bool) -> serde_json::Value {
+        json!({
+            "model": "gpt-4o",
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [{
+                "type": "function",
+                "function": {
+                    "name": "lookup",
+                    "strict": strict,
+                    "parameters": representative_schema()
+                }
+            }]
+        })
+    }
+
+    #[test]
+    fn openai_strict_closes_and_requires_every_object_on_the_wire() {
+        let mut body = request(true);
+        adapt_for_provider(&OpenAiProvider, &mut body, "gpt-4o").expect("the schema is representable");
+        OpenAiProvider
+            .transform_request(&mut body)
+            .expect("transform_request should not fail");
+
+        let parameters = &body["tools"][0]["function"]["parameters"];
+        assert_eq!(parameters["additionalProperties"], false);
+        assert_eq!(parameters["required"], json!(["either", "home", "mode", "pet"]));
+        assert!(parameters.get("$schema").is_none(), "`$schema` is dropped");
+        assert_eq!(parameters["properties"]["home"]["additionalProperties"], false);
+        assert_eq!(parameters["properties"]["home"]["required"], json!(["city"]));
+        assert_eq!(parameters["$defs"]["Pet"]["additionalProperties"], false);
+        assert_eq!(parameters["$defs"]["Pet"]["required"], json!(["age", "name"]));
+        assert_eq!(
+            parameters["properties"]["pet"]["anyOf"],
+            json!([{"$ref": "#/$defs/Pet"}, {"type": "null"}])
+        );
+        assert_eq!(
+            parameters["properties"]["home"]["properties"]["city"]["type"],
+            json!(["string", "null"])
+        );
+    }
+
+    #[test]
+    fn openai_without_strict_sends_the_schema_as_written() {
+        let mut body = request(false);
+        adapt_for_provider(&OpenAiProvider, &mut body, "gpt-4o").expect("the schema needs no adaptation");
+        OpenAiProvider
+            .transform_request(&mut body)
+            .expect("transform_request should not fail");
+
+        assert_eq!(body["tools"][0]["function"]["parameters"], representative_schema());
     }
 }
