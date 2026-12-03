@@ -165,8 +165,11 @@ async fn tool_calls_round_trip() {
         "messages": [
             {"role": "user", "content": "weather?"},
             {"role": "assistant", "content": null, "tool_calls": [
-                {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":\"Rome\"}"}}]},
-            {"role": "tool", "tool_call_id": "call_1", "content": "20 C"}
+                {"id": "call_0", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":\"Rome\"}"}}]},
+            {"role": "tool", "tool_call_id": "call_0", "content": "20 C"},
+            {"role": "assistant", "content": null, "tool_calls": [
+                {"id": "call_0", "type": "function", "function": {"name": "get_timezone", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "call_0", "content": "Europe/Rome"}
         ],
         "tools": [{"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object"}}}],
         "response_format": {"type": "json_object"}
@@ -183,6 +186,10 @@ async fn tool_calls_round_trip() {
     assert_eq!(
         body["messages"][2],
         json!({"role": "tool", "content": "20 C", "tool_name": "get_weather"})
+    );
+    assert_eq!(
+        body["messages"][4],
+        json!({"role": "tool", "content": "Europe/Rome", "tool_name": "get_timezone"})
     );
     let choice = &response.choices[0];
     assert_eq!(choice.finish_reason, Some(FinishReason::ToolCalls));
