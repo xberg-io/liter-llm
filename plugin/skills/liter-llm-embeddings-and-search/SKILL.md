@@ -6,7 +6,7 @@ name: liter-llm-embeddings-and-search
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:b5eb4ea6ac25a0cf5bda7f68424924e9760e43055ad34b314f5030588a6c3fc8
-Source-Hash: blake3:1d13596a9423e4b9d7275b656852a3ec55becf932ea6489140c09e4ee9471c92
+Source-Hash: blake3:121900c651bc1907f9afcf9f0e5845666263126a538d3b381ec912d26d477dc4
 Schema-Version: v1
 -->
 

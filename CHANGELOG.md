@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-*Nothing yet.*
+## [2.8.1] - 2026-12-03
+
+### Fixed
+
+- The Go binding's `cmd/setup` strips terminal escape sequences and control bytes from `lib/native-static-libs.txt`
+  before it writes the `#cgo LDFLAGS` file, so `go build` links statically against 2.8.0's archives, whose recorded
+  flags end in a color reset. The publish build records plain flags too, so 2.8.1's archives are clean without
+  relying on the reader.
+- Swift request DTOs decode leniently: the fields whose type has no Swift stored-property form (`prediction`,
+  `audio`, `web_search_options`, `extra_body`, and the same fields on the other request types) stay out of the
+  struct, and a payload that carries them no longer trips a strict decoder that would reject every valid request.
+  The generated binding for these types no longer fails alef's strict-decoder audit either.
+
+### Changed
+
+- alef 0.133.1: the generated bindings take the fixes from alef 0.133.0 — WASM interfaces declare optional struct
+  fields as optional TypeScript properties, Swift free-function forwarders share the Rust shim's exclusion
+  predicate, and Elixir `defstruct` defaults match the flat `NifStruct` map the NIF decodes.
 
 ## [2.8.0] - 2026-12-01
 

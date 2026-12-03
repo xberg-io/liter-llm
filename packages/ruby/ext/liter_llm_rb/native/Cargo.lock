@@ -1640,7 +1640,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-rb"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "futures",
  "liter-llm",
