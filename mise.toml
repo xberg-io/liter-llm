@@ -85,6 +85,7 @@ run = ["python3 scripts/ci/check_consumer_versions.py", "python3 scripts/ci/chec
   scripts/ci/test_cli_proxy_versions.py \
   scripts/ci/test_cli_proxy_downloader.py \
   scripts/ci/test_go_release_assets.py \
+  scripts/ci/test_publish_registry_gates.py \
   scripts/ci/test_release_artifact_versions.py \
   scripts/ci/test_swift_task_environment.py \
   scripts/ci/test_swift_macos_minimum.py \

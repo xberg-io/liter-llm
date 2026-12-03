@@ -325,7 +325,8 @@ jobs:
           {"name": "maven", "registry": "maven", "package": "io.xberg.literllm:liter-llm"},
           {"name": "hex", "registry": "hex", "package": "liter_llm"},
           {"name": "packagist", "registry": "packagist", "package": "xberg-io/liter-llm"},
-          {"name": "nuget", "registry": "nuget", "package": "XbergIo.LiterLlm"},
+          {"name": "nuget", "registry": "nuget", "package": "XbergIo.LiterLlm", "extra-packages": "linux-arm64=XbergIo.LiterLlm.runtime.linux-arm64\nlinux-x64=XbergIo.LiterLlm.runtime.linux-x64\nosx-arm64=XbergIo.LiterLlm.runtime.osx-arm64\nosx-x64=XbergIo.LiterLlm.runtime.osx-x64\nwin-arm64=XbergIo.LiterLlm.runtime.win-arm64\nwin-x64=XbergIo.LiterLlm.runtime.win-x64"},
+          {"name": "kotlin", "registry": "maven", "package": "io.xberg.literllm:liter-llm-android"},
           {"name": "go", "registry": "github-release", "package": "liter-llm", "repo": "xberg-io/liter-llm", "asset-prefix": "liter-llm-go-v"}
         ]
 
@@ -346,6 +347,7 @@ jobs:
       hex: ${{ steps.parse.outputs.hex }}
       packagist: ${{ steps.parse.outputs.packagist }}
       nuget: ${{ steps.parse.outputs.nuget }}
+      kotlin: ${{ steps.parse.outputs.kotlin }}
       go: ${{ steps.parse.outputs.go }}
     steps:
       - name: Parse check results
@@ -354,7 +356,7 @@ jobs:
           RESULTS: ${{ needs.check-registries.outputs.results }}
         run: |
           if [ -z "$RESULTS" ] || [ "$RESULTS" = "null" ]; then
-            for key in cratesio pypi npm npm_wasm rubygems maven hex packagist nuget go; do
+            for key in cratesio pypi npm npm_wasm rubygems maven hex packagist nuget kotlin go; do
               echo "${key}=false" >> "$GITHUB_OUTPUT"
             done
           else
@@ -363,7 +365,7 @@ jobs:
           data = json.load(sys.stdin)
           out = os.environ.get('GITHUB_OUTPUT', '/dev/stdout')
           with open(out, 'a') as f:
-              for key in ['cratesio','pypi','npm','npm_wasm','rubygems','maven','hex','packagist','nuget','go']:
+              for key in ['cratesio','pypi','npm','npm_wasm','rubygems','maven','hex','packagist','nuget','kotlin','go']:
                   # The reusable workflow returns 'result' from the matrix, keyed by check name
                   val = str(data.get(key, data.get(key.replace('_','-'), 'false'))).lower()
                   f.write(f'{key}={val}\n')
@@ -1277,7 +1279,7 @@ jobs:
     name: Build Kotlin Android natives (${{ matrix.abi }})
     needs: [prepare, registry-results]
     if: >-
-      ${{ !inputs.plugins-only && (always() && needs.prepare.outputs.release_kotlin == 'true') }}
+      ${{ !inputs.plugins-only && (always() && needs.prepare.outputs.release_kotlin == 'true' && (needs.registry-results.outputs.kotlin != 'true' || needs.prepare.outputs.force_republish == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -2191,9 +2193,9 @@ jobs:
 
   publish-kotlin-android-maven:
     name: Publish Kotlin Android AAR to Maven Central
-    needs: [prepare, validate-versions, build-kotlin-android-natives, upload-kotlin-android-aars]
+    needs: [prepare, validate-versions, registry-results, build-kotlin-android-natives, upload-kotlin-android-aars]
     if: >-
-      ${{ !inputs.plugins-only && (always() && needs.prepare.outputs.release_kotlin == 'true' && needs.validate-versions.result == 'success' && (needs.prepare.outputs.is_tag == 'true' || needs.prepare.outputs.dry_run == 'true')) }}
+      ${{ !inputs.plugins-only && (always() && needs.prepare.outputs.release_kotlin == 'true' && needs.validate-versions.result == 'success' && (needs.prepare.outputs.is_tag == 'true' || needs.prepare.outputs.dry_run == 'true') && (needs.registry-results.outputs.kotlin != 'true' || needs.prepare.outputs.force_republish == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -2261,6 +2263,7 @@ jobs:
           java-version: "17"
           gradle-task: publishAndReleaseToMavenCentral
           dry-run: ${{ needs.prepare.outputs.dry_run }}
+          expected-version: ${{ needs.prepare.outputs.version }}
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
