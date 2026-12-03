@@ -1016,6 +1016,8 @@ jobs:
         env:
           ALEF_EXPORT_GENERATED_HEADERS: "1"
           CARGO_PROFILE_RELEASE_STRIP: debuginfo
+          # ~keep The action copies rustc's native-static-libs note into the release asset; color codes would end up in it.
+          CARGO_TERM_COLOR: never
         with:
           crate-name: liter-llm-ffi
           target: ${{ matrix.target }}
@@ -1143,6 +1145,9 @@ jobs:
         uses: xberg-io/actions/install-alef@v1
       - name: Build Go FFI
         shell: bash
+        env:
+          # ~keep alef copies rustc's native-static-libs note into the release asset; color codes would end up in it.
+          CARGO_TERM_COLOR: never
         run: alef publish build --lang go --target ${{ matrix.target }}
       - name: Strip static archive debug symbols
         shell: bash

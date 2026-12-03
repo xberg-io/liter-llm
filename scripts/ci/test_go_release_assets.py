@@ -72,6 +72,30 @@ def test_go_shared_libraries_strip_debug_info_and_enforce_size_budget() -> None:
     assert workflow.index("CARGO_PROFILE_RELEASE_STRIP: debuginfo") < workflow.index("Package Go FFI")
 
 
+def test_go_ffi_builds_capture_native_static_libs_without_color() -> None:
+    """The workflow sets CARGO_TERM_COLOR=always; each step that records the note must override it.
+
+    rustc then prints the `native-static-libs` note with an ANSI reset after the
+    last flag, which the build action (glibc and macOS archives) and
+    `alef publish build` (musl archives) copy into lib/native-static-libs.txt.
+    """
+    workflow = yaml.safe_load(PUBLISH_WORKFLOW.read_text())
+    assert workflow["env"]["CARGO_TERM_COLOR"] == "always"
+    recorders = {}
+    for job_name, job in workflow["jobs"].items():
+        for step in job.get("steps", []):
+            action_records = (
+                str(step.get("uses", "")).startswith("xberg-io/actions/build-rust-ffi@")
+                and str(step.get("with", {}).get("require-static")) == "true"
+            )
+            alef_records = "alef publish build --lang go" in str(step.get("run", ""))
+            if action_records or alef_records:
+                recorders[(job_name, step["name"])] = step
+    assert set(recorders) == {("build-ffi", "Build FFI"), ("build-go-musl", "Build Go FFI")}
+    for step in recorders.values():
+        assert step["env"]["CARGO_TERM_COLOR"] == "never"
+
+
 def test_native_library_size_budget_checks_exactly_one_real_file(tmp_path: Path) -> None:
     library = tmp_path / "libliter_llm_ffi.dylib"
     library.write_bytes(b"x" * 32)
