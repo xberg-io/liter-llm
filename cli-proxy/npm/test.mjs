@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import {
   archiveName,
@@ -14,6 +14,7 @@ import {
   packageVersion,
   releaseUrls,
   resolveBundledBinary,
+  targetTriple,
   verifyChecksum,
 } from "./install.js";
 
@@ -98,7 +99,6 @@ test("every optionalDependency is a bundled package name and pinned to the packa
     [
       ["linux", "x64"],
       ["linux", "arm64"],
-      ["darwin", "x64"],
       ["darwin", "arm64"],
       ["win32", "x64"],
       ["win32", "arm64"],
@@ -115,6 +115,20 @@ test("bundledPackageNames maps glibc linux, mac and windows and is empty for mus
   assert.deepEqual(bundledPackageNames("darwin", "arm64", false), [`${scope}-darwin-arm64`]);
   assert.deepEqual(bundledPackageNames("win32", "arm64", false), [`${scope}-win32-arm64`]);
   assert.deepEqual(bundledPackageNames("freebsd", "x64", false), []);
+  assert.deepEqual(bundledPackageNames("darwin", "x64", false), []);
+});
+
+test("targetTriple fails closed on Intel macOS and maps Apple Silicon", () => {
+  const type = mock.method(os, "type", () => "Darwin");
+  const arch = mock.method(os, "arch", () => "x64");
+  try {
+    assert.throws(() => targetTriple(), /Intel macOS .* not supported/);
+    arch.mock.mockImplementation(() => "arm64");
+    assert.equal(targetTriple(), "aarch64-apple-darwin");
+  } finally {
+    type.mock.restore();
+    arch.mock.restore();
+  }
 });
 
 test("isMusl reads the glibc runtime from the process report", () => {

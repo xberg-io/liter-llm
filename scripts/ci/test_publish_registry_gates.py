@@ -34,7 +34,6 @@ def test_the_nuget_gate_covers_every_runtime_package() -> None:
         "linux-arm64": "XbergIo.LiterLlm.runtime.linux-arm64",
         "linux-x64": "XbergIo.LiterLlm.runtime.linux-x64",
         "osx-arm64": "XbergIo.LiterLlm.runtime.osx-arm64",
-        "osx-x64": "XbergIo.LiterLlm.runtime.osx-x64",
         "win-arm64": "XbergIo.LiterLlm.runtime.win-arm64",
         "win-x64": "XbergIo.LiterLlm.runtime.win-x64",
     }

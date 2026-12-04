@@ -61,7 +61,6 @@ Each release publishes `liter-llm-go-v{{ version }}-<platform>.tar.gz` (plus a `
 | Linux musl x86_64 | `linux-x86_64-musl` |
 | Linux musl arm64 | `linux-aarch64-musl` |
 | macOS arm64      | `macos-arm64`     |
-| macOS x86_64     | `macos-x86_64`    |
 | Windows x86_64   | `windows-x86_64`  |
 | Windows arm64    | `windows-arm64`   |
 

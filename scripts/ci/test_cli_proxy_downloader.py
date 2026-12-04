@@ -45,6 +45,14 @@ def test_release_urls_pin_the_package_version() -> None:
     assert checksums_url == "https://github.com/xberg-io/liter-llm/releases/download/v2.7.3/SHA256SUMS-2.7.3.txt"
 
 
+@pytest.mark.parametrize("machine", ["x86_64", "amd64"])
+def test_intel_macos_fails_closed(machine: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(downloader.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(downloader.platform, "machine", lambda: machine)
+    with pytest.raises(RuntimeError, match=r"Intel macOS .* not supported"):
+        downloader._target_triple()
+
+
 def test_windows_archive_is_a_zip() -> None:
     assert downloader.archive_name("2.7.3", "x86_64-pc-windows-msvc") == "liter-llm-2.7.3-x86_64-pc-windows-msvc.zip"
 

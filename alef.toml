@@ -65,6 +65,10 @@ user_owned = [
   "test_apps/zig/build.zig.zon",
 ]
 
+# ~keep Intel macOS is dropped: the last x86_64 macOS ONNX Runtime is 1.23.2.
+[workspace.targets]
+mac_intel = false
+
 [workspace.docs]
 reference_output = "docs-site/src/content/docs/reference"
 

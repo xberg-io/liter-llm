@@ -61,7 +61,6 @@ def test_macos_wheels_build_and_are_tagged_for_the_package_minimum() -> None:
     legs = {leg["label"]: leg["wheel_platform"] for leg in job["strategy"]["matrix"]["include"]}
     assert {label: platform for label, platform in legs.items() if label.startswith("macos-")} == {
         "macos-arm64": f"macosx_{tag}_arm64",
-        "macos-x86_64": f"macosx_{tag}_x86_64",
     }
 
 

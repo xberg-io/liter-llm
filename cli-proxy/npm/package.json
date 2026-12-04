@@ -32,7 +32,6 @@
   },
   "optionalDependencies": {
     "@xberg-io/liter-llm-cli-darwin-arm64": "2.8.1",
-    "@xberg-io/liter-llm-cli-darwin-x64": "2.8.1",
     "@xberg-io/liter-llm-cli-linux-arm64-gnu": "2.8.1",
     "@xberg-io/liter-llm-cli-linux-x64-gnu": "2.8.1",
     "@xberg-io/liter-llm-cli-win32-arm64": "2.8.1",
