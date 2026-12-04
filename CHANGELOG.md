@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** Intel macOS (`x86_64-apple-darwin`) is no longer built or published. The last x86_64 macOS ONNX Runtime is 1.23.2 and the org moves to ORT 1.24 or newer. The `macosx_15_0_x86_64` Python wheel, the `darwin-x64` npm binding, the `osx-x64` NuGet runtime, the `macos-x86_64` Go native library and the macOS x86_64 CLI archive are gone, and the CLI npm and PyPI proxies fail with a clear error on an Intel macOS host. Apple Silicon (arm64) builds stay.
+
 ## [2.8.1] - 2026-12-03
 
 ### Fixed

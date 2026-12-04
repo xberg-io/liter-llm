@@ -325,7 +325,7 @@ jobs:
           {"name": "maven", "registry": "maven", "package": "io.xberg.literllm:liter-llm"},
           {"name": "hex", "registry": "hex", "package": "liter_llm"},
           {"name": "packagist", "registry": "packagist", "package": "xberg-io/liter-llm"},
-          {"name": "nuget", "registry": "nuget", "package": "XbergIo.LiterLlm", "extra-packages": "linux-arm64=XbergIo.LiterLlm.runtime.linux-arm64\nlinux-x64=XbergIo.LiterLlm.runtime.linux-x64\nosx-arm64=XbergIo.LiterLlm.runtime.osx-arm64\nosx-x64=XbergIo.LiterLlm.runtime.osx-x64\nwin-arm64=XbergIo.LiterLlm.runtime.win-arm64\nwin-x64=XbergIo.LiterLlm.runtime.win-x64"},
+          {"name": "nuget", "registry": "nuget", "package": "XbergIo.LiterLlm", "extra-packages": "linux-arm64=XbergIo.LiterLlm.runtime.linux-arm64\nlinux-x64=XbergIo.LiterLlm.runtime.linux-x64\nosx-arm64=XbergIo.LiterLlm.runtime.osx-arm64\nwin-arm64=XbergIo.LiterLlm.runtime.win-arm64\nwin-x64=XbergIo.LiterLlm.runtime.win-x64"},
           {"name": "kotlin", "registry": "maven", "package": "io.xberg.literllm:liter-llm-android"},
           {"name": "go", "registry": "github-release", "package": "liter-llm", "repo": "xberg-io/liter-llm", "asset-prefix": "liter-llm-go-v"}
         ]
@@ -558,13 +558,6 @@ jobs:
           - label: linux-arm64-gnu
             runner: ubuntu-24.04-arm
             napi_target: aarch64-unknown-linux-gnu
-          # ~keep Cross-compiled from the arm64 image on purpose: the Intel
-          # runners this used to target are being retired and now queue for
-          # hours, wedging the whole release. Apple ships both slices, so
-          # x86_64-apple-darwin builds natively here with no extra toolchain.
-          - label: darwin-x64
-            runner: macos-26
-            napi_target: x86_64-apple-darwin
           - label: darwin-arm64
             runner: macos-26
             napi_target: aarch64-apple-darwin
@@ -974,17 +967,6 @@ jobs:
             runner: macos-26
             target: aarch64-apple-darwin
             rid: osx-arm64
-          # ~keep Cross-compiled from the arm64 image on purpose, mirroring
-          # build-node-native: Intel macOS runners queue for hours, and Apple
-          # ships both slices so x86_64-apple-darwin builds natively here with
-          # no extra toolchain. Without this leg, packages/go/.lib/ never gets
-          # a macos-x86_64 dir even though binding.go's cgo LDFLAGS reference
-          # it, and the LiterLlm.csproj RuntimeIdentifiers/runtime.json.template
-          # both declare osx-x64 support that was never actually built.
-          - label: macos-x86_64
-            runner: macos-26
-            target: x86_64-apple-darwin
-            rid: osx-x64
           - label: windows-x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
@@ -1075,7 +1057,6 @@ jobs:
             ["linux-x86_64"]="x86_64-unknown-linux-gnu"
             ["linux-aarch64"]="aarch64-unknown-linux-gnu"
             ["macos-arm64"]="aarch64-apple-darwin"
-            ["macos-x86_64"]="x86_64-apple-darwin"
             ["windows-x86_64"]="x86_64-pc-windows-msvc"
             ["windows-arm64"]="aarch64-pc-windows-msvc"
           )
@@ -1228,7 +1209,7 @@ jobs:
     # loop and the per-RID pack loop. Keeping a single list is what stops the two
     # from drifting into "natives staged for a RID that never gets packed".
     env:
-      CSHARP_RIDS: linux-x64 linux-arm64 osx-arm64 osx-x64 win-x64 win-arm64
+      CSHARP_RIDS: linux-x64 linux-arm64 osx-arm64 win-x64 win-arm64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1484,7 +1465,6 @@ jobs:
               *-linux-x86_64)   lib_dir="linux-x86_64"   ;;
               *-linux-aarch64)  lib_dir="linux-aarch64"  ;;
               *-macos-arm64)    lib_dir="macos-arm64"    ;;
-              *-macos-x86_64)   lib_dir="macos-x86_64"   ;;
               *-windows-x86_64) lib_dir="windows-x86_64" ;;
               *)
                 echo "WARNING: unknown platform suffix on '$base', skipping"
@@ -2600,13 +2580,8 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             archive: zip
-          # ~keep Best-effort: the scarce macOS x64 and Windows arm64 runners must not block a release.
+          # ~keep Best-effort: the scarce Windows arm64 runner must not block a release.
           # The npm CLI proxy bundles whichever of these archives exist and downloads the rest.
-          - label: macos-x86_64
-            runner: macos-26-intel
-            target: x86_64-apple-darwin
-            archive: tar.gz
-            optional: true
           - label: windows-aarch64
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
@@ -3021,7 +2996,7 @@ jobs:
       matrix:
         include:
           - { os: macos-26, bottle_tag: arm64_tahoe, install_brew: false }
-          # ~keep The Intel macOS `sequoia` bottle is deliberately absent, not forgotten. From
+          # ~keep The Intel macOS `sequoia` bottle is absent because Intel macOS is dropped. From
           # 2026-09-01 Homebrew serves no `openssl@3` bottle for x86_64 macOS -- "We do not provide
           # support for this platform (as-of September 2026, announced August 2025)", after Apple
           # dropped Intel in macOS 27 -- so the bottle cannot build and no change here can fix it.

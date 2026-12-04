@@ -278,7 +278,7 @@ dotnet add package {{ package_name }}
 
 Pre-built binaries available for:
 
-- macOS (arm64, x64)
+- macOS (arm64)
 - Linux (x64)
 - Windows (x64)
 
@@ -306,7 +306,7 @@ Pre-built binaries available for:
 - API keys via environment variables or runtime configuration
   {% elif language == "swift" %}
 - **Swift 6.2+** with SwiftPM
-- Pre-built artifact bundle for macOS (arm64, x86_64), iOS, iOS Simulator
+- Pre-built artifact bundle for macOS (arm64), iOS, iOS Simulator
 - API keys via environment variables (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)
   {% elif language == "dart" %}
 - **Dart 3.13+** required

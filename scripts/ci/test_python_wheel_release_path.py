@@ -35,14 +35,18 @@ def workflow(name: str) -> dict:
     return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
 
 
-def test_release_builds_an_intel_macos_wheel_on_the_arm64_runner() -> None:
+def test_release_builds_no_intel_macos_wheel_and_one_arm64_macos_wheel() -> None:
     legs = {leg["label"]: leg for leg in wheel_job()["strategy"]["matrix"]["include"]}
-    intel = legs["macos-x86_64"]
-    assert intel["runner"] == "macos-26"
-    assert intel["cibw_archs_macos"] == "x86_64"
-    assert intel["wheel_macho_arch"] == "x86_64"
-    assert intel["wheel_platform"] == "macosx_15_0_x86_64"
-    assert "rustup target add x86_64-apple-darwin" in intel["before_build_macos"]
+    assert "macos-x86_64" not in legs
+    macosx_tags = [
+        leg["wheel_platform"] for leg in legs.values() if leg.get("wheel_platform", "").startswith("macosx_")
+    ]
+    assert macosx_tags == ["macosx_15_0_arm64"]
+    arm = legs["macos-arm64"]
+    assert arm["runner"] == "macos-26"
+    assert arm["cibw_archs_macos"] == "arm64"
+    assert arm["wheel_macho_arch"] == "arm64"
+    assert arm["wheel_platform"] == "macosx_15_0_arm64"
     build = next(step for step in wheel_job()["steps"] if "build-python-wheels" in step.get("uses", ""))
     assert "macosx_x86_64" not in build["with"]["cibw-skip"]
     assert "MACOSX_DEPLOYMENT_TARGET=15.0" in build["with"]["cibw-environment-macos"]
@@ -59,12 +63,11 @@ RELEASE_WHEEL_LEGS = {
     "linux-x86_64": ("ubuntu-latest", "auto", "manylinux.*_x86_64", None),
     "linux-aarch64": ("ubuntu-24.04-arm", "auto", "manylinux.*_aarch64", None),
     "macos-arm64": ("macos-26", "arm64", "macosx_15_0_arm64", "arm64"),
-    "macos-x86_64": ("macos-26", "x86_64", "macosx_15_0_x86_64", "x86_64"),
     "windows-x86_64": ("windows-latest", "auto", "win_amd64", None),
 }
 
 
-def test_release_job_builds_all_five_wheels_for_the_tag_and_uploads_them() -> None:
+def test_release_job_builds_all_four_wheels_for_the_tag_and_uploads_them() -> None:
     release = workflow("publish.yaml")["jobs"]["build-python-wheels"]
     assert release["uses"] == "./.github/workflows/python-wheels.yaml"
     assert release["needs"] == ["prepare", "registry-results"]
@@ -102,7 +105,6 @@ CONCRETE_TAGS = {
     "linux-x86_64": "manylinux_2_28_x86_64",
     "linux-aarch64": "manylinux_2_28_aarch64",
     "macos-arm64": "macosx_15_0_arm64",
-    "macos-x86_64": "macosx_15_0_x86_64",
     "windows-x86_64": "win_amd64",
 }
 
@@ -137,7 +139,7 @@ def run_check_step(leg: dict, wheel_dir: Path) -> subprocess.CompletedProcess[st
 
 
 def test_check_step_gives_each_leg_its_own_tag_and_architecture(tmp_path: Path) -> None:
-    """Drives the step the way the release runs it: each leg rejects every other leg's tag, the Intel leg arm64 code."""
+    """Drives the step the way the release runs it: each leg rejects every other leg's tag and wrong-architecture code."""
     legs = {leg["label"]: leg for leg in wheel_job()["strategy"]["matrix"]["include"]}
     assert set(legs) == set(CONCRETE_TAGS)
     for label, leg in legs.items():
@@ -311,11 +313,11 @@ def test_invariant_pypi_checks_every_file_against_the_release_version() -> None:
 
 
 def test_invariant_release_builds_one_wheel_per_tag_and_no_other() -> None:
-    """Five legs, five tags, each leg's tag pattern accepts its own tag and no other leg's."""
+    """Four legs, four tags, each leg's tag pattern accepts its own tag and no other leg's."""
     legs = wheel_job()["strategy"]["matrix"]["include"]
     labels = [leg["label"] for leg in legs]
     assert sorted(labels) == sorted(CONCRETE_TAGS)
-    optional = {"wheel_macho_arch", "before_build_macos"}
+    optional = {"wheel_macho_arch"}
     for leg in legs:
         assert (
             {"label", "runner", "cibw_archs_macos", "wheel_platform"}
@@ -466,9 +468,6 @@ def pinned_steps(steps: list[dict]) -> list[dict]:
 
 
 DEFAULT_MACOS_BEFORE_BUILD = "pip install maturin uv && source ~/.cargo/env"
-MACOS_BEFORE_BUILD = {
-    "macos-x86_64": DEFAULT_MACOS_BEFORE_BUILD + " && rustup target add x86_64-apple-darwin",
-}
 WHEEL_BUILD_INPUTS = {
     "package-dir": "packages/python",
     "cibw-build": "cp311-*",
@@ -493,7 +492,7 @@ def expected_leg(label: str) -> dict:
                 "uses": "xberg-io/actions/build-python-wheels@vN",
                 "with": {
                     **WHEEL_BUILD_INPUTS,
-                    "cibw-before-build-macos": MACOS_BEFORE_BUILD.get(label, DEFAULT_MACOS_BEFORE_BUILD),
+                    "cibw-before-build-macos": DEFAULT_MACOS_BEFORE_BUILD,
                 },
             },
             {
@@ -799,10 +798,10 @@ def test_each_leg_runs_on_the_runner_its_wheel_is_built_for() -> None:
 
 
 def test_every_macos_leg_builds_with_maturin_and_cargo_on_its_path() -> None:
-    """The arm64 leg takes the default before-build command, the Intel leg its own; both need cargo's environment."""
+    """The arm64 leg's before-build command needs maturin and cargo's environment."""
     build = next(s for s in wheel_job()["steps"] if "build-python-wheels" in s.get("uses", ""))["with"]
     macos = [leg for leg in wheel_job()["strategy"]["matrix"]["include"] if leg["label"].startswith("macos-")]
-    assert len(macos) == 2
+    assert len(macos) == 1
     for leg in macos:
         command = resolve(build["cibw-before-build-macos"], matrix_context(leg))
         parts = [part.strip() for part in str(command).split("&&")]
