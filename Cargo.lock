@@ -1724,9 +1724,9 @@ dependencies = [
 
 [[package]]
 name = "ext-php-rs"
-version = "0.16.5"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1d72e0a34c9c88383f784dc538404d5ed1b3a3451245fe7a3c05b78a859c8f1"
+checksum = "05c899bc948194e65460f6cd14d6e33d13d1b0a27fe364b66f21aa606f0957b7"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -1757,9 +1757,9 @@ dependencies = [
 
 [[package]]
 name = "ext-php-rs-derive"
-version = "0.12.5"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28870f7a35eada8b2571d2db76dda8d8ab786c9d645282cb8a8a6c9d9fd4855"
+checksum = "538a8f7328e06cce93908fc9741f8bd4165cb8b5cc3aa4f85d3cb553a83fcf16"
 dependencies = [
  "convert_case",
  "darling 0.24.1",
@@ -2939,7 +2939,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -3005,7 +3005,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-catalog-gen"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "clap",
  "hex",
@@ -3022,7 +3022,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-cli"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "arc-swap",
  "axum",
@@ -3047,7 +3047,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-dart"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "flutter_rust_bridge",
  "futures-util",
@@ -3059,7 +3059,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-ffi"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "cbindgen",
  "futures-util",
@@ -3072,7 +3072,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-jni"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3085,7 +3085,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-node"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "futures-util",
  "liter-llm",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-php"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "ext-php-rs",
  "futures-util",
@@ -3110,7 +3110,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-proxy"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "ahash",
  "arc-swap",
@@ -3159,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-py"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "futures",
  "liter-llm",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-swift"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "futures-util",
  "libc",
@@ -3187,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "liter-llm-wasm"
-version = "2.8.1"
+version = "2.9.0"
 dependencies = [
  "futures",
  "futures-util",

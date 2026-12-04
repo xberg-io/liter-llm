@@ -7,9 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** the generated Swift bindings make a DTO whose required field has no Swift stored-property form an opaque `RustBridge` typealias instead of a struct that omits the field: `CacheConfig`, `CreateResponseRequest`, `DecodedDataUrl`, `JsonSchemaFormat`, `RateLimitConfig`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool` and `ResponseFormat` are now `RustBridge` classes, and `ResponseObject.output()` returns typed `ResponseOutputItem` values instead of JSON strings. Construct and read these through the `RustBridge` type; the previous Swift struct initializers are gone (alef 0.134.0).
+- alef 0.134.0: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
+- Sync the model catalog from models.dev (#634).
+
 ### Removed
 
-- **Breaking:** Intel macOS (`x86_64-apple-darwin`) is no longer built or published. The last x86_64 macOS ONNX Runtime is 1.23.2 and the org moves to ORT 1.24 or newer. The `macosx_15_0_x86_64` Python wheel, the `darwin-x64` npm binding, the `osx-x64` NuGet runtime, the `macos-x86_64` Go native library and the macOS x86_64 CLI archive are gone, and the CLI npm and PyPI proxies fail with a clear error on an Intel macOS host. Apple Silicon (arm64) builds stay.
+- **Breaking:** Intel macOS (`x86_64-apple-darwin`) is no longer built or published. The last x86_64 macOS ONNX Runtime is 1.23.2 and the org moves to ORT 1.24 or newer. The `macosx_15_0_x86_64` Python wheel, the `darwin-x64` npm binding, the `osx-x64` NuGet runtime, the `macos-x86_64` Go native library and the macOS x86_64 CLI archive are gone, the generated Go `cmd/setup` tool and Dart loader refuse an Intel macOS host, and the CLI npm and PyPI proxies fail with a clear error. Apple Silicon (arm64) builds stay.
+
+### Fixed
+
+- Ollama: a tool result resolves its `tool_name` from the most recent assistant turn that used that call id, so a synthetic id reused across turns no longer maps the tool result to the earlier tool (#633).
 
 ## [2.8.1] - 2026-12-03
 
