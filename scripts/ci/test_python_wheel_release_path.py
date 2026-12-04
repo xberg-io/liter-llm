@@ -139,7 +139,7 @@ def run_check_step(leg: dict, wheel_dir: Path) -> subprocess.CompletedProcess[st
 
 
 def test_check_step_gives_each_leg_its_own_tag_and_architecture(tmp_path: Path) -> None:
-    """Drives the step the way the release runs it: each leg rejects every other leg's tag, the Intel leg arm64 code."""
+    """Drives the step the way the release runs it: each leg rejects every other leg's tag and wrong-architecture code."""
     legs = {leg["label"]: leg for leg in wheel_job()["strategy"]["matrix"]["include"]}
     assert set(legs) == set(CONCRETE_TAGS)
     for label, leg in legs.items():
