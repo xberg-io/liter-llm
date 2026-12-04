@@ -437,9 +437,10 @@ fn native_messages(messages: Vec<Value>) -> Result<Vec<Value>> {
             }
             native.insert("tool_calls".into(), Value::Array(native_calls));
         }
+        // Synthetic call IDs can repeat across assistant turns.
         if role == "tool"
             && let Some(id) = message.get("tool_call_id").and_then(Value::as_str)
-            && let Some((_, name)) = tool_names.iter().find(|(known, _)| known == id)
+            && let Some((_, name)) = tool_names.iter().rev().find(|(known, _)| known == id)
         {
             native.insert("tool_name".into(), json!(name));
         }
