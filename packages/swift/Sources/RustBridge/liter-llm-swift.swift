@@ -9427,7 +9427,7 @@ extension ResponseObjectRef {
         RustString(ptr: __swift_bridge__$ResponseObject$status(ptr))
     }
 
-    public func __alef_owned_vec_output() -> RustVec<ResponseOutputItem> {
+    public func __alef_owned_vec_output() -> RustVec<RustString> {
         RustVec(ptr: __swift_bridge__$ResponseObject$output(ptr))
     }
 

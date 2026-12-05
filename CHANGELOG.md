@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.9.0] - 2026-12-04
+## [2.9.0] - 2026-12-05
 
 ### Changed
 
-- **Breaking:** the generated Swift bindings make a DTO whose required field has no Swift stored-property form an opaque `RustBridge` typealias instead of a struct that omits the field: `CacheConfig`, `CreateResponseRequest`, `DecodedDataUrl`, `JsonSchemaFormat`, `RateLimitConfig`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool` and `ResponseFormat` are now `RustBridge` classes, and `ResponseObject.output()` returns typed `ResponseOutputItem` values instead of JSON strings. Construct and read these through the `RustBridge` type; the previous Swift struct initializers are gone (alef 0.134.0).
-- alef 0.134.0: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
+- alef 0.134.2: a bare `serde_json::Value` field in the Swift bindings is exposed as the Codable `JSONValue` type instead of being omitted, so request and response fields such as `prediction`, `audio`, `web_search_options`, `extra_body` and a JSON-schema `schema` are settable and readable. `ResponseFormat`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool`, `CreateResponseRequest` and `JsonSchemaFormat` are first-class Codable structs/enums, with `ResponseObject.output` typed as `[ResponseOutputItem]`.
+- alef 0.134.2: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
 - Sync the model catalog from models.dev (#634).
 
 ### Removed
