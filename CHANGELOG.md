@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- alef 0.134.2: a bare `serde_json::Value` field in the Swift bindings is exposed as the Codable `JSONValue` type instead of being omitted, so request and response fields such as `prediction`, `audio`, `web_search_options`, `extra_body` and a JSON-schema `schema` are settable and readable. `ResponseFormat`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool`, `CreateResponseRequest` and `JsonSchemaFormat` are first-class Codable structs/enums, with `ResponseObject.output` typed as `[ResponseOutputItem]`.
-- alef 0.134.2: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
+- alef 0.134.3: a bare `serde_json::Value` field in the Swift bindings is exposed as the Codable `JSONValue` type instead of being omitted, so request and response fields such as `prediction`, `audio`, `web_search_options`, `extra_body` and a JSON-schema `schema` are settable and readable. `ResponseFormat`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool`, `CreateResponseRequest` and `JsonSchemaFormat` are first-class Codable structs/enums, with `ResponseObject.output` typed as `[ResponseOutputItem]`.
+- alef 0.134.3: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
 - Sync the model catalog from models.dev (#634).
 
 ### Removed
