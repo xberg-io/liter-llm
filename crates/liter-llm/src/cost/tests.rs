@@ -752,6 +752,24 @@ fn should_resolve_gemini_routing_prefixes_to_their_catalog_provider() {
     assert_eq!(lookup_in(&models, "unknown/gemini-test").map(|(key, _)| key), None);
 }
 
+/// A Gemini model the catalog lists under `google` but not under
+/// `google-vertex` still resolves through the Vertex routing prefixes, so a
+/// Vertex-routed request is priced rather than reported as unknown.
+#[test]
+fn vertex_routing_prefix_falls_back_to_google_when_vertex_row_is_absent() {
+    let google = ModelPricing {
+        input_cost_per_token: 1.0,
+        ..Default::default()
+    };
+    let models = HashMap::from([("google/gemini-test".to_owned(), google)]);
+    for prefix in ["vertex_ai", "google-vertex"] {
+        let requested = format!("{prefix}/gemini-test");
+        let (key, pricing) = lookup_in(&models, &requested).expect("vertex routing falls back to the google row");
+        assert_eq!(key, "google/gemini-test");
+        assert_eq!(pricing.input_cost_per_token, 1.0);
+    }
+}
+
 #[test]
 fn should_prefer_exact_catalog_key_over_google_routing_alias() {
     let exact = ModelPricing {

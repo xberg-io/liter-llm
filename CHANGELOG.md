@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Ollama: a tool result resolves its `tool_name` from the most recent assistant turn that used that call id, so a synthetic id reused across turns no longer maps the tool result to the earlier tool (#633).
+- A Gemini model the catalog lists under `google` but not under `google-vertex` is priced from the Google row when requested through the `vertex_ai` or `google-vertex` routing prefix, instead of reporting an unknown cost.
 
 ## [2.8.1] - 2026-12-03
 

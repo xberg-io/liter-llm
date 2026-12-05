@@ -733,6 +733,13 @@ fn lookup_in<'a>(models: &'a HashMap<String, ModelPricing>, model: &str) -> Opti
         if provider != prefix {
             return lookup_in(models, &format!("{provider}/{model_id}"));
         }
+        // ~keep Vertex AI prices Gemini like Google AI Studio, but the catalog
+        // ~keep can list a model under `google` and not `google-vertex`.
+        if provider == "google-vertex"
+            && let Some(hit) = lookup_in(models, &format!("google/{model_id}"))
+        {
+            return Some(hit);
+        }
     }
 
     None
