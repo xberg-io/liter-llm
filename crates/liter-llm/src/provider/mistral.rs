@@ -64,6 +64,15 @@ impl Provider for MistralProvider {
             for param in UNSUPPORTED_PARAMS {
                 obj.remove(*param);
             }
+
+            // Mistral names these `max_tokens` and `random_seed`. An explicit `max_tokens`
+            // is kept over `max_completion_tokens`.
+            if let Some(v) = obj.remove("max_completion_tokens") {
+                obj.entry("max_tokens").or_insert(v);
+            }
+            if let Some(v) = obj.remove("seed") {
+                obj.entry("random_seed").or_insert(v);
+            }
         }
         Ok(())
     }
@@ -134,6 +143,31 @@ mod tests {
         });
         provider.transform_request(&mut body).expect("transform should succeed");
         assert_eq!(body["tool_choice"], "any");
+    }
+
+    #[test]
+    fn transform_request_renames_max_completion_tokens_and_seed() {
+        let provider = MistralProvider;
+        let mut body = json!({
+            "model": "mistral-large-latest",
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_completion_tokens": 64,
+            "seed": 7
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["max_tokens"], 64);
+        assert_eq!(body["random_seed"], 7);
+        assert!(body.get("max_completion_tokens").is_none());
+        assert!(body.get("seed").is_none());
+    }
+
+    #[test]
+    fn transform_request_keeps_explicit_max_tokens() {
+        let provider = MistralProvider;
+        let mut body = json!({"model": "m", "messages": [], "max_tokens": 5, "max_completion_tokens": 9});
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["max_tokens"], 5);
+        assert!(body.get("max_completion_tokens").is_none());
     }
 
     /// Revert line: drop the `ensure_text_only_tool_results` call from
