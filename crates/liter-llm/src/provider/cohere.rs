@@ -614,7 +614,7 @@ fn cohere_message_end_chunk(event: &Value) -> ChatCompletionChunk {
 
 fn normalize_cohere_response_finish_reason(body: &Value) -> &str {
     match body.get("finish_reason").and_then(Value::as_str).unwrap_or("COMPLETE") {
-        "COMPLETE" => "stop",
+        "COMPLETE" | "STOP_SEQUENCE" => "stop",
         "MAX_TOKENS" => "length",
         "TOOL_CALL" => "tool_calls",
         other => other,
@@ -646,7 +646,7 @@ fn cohere_stream_chunk(
 /// Map Cohere finish reason strings to OpenAI-compatible `FinishReason`.
 fn map_cohere_finish_reason(reason: &str) -> FinishReason {
     match reason {
-        "COMPLETE" => FinishReason::Stop,
+        "COMPLETE" | "STOP_SEQUENCE" => FinishReason::Stop,
         "MAX_TOKENS" => FinishReason::Length,
         "TOOL_CALL" => FinishReason::ToolCalls,
         _ => FinishReason::Other,
@@ -1017,6 +1017,7 @@ mod tests {
             ("COMPLETE", "stop"),
             ("MAX_TOKENS", "length"),
             ("TOOL_CALL", "tool_calls"),
+            ("STOP_SEQUENCE", "stop"),
         ] {
             let mut body = real_cohere_response(raw, json!([{"type": "text", "text": "hi"}]));
             provider
@@ -1427,9 +1428,21 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_stream_event_message_end_unknown_finish_reason() {
+    fn test_parse_stream_event_message_end_stop_sequence_maps_to_stop() {
         let provider = CohereProvider;
         let event = r#"{"delta":{"finish_reason":"STOP_SEQUENCE"},"type":"message-end"}"#;
+        let chunk = provider
+            .parse_stream_event(event)
+            .expect("should parse")
+            .expect("should return Some");
+
+        assert_eq!(chunk.choices[0].finish_reason, Some(FinishReason::Stop));
+    }
+
+    #[test]
+    fn test_parse_stream_event_message_end_unknown_finish_reason() {
+        let provider = CohereProvider;
+        let event = r#"{"delta":{"finish_reason":"SOMETHING_NEW"},"type":"message-end"}"#;
         let chunk = provider
             .parse_stream_event(event)
             .expect("should parse")
