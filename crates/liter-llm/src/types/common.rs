@@ -1391,6 +1391,17 @@ mod tests {
             CacheTtl::FiveMinutes
         );
     }
+
+    #[test]
+    fn prompt_tokens_details_accepts_openai_cache_write_tokens() {
+        // OpenAI (GPT-5.6+) and OpenRouter report prompt-cache writes as
+        // `cache_write_tokens`; they must land in `cache_creation_tokens`
+        // so cost calculation can bill them.
+        let details: PromptTokensDetails = serde_json::from_str(r#"{"cached_tokens":100,"cache_write_tokens":400}"#)
+            .expect("the OpenAI cache-write key should load");
+        assert_eq!(details.cached_tokens, 100);
+        assert_eq!(details.cache_creation_tokens, 400);
+    }
 }
 
 /// The type discriminator for tool/tool-call objects.
@@ -1800,7 +1811,8 @@ pub struct PromptTokensDetails {
     #[serde(default)]
     pub cached_tokens: u64,
     /// Tokens written to the provider prompt cache. Defaults to 0 when absent.
-    #[serde(default)]
+    /// Also accepts `cache_write_tokens`, the key used by OpenAI and OpenRouter.
+    #[serde(default, alias = "cache_write_tokens")]
     pub cache_creation_tokens: u64,
     /// Audio input tokens present in the prompt. Defaults to 0 when absent.
     #[serde(default)]
