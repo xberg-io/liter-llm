@@ -1500,6 +1500,27 @@ mod tests {
         assert_eq!(details.cached_tokens, 100);
         assert_eq!(details.cache_creation_tokens, 400);
     }
+
+    #[test]
+    fn usage_accepts_null_token_counts() {
+        // Some OpenAI-compatible providers send explicit `null` for counters
+        // they do not track; these must load as 0 instead of failing the
+        // whole response.
+        let usage: Usage = serde_json::from_str(
+            r#"{"prompt_tokens":null,"completion_tokens":5,"total_tokens":null,
+                "prompt_tokens_details":{"cached_tokens":null,"audio_tokens":null,"cache_creation_tokens":null},
+                "completion_tokens_details":{"reasoning_tokens":null}}"#,
+        )
+        .expect("null token counts should load as 0");
+        assert_eq!(usage.prompt_tokens, 0);
+        assert_eq!(usage.completion_tokens, 5);
+        assert_eq!(usage.total_tokens, 0);
+        assert_eq!(usage.prompt_tokens_details, Some(PromptTokensDetails::default()));
+        assert_eq!(
+            usage.completion_tokens_details,
+            Some(CompletionTokensDetails::default())
+        );
+    }
 }
 
 /// The type discriminator for tool/tool-call objects.
@@ -1874,17 +1895,28 @@ impl JsonSchemaFormat {
     }
 }
 
+/// Deserialize a token counter, treating an explicit JSON `null` as 0.
+///
+/// `#[serde(default)]` only covers an absent key; some providers send `null`
+/// for counters they do not track.
+fn u64_or_null<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<u64>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 /// Token-usage accounting returned by the provider on each completion / embedding call.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     /// Prompt tokens used. Defaults to 0 when absent (some providers omit this).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub prompt_tokens: u64,
     /// Completion tokens used. Defaults to 0 when absent (e.g. embedding responses).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub completion_tokens: u64,
     /// Total tokens used. Defaults to 0 when absent (some providers omit this).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub total_tokens: u64,
     /// Breakdown of tokens used in the prompt, including cached tokens served
     /// at the provider's discounted cache-read rate. Absent when the provider
@@ -1906,14 +1938,14 @@ pub struct Usage {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromptTokensDetails {
     /// Cached tokens present in the prompt. Defaults to 0 when absent.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub cached_tokens: u64,
     /// Tokens written to the provider prompt cache. Defaults to 0 when absent.
     /// Also accepts `cache_write_tokens`, the key used by OpenAI and OpenRouter.
-    #[serde(default, alias = "cache_write_tokens")]
+    #[serde(default, alias = "cache_write_tokens", deserialize_with = "u64_or_null")]
     pub cache_creation_tokens: u64,
     /// Audio input tokens present in the prompt. Defaults to 0 when absent.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub audio_tokens: u64,
 }
 
@@ -1924,7 +1956,7 @@ pub struct PromptTokensDetails {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompletionTokensDetails {
     /// Reasoning or thinking tokens present in the completion. Defaults to 0 when absent.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "u64_or_null")]
     pub reasoning_tokens: u64,
 }
 
