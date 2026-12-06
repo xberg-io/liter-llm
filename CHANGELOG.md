@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - alef 0.134.3: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
 - alef 0.134.15: a Ruby `chat_stream` and its `next_chunk` polls release the GVL while they wait, so only the yield to the block holds it and a slow stream no longer stalls every other Ruby thread.
 - alef 0.134.16: a sync visitor callback invoked from a Ruby thread that released the GVL re-acquires it on that same thread instead of serialising through one background dispatcher, which preserves `Thread.current` and lets concurrent callbacks run.
+- alef 0.134.17: a Ruby options-field visitor bridge releases the GVL around its core call and re-acquires it per callback, so a conversion with a visitor no longer holds the GVL for its whole duration; generated Python DTO methods and zero-argument static methods now detach their core call, so the injected `py` handle is used and `clippy::redundant_closure` no longer fires.
 - Sync the model catalog from models.dev (#634).
 
 ### Removed
