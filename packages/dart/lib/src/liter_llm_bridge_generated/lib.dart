@@ -4703,6 +4703,7 @@ class PromptTokensDetails {
   final BigInt cachedTokens;
 
   /// Tokens written to the provider prompt cache. Defaults to 0 when absent.
+  /// Also accepts `cache_write_tokens`, the key used by OpenAI and OpenRouter.
   final BigInt cacheCreationTokens;
 
   /// Audio input tokens present in the prompt. Defaults to 0 when absent.
