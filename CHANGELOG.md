@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.9.0] - 2026-12-05
+## [2.9.0] - 2026-12-06
 
 ### Changed
 
@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - alef 0.134.3: a bare `serde_json::Value` field in the Swift bindings is exposed as the Codable `JSONValue` type instead of being omitted, so request and response fields such as `prediction`, `audio`, `web_search_options`, `extra_body` and a JSON-schema `schema` are settable and readable. `ResponseFormat`, `ResponseObject`, `ResponseOutputItem`, `ResponseTool`, `CreateResponseRequest` and `JsonSchemaFormat` are first-class Codable structs/enums, with `ResponseObject.output` typed as `[ResponseOutputItem]`.
 - alef 0.134.4: a `#[serde(flatten)] serde_json::Value` Swift field carries the sibling keys the struct does not name, so `ResponseTool` and `ResponseOutputItem` decode and re-encode the payloads the Rust client actually produces instead of throwing `keyNotFound` for a `config` key.
 - alef 0.134.3: generated PHP bindings decode `#[php_class]` values through `ClassRef<T>` and the PHP crate requires ext-php-rs 0.17, because 0.17 removed the `impl FromZval for &T` the generated vector decoders used.
+- alef 0.134.15: a Ruby `chat_stream` and its `next_chunk` polls release the GVL while they wait, so only the yield to the block holds it and a slow stream no longer stalls every other Ruby thread.
+- alef 0.134.16: a sync visitor callback invoked from a Ruby thread that released the GVL re-acquires it on that same thread instead of serialising through one background dispatcher, which preserves `Thread.current` and lets concurrent callbacks run.
 - Sync the model catalog from models.dev (#634).
 
 ### Removed
