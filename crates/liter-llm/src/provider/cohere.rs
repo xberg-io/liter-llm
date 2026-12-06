@@ -136,6 +136,16 @@ impl Provider for CohereProvider {
             if let Some(v) = obj.remove("max_completion_tokens") {
                 obj.entry("max_tokens").or_insert(v);
             }
+            // Cohere's v2 `/chat` names the stop parameter `stop_sequences` (an array);
+            // a verbatim `stop` is not a recognised field and is silently ignored.
+            if let Some(stop) = obj.remove("stop") {
+                let sequences = match stop {
+                    Value::String(s) => Value::Array(vec![Value::String(s)]),
+                    arr @ Value::Array(_) => arr,
+                    _ => Value::Array(Vec::new()),
+                };
+                obj.insert("stop_sequences".to_owned(), sequences);
+            }
         }
         Ok(())
     }
@@ -905,6 +915,30 @@ mod tests {
     // parameter is named `p` (min 0.01, max 0.99), verified against
     // docs.cohere.com/reference/chat. Forwarding `top_p` verbatim meant the value was
     // silently dropped, never reaching Cohere as a recognised field at any value.
+
+    #[test]
+    fn transform_request_renames_stop_to_stop_sequences() {
+        // Delete the `obj.remove("stop")` block in `CohereProvider::transform_request`
+        // to make this fail: `stop` would be forwarded verbatim and Cohere ignores it.
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stop": "END"
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["stop_sequences"], json!(["END"]));
+        assert!(body.get("stop").is_none());
+
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stop": ["a", "b"]
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["stop_sequences"], json!(["a", "b"]));
+        assert!(body.get("stop").is_none());
+    }
 
     #[test]
     fn transform_request_renames_top_p_to_cohere_p() {
