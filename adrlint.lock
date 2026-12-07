@@ -40,3 +40,8 @@ blake3 = "e3d960a10d883652eac3f429994da6c7f7166fddaf5bde9f21373ddf38f60593"
 number = 7
 status = "accepted"
 blake3 = "7b3ee298b678416829b6bcf8bd2522bc76a35ce87bea7079c57f6031938bcd58"
+
+[adrs."adrs/0008-scope-the-3-0-0-breaking-set.md"]
+number = 8
+status = "accepted"
+blake3 = "5a3df520980acad101cb7836de56c67a75e8f212765e2c992aba655fd2c539a9"

@@ -19,3 +19,5 @@ change as a new record.
 | [0004](https://github.com/xberg-io/liter-llm/blob/main/adrs/0004-proxy-server-and-mcp-tools-in-their-own-crate.md) | Proxy server and MCP tools in their own crate | accepted | 2026-03-29 |
 | [0005](https://github.com/xberg-io/liter-llm/blob/main/adrs/0005-separate-native-and-webassembly-http-features.md) | Separate native and WebAssembly HTTP features | accepted | 2026-04-20 |
 | [0006](https://github.com/xberg-io/liter-llm/blob/main/adrs/0006-model-catalog-generated-from-models-dev.md) | Model catalog generated from models.dev | accepted | 2026-07-19 |
+| [0007](https://github.com/xberg-io/liter-llm/blob/main/adrs/0007-ship-the-2-8-api-breaks-as-a-documented-minor-release.md) | Ship the 2.8 API breaks as a documented minor release | accepted | 2026-12-01 |
+| [0008](https://github.com/xberg-io/liter-llm/blob/main/adrs/0008-scope-the-3-0-0-breaking-set.md) | Scope the 3.0.0 breaking set | accepted | 2026-12-07 |
