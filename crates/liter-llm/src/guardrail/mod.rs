@@ -16,8 +16,7 @@
 //! No vendor-specific guardrails (Presidio, Lakera, Bedrock Guardrails) ship
 //! in this module. Users plug their own implementations via the [`Guardrail`]
 //! trait into a local [`GuardrailRegistry`], which
-//! `tower::guardrail::GuardrailLayer::with_registry` enforces. The
-//! process-global registry functions are deprecated.
+//! `tower::guardrail::GuardrailLayer::with_registry` enforces.
 //!
 //! # Example
 //!

@@ -50,11 +50,11 @@ native-http = [
   # ~keep feature activations for absent target-conditional deps.
   "dep:rustls",
   "dep:tokio",
-  "dep:tokio-util",
   "dep:memchr",
   "dep:gcp_auth",
   "dep:ipnet",
   "dep:async-trait",
+  "dep:tokio-util",
 ]
 
 wasm-http = ["dep:reqwest", "dep:memchr", "dep:gloo-timers", "dep:ipnet", "dep:async-trait"]
@@ -93,10 +93,6 @@ copilot-auth = ["native-http"]
 
 vertex-auth = ["native-http", "dep:jsonwebtoken"]
 
-# ~keep Back-compat alias: native-http already pulls in gcp_auth, so the ADC
-# ~keep provider is reachable whenever native-http is on.
-vertex-adc = ["native-http"]
-
 bedrock-auth = ["native-http"]
 
 # ~keep The default AWS credential chain reads local profile and SSO files and
@@ -104,11 +100,7 @@ bedrock-auth = ["native-http"]
 # ~keep part of `bedrock`.
 bedrock-credentials = ["native-http", "bedrock", "bedrock-auth", "tokio/process"]
 
-http3 = ["native-http"]
-
 tokenizer = ["dep:tokenizers"]
-
-lite = ["native-http"]
 
 full = [
   "native-http",
@@ -119,7 +111,6 @@ full = [
   "azure-auth",
   "copilot-auth",
   "vertex-auth",
-  "vertex-adc",
   "bedrock-auth",
   "bedrock-credentials",
   "opendal-cache",

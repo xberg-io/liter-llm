@@ -149,7 +149,9 @@ async fn deny_private_refuses_a_loopback_base_url_with_a_supplied_client() {
     }
 
     set_outbound_policy(OutboundPolicy::DenyPrivate);
-    let supplied_client = client_with(ClientConfigBuilder::new("test-key").http_client(reqwest::Client::new()));
+    let supplied_client = client_with(ClientConfigBuilder::new("test-key").http_transport(Arc::new(
+        crate::http::transport::ReqwestTransport::new(reqwest::Client::new()),
+    )));
     let reqwest_error = supplied_client
         .chat(chat_request())
         .await
@@ -279,7 +281,7 @@ async fn a_supplied_reqwest_client_carries_unary_and_streaming_calls() {
     let config = ClientConfigBuilder::new("test-key")
         .base_url(base_url)
         .load_env(false)
-        .http_client(supplied)
+        .http_transport(Arc::new(crate::http::transport::ReqwestTransport::new(supplied)))
         .build();
     let client = DefaultClient::new(config, Some("gpt-4o-mini")).expect("client construction");
 

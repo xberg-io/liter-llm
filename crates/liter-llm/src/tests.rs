@@ -2400,3 +2400,33 @@ mod content_part_root_reexport_tests {
         assert!(matches!(part, RealtimeContentPart::Text { .. }));
     }
 }
+
+mod removed_surface_tests {
+    /// Features deleted in 3.0 must not come back into the manifest unnoticed.
+    #[test]
+    fn removed_cargo_features_are_absent() {
+        let manifest = include_str!("../Cargo.toml");
+        for feature in ["http3", "lite", "vertex-adc"] {
+            let declaration = format!("{feature} =");
+            assert!(
+                !manifest.lines().any(|line| line.trim_start().starts_with(&declaration)),
+                "`{feature}` was removed in 3.0"
+            );
+        }
+    }
+
+    /// The HTTP/3 knob was a documented no-op; its field and builder must stay gone.
+    #[test]
+    fn transport_config_has_no_http3_switch() {
+        let source = include_str!("http/transport.rs");
+        assert!(!source.contains("enable_http3"));
+        assert!(!source.contains("with_http3"));
+    }
+
+    /// `ProviderRegistry::complex_provider_names` output was never part of the documented catalog.
+    #[test]
+    fn provider_module_has_no_complex_provider_names_accessor() {
+        let source = include_str!("provider/mod.rs");
+        assert!(!source.contains("pub fn complex_provider_names"));
+    }
+}

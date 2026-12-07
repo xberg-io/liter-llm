@@ -230,7 +230,7 @@ pub struct ClientConfig {
     /// The transport that carries unary calls, when the caller supplied one.
     ///
     /// `None` builds the reqwest client this crate has always built. Set through
-    /// [`ClientConfigBuilder::http_client`] or [`ClientConfigBuilder::http_transport`].
+    /// [`ClientConfigBuilder::http_transport`].
     ///
     /// A supplied transport bypasses the guarded DNS resolver and the no-redirect policy the
     /// built client carries. URL validation still runs on every request, against the process-wide
@@ -797,34 +797,6 @@ impl ClientConfigBuilder {
     /// and protocol selection.
     pub fn transport(mut self, config: TransportConfig) -> Self {
         self.config.transport = config;
-        self
-    }
-
-    /// Send unary calls through `client` instead of the client the crate builds.
-    ///
-    /// The crate's TLS, proxy, redirect and DNS policy does not apply to a supplied client, so
-    /// configure those on `client` yourself. URL validation still runs on every request.
-    ///
-    /// A supplied unary client also carries streaming calls unless
-    /// [`http_stream_client`](Self::http_stream_client) supplies another one, so a single call
-    /// covers both.
-    ///
-    /// Taking a `reqwest::Client` makes reqwest's major version part of this crate's public API:
-    /// a major reqwest upgrade can require a change here.
-    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-    pub fn http_client(mut self, client: reqwest::Client) -> Self {
-        self.config.http_transport = Some(Arc::new(crate::http::transport::ReqwestTransport::new(client)));
-        self
-    }
-
-    /// Send streaming calls through `client` instead of the client the crate builds.
-    ///
-    /// Streaming calls need a read timeout rather than a whole-request deadline, which is why
-    /// the crate builds a second client; supply one here to keep that behavior with your own
-    /// client. See [`http_client`](Self::http_client) for what a supplied client bypasses.
-    #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-    pub fn http_stream_client(mut self, client: reqwest::Client) -> Self {
-        self.config.http_stream_transport = Some(Arc::new(crate::http::transport::ReqwestTransport::new(client)));
         self
     }
 

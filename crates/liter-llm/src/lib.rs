@@ -46,12 +46,6 @@ pub mod observability;
 pub mod provider;
 /// Unified Realtime API event schema and per-provider translator trait.
 pub mod realtime;
-/// Ingress/egress streaming pipeline with zero-copy passthrough optimisation.
-///
-/// Exposes [`streaming::IngressStream`], [`streaming::StreamPipeline`], and
-/// [`streaming::EgressStream`] for composing streaming request pipelines with
-/// optional per-chunk middleware and end-to-end cancellation.
-pub mod streaming;
 /// Generic multi-tenant primitives: [`tenant::TenantId`], [`tenant::TenantContext`],
 /// [`tenant::KeyResolver`], and [`tenant::InMemoryKeyResolver`].
 pub mod tenant;
@@ -121,7 +115,7 @@ pub use provider::custom::{
 };
 pub use provider::{
     AuthConfig, AuthType, ProviderAdapter, ProviderCapabilities, ProviderConfig, ProviderRegistry, RegisteredProvider,
-    StreamFormat, all_providers, capabilities, complex_provider_names, validate_tools,
+    StreamFormat, all_providers, capabilities, validate_tools,
 };
 #[cfg(feature = "tokenizer")]
 pub use tokenizer::{count_request_tokens, count_tokens};

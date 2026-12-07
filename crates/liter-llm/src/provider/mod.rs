@@ -1750,16 +1750,6 @@ pub fn all_providers() -> Result<&'static [ProviderConfig]> {
     Ok(&registry()?.configs)
 }
 
-/// Return the set of complex provider names.
-///
-/// Complex providers require custom auth/routing logic beyond simple bearer
-/// tokens (e.g. AWS Bedrock SigV4, Vertex AI OAuth2).
-///
-/// The returned reference points into the static registry — no allocation.
-pub fn complex_provider_names() -> Result<&'static HashSet<String>> {
-    Ok(&registry()?.complex_providers)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
