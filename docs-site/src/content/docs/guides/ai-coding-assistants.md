@@ -241,5 +241,5 @@ or set provider credentials.
 The local stdio MCP server trusts its harness by default and starts without provider keys.
 Configure provider keys before making provider-backed requests; a missing key produces a
 request error. HTTP MCP clients must still supply a master or virtual key. Use
-`liter-llm api` for the proxy and `liter-llm mcp` for the tool server. Chat and streaming are
+`liter-llm serve` for the proxy and `liter-llm mcp` for the tool server. Chat and streaming are
 SDK, proxy or MCP operations, rather than additional CLI subcommands.

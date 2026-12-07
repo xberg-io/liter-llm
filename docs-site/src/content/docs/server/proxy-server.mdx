@@ -14,14 +14,14 @@ Point any OpenAI SDK at the proxy URL and it works unchanged.
 Start the server against an auto-discovered `liter-llm-proxy.toml`:
 
 ```bash
-liter-llm api
+liter-llm serve
 ```
 
 Start with an explicit config and a master key from the environment:
 
 ```bash
 export LITER_LLM_MASTER_KEY="sk-proxy-master-$(openssl rand -hex 16)"
-liter-llm api --config ./liter-llm-proxy.toml
+liter-llm serve --config ./liter-llm-proxy.toml
 ```
 
 The default bind address is `0.0.0.0:4000`. Override with `--host` and `--port`.
@@ -62,13 +62,13 @@ CLI flags take precedence over config file values, which take precedence over de
 For local file reloads, pass both `--config` and `--watch`:
 
 ```bash
-liter-llm api --config ./liter-llm-proxy.toml --watch
+liter-llm serve --config ./liter-llm-proxy.toml --watch
 ```
 
 For distributed reloads, pass `--watch --etcd-endpoint <url>` and optionally `--etcd-key <key>`:
 
 ```bash
-liter-llm api --watch --etcd-endpoint http://127.0.0.1:2379 --etcd-key /liter-llm/config
+liter-llm serve --watch --etcd-endpoint http://127.0.0.1:2379 --etcd-key /liter-llm/config
 ```
 
 ## Endpoints

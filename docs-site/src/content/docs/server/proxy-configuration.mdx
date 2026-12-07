@@ -18,7 +18,7 @@ import { Content as Snip_toml_server_health } from "../../../handwritten-snippet
 import { Content as Snip_toml_server_cooldown } from "../../../handwritten-snippets/toml/server/cooldown.md";
 import { Content as Snip_toml_server_env_interpolation } from "../../../handwritten-snippets/toml/server/env_interpolation.md";
 
-The proxy loads a single TOML file named `liter-llm-proxy.toml`. Pass `--config <path>` to the `liter-llm api` command or place the file in the current working directory (or any parent) and the server will discover it automatically.
+The proxy loads a single TOML file named `liter-llm-proxy.toml`. Pass `--config <path>` to the `liter-llm serve` command or place the file in the current working directory (or any parent) and the server will discover it automatically.
 
 Every string value supports `${VAR_NAME}` environment variable interpolation. Unknown fields are rejected at parse time, so typos fail fast instead of silently being ignored.
 
@@ -303,7 +303,7 @@ If a `${` is missing its closing `}`, the proxy leaves the text as-is rather tha
 
 ## Hot reload
 
-Use `liter-llm api --config ./liter-llm-proxy.toml --watch` to reload a local file after saves. Use `liter-llm api --watch --etcd-endpoint http://127.0.0.1:2379 --etcd-key /liter-llm/config` to watch distributed config from etcd.
+Use `liter-llm serve --config ./liter-llm-proxy.toml --watch` to reload a local file after saves. Use `liter-llm serve --watch --etcd-endpoint http://127.0.0.1:2379 --etcd-key /liter-llm/config` to watch distributed config from etcd.
 
 ## Validation
 

@@ -175,7 +175,7 @@ Embed the proxy when you:
 - Want to emit usage events to a custom backend or observability system
 - Already have credential and storage infrastructure to wire in
 
-For standalone deployments, run `liter-llm api` as a separate binary.
+For standalone deployments, run `liter-llm serve` as a separate binary.
 
 ## Default behavior
 

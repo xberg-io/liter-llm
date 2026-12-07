@@ -124,7 +124,7 @@ Start the standalone proxy with a master key:
 
 ```bash
 export LITER_LLM_MASTER_KEY="sk-proxy-$(openssl rand -hex 16)"
-liter-llm api --config ./liter-llm-proxy.toml --master-key "$LITER_LLM_MASTER_KEY"
+liter-llm serve --config ./liter-llm-proxy.toml --master-key "$LITER_LLM_MASTER_KEY"
 ```
 
 ### Programmatic (Rust)
