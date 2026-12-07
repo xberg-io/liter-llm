@@ -8,7 +8,7 @@
 use serde_json::Value;
 use web_time::{SystemTime, UNIX_EPOCH};
 
-use super::{ContentPart, RealtimeEvent, RealtimeTranslator, ResponseStatus};
+use super::{RealtimeContentPart, RealtimeEvent, RealtimeTranslator, ResponseStatus};
 use crate::error::{LiterLlmError, Result};
 
 /// OpenAI Realtime API wire-format translator.
@@ -50,7 +50,7 @@ fn get_u32(obj: &Value, key: &str) -> Option<u32> {
     obj.get(key).and_then(|v| v.as_u64()).map(|n| n as u32)
 }
 
-fn parse_content_parts(raw: &Value) -> Vec<ContentPart> {
+fn parse_content_parts(raw: &Value) -> Vec<RealtimeContentPart> {
     let Some(arr) = raw.as_array() else {
         return vec![];
     };
@@ -60,11 +60,11 @@ fn parse_content_parts(raw: &Value) -> Vec<ContentPart> {
             match kind {
                 "text" | "input_text" => {
                     let text = item.get("text").and_then(|v| v.as_str()).unwrap_or("");
-                    Some(ContentPart::text(text))
+                    Some(RealtimeContentPart::text(text))
                 }
                 "audio" | "input_audio" => {
                     let base64 = item.get("audio").and_then(|v| v.as_str()).unwrap_or("");
-                    Some(ContentPart::audio(base64))
+                    Some(RealtimeContentPart::audio(base64))
                 }
                 "image_url" => {
                     let url = item
@@ -72,7 +72,7 @@ fn parse_content_parts(raw: &Value) -> Vec<ContentPart> {
                         .and_then(|u| u.get("url"))
                         .and_then(|v| v.as_str())
                         .unwrap_or("");
-                    Some(ContentPart::image_ref(url))
+                    Some(RealtimeContentPart::image_ref(url))
                 }
                 _ => None,
             }
@@ -275,11 +275,11 @@ impl RealtimeTranslator for OpenAiRealtimeTranslator {
                 let content_json: Vec<_> = content
                     .iter()
                     .map(|part| match part {
-                        ContentPart::Text { text } => json!({"type": "text", "text": text}),
-                        ContentPart::Audio { base64 } => {
+                        RealtimeContentPart::Text { text } => json!({"type": "text", "text": text}),
+                        RealtimeContentPart::Audio { base64 } => {
                             json!({"type": "audio", "audio": base64})
                         }
-                        ContentPart::ImageRef { url } => {
+                        RealtimeContentPart::ImageRef { url } => {
                             json!({"type": "image_url", "image_url": {"url": url}})
                         }
                     })

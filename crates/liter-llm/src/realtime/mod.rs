@@ -7,7 +7,7 @@
 //! - [`RealtimeEnvelope`] — wraps a [`RealtimeEvent`] with a per-frame `event_id`.
 //! - [`RealtimeTranslator`] — pluggable per-provider translation trait.  Implement
 //!   this to add a new provider without touching the proxy routing logic.
-//! - [`ContentPart`] — content variant used inside
+//! - [`RealtimeContentPart`] — content variant used inside
 //!   [`RealtimeEvent::ConversationItemCreated`].
 //! - [`ResponseStatus`] — terminal status for a completed realtime response.
 //!
@@ -41,7 +41,7 @@ use crate::error::Result;
 #[cfg_attr(alef, alef(skip))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ContentPart {
+pub enum RealtimeContentPart {
     /// A plain-text segment.
     Text {
         /// The text content.
@@ -59,7 +59,7 @@ pub enum ContentPart {
     },
 }
 
-impl ContentPart {
+impl RealtimeContentPart {
     /// Construct a text content part.
     pub fn text(content: impl Into<String>) -> Self {
         Self::Text { text: content.into() }
@@ -127,7 +127,7 @@ pub enum RealtimeEvent {
         /// The role of the message author (`"user"`, `"assistant"`, `"system"`).
         role: String,
         /// Content parts that make up the item.
-        content: Vec<ContentPart>,
+        content: Vec<RealtimeContentPart>,
     },
     /// A conversation item was deleted.
     ConversationItemDeleted {
@@ -372,9 +372,9 @@ mod tests {
 
     #[test]
     fn content_part_text_serialises_and_deserialises() {
-        let part = ContentPart::text("hello");
+        let part = RealtimeContentPart::text("hello");
         let json = serde_json::to_string(&part).unwrap();
-        let back: ContentPart = serde_json::from_str(&json).unwrap();
+        let back: RealtimeContentPart = serde_json::from_str(&json).unwrap();
         assert_eq!(back, part);
     }
 

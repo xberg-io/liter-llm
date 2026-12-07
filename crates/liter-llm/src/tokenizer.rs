@@ -229,7 +229,6 @@ pub fn count_request_tokens(model: &str, req: &ChatCompletionRequest) -> Result<
             },
             Message::Tool(m) => total += user_content_token_count(&m.content, &encode)?,
             Message::Developer(m) => total += encode(&m.content)?,
-            Message::Function(m) => total += encode(&m.content)?,
         }
     }
 

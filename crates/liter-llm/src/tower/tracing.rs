@@ -207,7 +207,6 @@ const fn finish_reason_name(reason: &FinishReason) -> &'static str {
         FinishReason::Length => "length",
         FinishReason::ToolCalls => "tool_calls",
         FinishReason::ContentFilter => "content_filter",
-        FinishReason::FunctionCall => "function_call",
         FinishReason::Other => "other",
     }
 }

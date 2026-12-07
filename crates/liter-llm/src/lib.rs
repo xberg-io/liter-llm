@@ -121,9 +121,10 @@ pub use provider::{
 pub use tokenizer::{count_request_tokens, count_tokens};
 pub use types::*;
 
-// ~keep Do not re-export `realtime::ContentPart`; it would shadow `types::ContentPart`.
-// ~keep Downstream callers rely on `liter_llm::ContentPart::ImageUrl`.
-pub use realtime::{OpenAiRealtimeTranslator, RealtimeEnvelope, RealtimeEvent, RealtimeTranslator, ResponseStatus};
+// ~keep `RealtimeContentPart` is namespaced so it never shadows `types::ContentPart`.
+pub use realtime::{
+    OpenAiRealtimeTranslator, RealtimeContentPart, RealtimeEnvelope, RealtimeEvent, RealtimeTranslator, ResponseStatus,
+};
 /// Tenant primitives re-exported at the crate root.
 ///
 /// Importers can write `liter_llm::TenantId` without spelling out the

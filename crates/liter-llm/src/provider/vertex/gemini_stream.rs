@@ -87,7 +87,6 @@ pub(crate) fn parse_gemini_stream_event(event_data: &str) -> Result<Option<ChatC
                 role: Some("assistant".to_owned()),
                 content,
                 tool_calls: stream_tool_calls,
-                function_call: None,
                 refusal: None,
                 reasoning_content,
                 thinking_blocks: None,

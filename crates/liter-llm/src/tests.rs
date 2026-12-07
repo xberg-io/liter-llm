@@ -183,7 +183,6 @@ mod serde_tests {
                 },
             }]),
             refusal: None,
-            function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
             ..Default::default()
@@ -282,29 +281,12 @@ mod serde_tests {
     }
 
     #[test]
-    fn function_message_round_trip() {
-        let msg = Message::Function(FunctionMessage {
-            content: r#"{"temperature": 72}"#.into(),
-            name: "get_weather".into(),
-        });
-        let json = serde_json::to_string(&msg).expect("serialization should not fail");
-        assert!(json.contains("\"role\":\"function\""));
-        let parsed: Message = serde_json::from_str(&json).expect("deserialization should not fail");
-        if let Message::Function(f) = parsed {
-            assert_eq!(f.name, "get_weather");
-        } else {
-            panic!("expected function message");
-        }
-    }
-
-    #[test]
     fn assistant_message_with_refusal() {
         let msg = Message::Assistant(AssistantMessage {
             content: None,
             name: None,
             tool_calls: None,
             refusal: Some("I cannot help with that.".into()),
-            function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
             ..Default::default()
@@ -317,15 +299,6 @@ mod serde_tests {
         } else {
             panic!("expected assistant message");
         }
-    }
-
-    #[test]
-    fn finish_reason_function_call_serde() {
-        let reason = FinishReason::FunctionCall;
-        let json = serde_json::to_string(&reason).expect("serialization should not fail");
-        assert_eq!(json, "\"function_call\"");
-        let parsed: FinishReason = serde_json::from_str(&json).expect("deserialization should not fail");
-        assert_eq!(parsed, FinishReason::FunctionCall);
     }
 
     #[test]
@@ -605,7 +578,6 @@ mod serde_tests {
             name: None,
             tool_calls: None,
             refusal: None,
-            function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
             ..Default::default()
@@ -2391,13 +2363,18 @@ mod content_part_root_reexport_tests {
         assert!(matches!(part, ContentPart::ImageUrl { .. }));
     }
 
-    /// The realtime variant is still accessible via its full module path.
+    /// The realtime variant has its own name and is exported at the crate root, so it
+    /// never shadows `types::ContentPart`.
     #[test]
-    fn realtime_content_part_accessible_via_module_path() {
-        use crate::realtime::ContentPart as RealtimeContentPart;
+    fn realtime_content_part_is_exported_under_its_own_name() {
+        use crate::RealtimeContentPart;
 
         let part = RealtimeContentPart::text("hello");
         assert!(matches!(part, RealtimeContentPart::Text { .. }));
+        assert!(matches!(
+            crate::realtime::RealtimeContentPart::text("hi"),
+            RealtimeContentPart::Text { .. }
+        ));
     }
 }
 
@@ -2450,5 +2427,43 @@ mod client_trait_tests {
         assert_send(future);
         let stream: BoxStream<'static, ()> = Box::pin(futures_util::stream::empty());
         assert_send(stream);
+    }
+}
+
+mod retired_function_call_tests {
+    use crate::types::{AssistantMessage, FinishReason, Message, StreamDelta};
+
+    /// `function_call` is retired: an assistant reply that still carries it parses,
+    /// and the key is dropped like any other field the type no longer declares.
+    #[test]
+    fn assistant_message_ignores_a_retired_function_call() {
+        let json = r#"{"role":"assistant","content":"hi","function_call":{"name":"f","arguments":"{}"}}"#;
+        let message: Message = serde_json::from_str(json).expect("the retired field is ignored");
+        let Message::Assistant(AssistantMessage { content, .. }) = message else {
+            panic!("expected an assistant message");
+        };
+        assert_eq!(content.and_then(|c| c.into_text()).as_deref(), Some("hi"));
+        let serialized = serde_json::to_value(Message::Assistant(AssistantMessage::default())).expect("serialize");
+        assert!(serialized.get("function_call").is_none());
+    }
+
+    #[test]
+    fn stream_delta_ignores_a_retired_function_call() {
+        let json = r#"{"content":"hi","function_call":{"name":"f","arguments":"{}"}}"#;
+        let delta: StreamDelta = serde_json::from_str(json).expect("the retired field is ignored");
+        assert_eq!(delta.content.as_deref(), Some("hi"));
+        assert!(
+            serde_json::to_value(&delta)
+                .expect("serialize")
+                .get("function_call")
+                .is_none()
+        );
+    }
+
+    /// The retired finish reason falls through to `Other` instead of failing the reply.
+    #[test]
+    fn retired_function_call_finish_reason_falls_through() {
+        let reason: FinishReason = serde_json::from_str("\"function_call\"").expect("unknown values still parse");
+        assert_eq!(reason, FinishReason::Other);
     }
 }

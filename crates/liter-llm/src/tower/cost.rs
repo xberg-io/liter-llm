@@ -504,7 +504,6 @@ mod tests {
                         name: None,
                         tool_calls: None,
                         refusal: None,
-                        function_call: None,
                         reasoning_content: None,
                         thinking_blocks: None,
                         thought_signatures: None,

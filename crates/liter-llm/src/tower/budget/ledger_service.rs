@@ -216,7 +216,6 @@ fn message_text_bytes(message: &Message) -> u64 {
         Message::Tool(m) => content_text_bytes(&m.content),
         Message::Assistant(m) => m.content.as_ref().map_or(0, assistant_text_bytes),
         Message::Developer(m) => m.content.len() as u64,
-        Message::Function(m) => m.content.len() as u64,
     }
 }
 

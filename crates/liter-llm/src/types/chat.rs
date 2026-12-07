@@ -44,9 +44,6 @@ pub enum FinishReason {
     Length,
     ToolCalls,
     ContentFilter,
-    /// Deprecated legacy finish reason; retained for API compatibility.
-    #[serde(rename = "function_call")]
-    FunctionCall,
     /// Catch-all for unknown finish reasons returned by non-OpenAI providers.
     ///
     /// Note: this intentionally does **not** carry the original string (e.g.
@@ -396,9 +393,6 @@ pub struct StreamDelta {
     /// Partial tool calls being streamed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<StreamToolCall>>,
-    /// Deprecated legacy function_call delta; retained for API compatibility.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub function_call: Option<StreamFunctionCall>,
     /// Partial refusal message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refusal: Option<String>,

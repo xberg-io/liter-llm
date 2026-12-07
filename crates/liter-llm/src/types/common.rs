@@ -16,9 +16,6 @@ pub enum Message {
     Tool(ToolMessage),
     #[serde(rename = "developer")]
     Developer(DeveloperMessage),
-    /// Deprecated legacy function-role message; retained for API compatibility.
-    #[serde(rename = "function")]
-    Function(FunctionMessage),
 }
 
 #[cfg_attr(alef, alef(skip))]
@@ -494,9 +491,6 @@ pub struct AssistantMessage {
     /// [`crate::Choice`] serialization restores it as `null`. ~keep
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refusal: Option<String>,
-    /// Deprecated legacy function_call field; retained for API compatibility.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub function_call: Option<FunctionCall>,
     /// Reasoning/thinking tokens returned by the provider, if any (e.g. DeepSeek R1, Qwen
     /// `reasoning_content`, or Anthropic extended thinking).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -667,13 +661,6 @@ pub struct DeveloperMessage {
     pub name: Option<String>,
 }
 
-/// Deprecated legacy function-role message body.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct FunctionMessage {
-    pub content: String,
-    pub name: String,
-}
-
 impl Message {
     /// Build a user message with multimodal content parts.
     ///
@@ -736,7 +723,6 @@ impl Message {
             name: None,
             tool_calls: None,
             refusal: None,
-            function_call: None,
             reasoning_content: None,
             thinking_blocks: None,
             ..Default::default()
