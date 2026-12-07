@@ -13,16 +13,16 @@ use secrecy::SecretString;
 const DRAIN_LOG_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Args)]
-pub struct ApiArgs {
+pub struct ServeArgs {
     /// Path to config file (default: auto-discover liter-llm-proxy.toml).
     #[arg(long, short)]
     pub config: Option<PathBuf>,
-    /// Override bind host.
-    #[arg(long, default_value = "0.0.0.0")]
-    pub host: String,
-    /// Override bind port.
-    #[arg(long, short, default_value_t = 4000)]
-    pub port: u16,
+    /// Override bind host (default: the config file's `[server] host`, else `0.0.0.0`).
+    #[arg(long)]
+    pub host: Option<String>,
+    /// Override bind port (default: the config file's `[server] port`, else `4000`).
+    #[arg(long, short)]
+    pub port: Option<u16>,
     /// Master API key (overrides config/env).
     ///
     /// Prefer the `LITER_LLM_MASTER_KEY` environment variable or the config file: a value passed
@@ -54,7 +54,7 @@ pub struct ApiArgs {
     pub etcd_key: String,
 }
 
-pub async fn run(args: ApiArgs) -> Result<(), String> {
+pub async fn run(args: ServeArgs) -> Result<(), String> {
     let filter = if args.debug { "debug" } else { "info" };
     // ~keep Hold the guard for the whole server so the OTLP providers flush on exit.
     let _telemetry_guard = crate::telemetry::init(filter);
@@ -65,8 +65,7 @@ pub async fn run(args: ApiArgs) -> Result<(), String> {
         ProxyConfig::discover()?.unwrap_or_default()
     };
 
-    config.server.host.clone_from(&args.host);
-    config.server.port = args.port;
+    apply_cli_overrides(&mut config, &args);
     if let Some(ref key) = args.master_key {
         config.general.master_key = Some(SecretString::from(key.clone()));
     }
@@ -99,6 +98,16 @@ pub async fn run(args: ApiArgs) -> Result<(), String> {
     coordinator.spawn_signal_handler();
 
     serve_until_shutdown(config, watch_mode, coordinator).await
+}
+
+/// Apply the flags that override the config file, leaving the file's value when unset.
+fn apply_cli_overrides(config: &mut ProxyConfig, args: &ServeArgs) {
+    if let Some(host) = &args.host {
+        config.server.host.clone_from(host);
+    }
+    if let Some(port) = args.port {
+        config.server.port = port;
+    }
 }
 
 /// Run the proxy until a shutdown signal arrives or the server stops by itself.
@@ -166,7 +175,7 @@ fn server_outcome(outcome: Result<Result<(), String>, tokio::task::JoinError>) -
 }
 
 /// Translate CLI flags into a [`WatchMode`].
-fn resolve_watch_mode(args: &ApiArgs) -> Result<WatchMode, String> {
+fn resolve_watch_mode(args: &ServeArgs) -> Result<WatchMode, String> {
     if !args.watch {
         return Ok(WatchMode::Off);
     }
@@ -269,5 +278,60 @@ api_key = "sk-test"
             message.contains("provider `snowflake` has no built-in route"),
             "{message}"
         );
+    }
+}
+
+#[cfg(test)]
+mod cli_override_tests {
+    use super::*;
+    use crate::commands::Command;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Cli {
+        #[command(subcommand)]
+        command: Command,
+    }
+
+    fn serve_args(argv: &[&str]) -> ServeArgs {
+        match Cli::try_parse_from(argv).expect("args parse").command {
+            Command::Serve(args) => args,
+            _ => panic!("expected the serve subcommand"),
+        }
+    }
+
+    fn configured() -> ProxyConfig {
+        let mut config = ProxyConfig::default();
+        config.server.host = "10.0.0.5".to_owned();
+        config.server.port = 4321;
+        config
+    }
+
+    #[test]
+    fn unset_host_and_port_leave_the_config_file_values_alone() {
+        let args = serve_args(&["liter-llm", "serve"]);
+        assert!(args.host.is_none());
+        assert!(args.port.is_none());
+
+        let mut config = configured();
+        apply_cli_overrides(&mut config, &args);
+        assert_eq!(config.server.host, "10.0.0.5");
+        assert_eq!(config.server.port, 4321);
+    }
+
+    #[test]
+    fn explicit_host_and_port_override_the_config_file() {
+        let args = serve_args(&["liter-llm", "serve", "--host", "127.0.0.1", "--port", "5000"]);
+        let mut config = configured();
+        apply_cli_overrides(&mut config, &args);
+        assert_eq!(config.server.host, "127.0.0.1");
+        assert_eq!(config.server.port, 5000);
+    }
+
+    #[test]
+    fn api_is_still_accepted_as_an_alias() {
+        let args = serve_args(&["liter-llm", "api", "--port", "5001"]);
+        assert_eq!(args.port, Some(5001));
+        assert!(args.host.is_none());
     }
 }

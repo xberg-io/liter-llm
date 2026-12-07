@@ -58,7 +58,7 @@ fn build_tokio_runtime(cli: &Cli) -> tokio::runtime::Runtime {
 
 async fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Api(args) => commands::api::run(args).await,
+        Command::Serve(args) => commands::serve::run(args).await,
         Command::Mcp(args) => commands::mcp::run(args).await,
         Command::ConfigCheck(args) => commands::config_check::run(args),
     }

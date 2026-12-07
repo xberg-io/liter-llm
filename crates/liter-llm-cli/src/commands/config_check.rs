@@ -40,7 +40,7 @@ fn check(path: &std::path::Path) -> Value {
         Err(e) => return invalid("read_failed", &e.kind().to_string()),
     };
     let result =
-        ProxyConfig::from_toml_str(&content).and_then(|config| super::api::build_outbound_policy(&config).map(drop));
+        ProxyConfig::from_toml_str(&content).and_then(|config| super::serve::build_outbound_policy(&config).map(drop));
     match result {
         Ok(()) => json!({ "valid": true }),
         Err(message) => invalid("invalid_config", &message),

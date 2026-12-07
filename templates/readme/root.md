@@ -212,7 +212,7 @@ scoop install liter-llm
 Then run the proxy or the MCP server:
 
 ```sh
-liter-llm api --config liter-llm-proxy.toml   # OpenAI-compatible proxy (22 endpoints)
+liter-llm serve --config liter-llm-proxy.toml   # OpenAI-compatible proxy (22 endpoints)
 liter-llm mcp --transport stdio               # MCP tool server (stdio)
 liter-llm mcp --transport http --port 3001    # MCP tool server (Streamable HTTP)
 ```
@@ -259,7 +259,7 @@ credentials until a request uses that provider. HTTP authentication remains conf
 The source-built stdio MCP server trusts its local host by default and starts without a provider key.
 Set provider credentials such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` before sending
 requests to that provider; missing credentials fail the request. HTTP MCP access retains
-its configured authentication. Use `liter-llm api` for the proxy and `liter-llm mcp` for MCP;
+its configured authentication. Use `liter-llm serve` for the proxy and `liter-llm mcp` for MCP;
 chat and streaming are SDK, proxy or MCP operations rather than CLI subcommands.
 
 <details open>

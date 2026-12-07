@@ -1,13 +1,14 @@
-pub mod api;
 pub mod config_check;
 pub mod mcp;
+pub mod serve;
 
 use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum Command {
     /// Start the OpenAI-compatible proxy server.
-    Api(api::ApiArgs),
+    #[command(alias = "api")]
+    Serve(serve::ServeArgs),
     /// Start the MCP server exposing LLM operations as tools.
     Mcp(mcp::McpArgs),
     /// Validate a proxy config file without starting the server.

@@ -42,7 +42,7 @@ The proxy crate adds three server-side feature flags:
 | GenAI metrics | <span class="version-badge">Available by v1.6</span> | `tower::metrics` with `otel` |
 | Dynamic router and discovery | <span class="version-badge">Available by v1.6</span> | `tower::router::{DynamicRouter, StaticDiscover}` |
 | Transport config | <span class="version-badge">Available by v1.6</span> | `http::transport::TransportConfig`, re-exported at crate root |
-| Graceful shutdown | <span class="version-badge">Available by v1.6</span> | `liter_llm_proxy::shutdown`, wired into `liter-llm api` |
+| Graceful shutdown | <span class="version-badge">Available by v1.6</span> | `liter_llm_proxy::shutdown`, wired into `liter-llm serve` |
 | `/healthz` and `/readyz` | <span class="version-badge">Available by v1.6</span> | Proxy liveness and readiness endpoints |
 | Stream/body bounds | <span class="version-badge">Available by v1.6</span> | `util::bounds` guard constants and `check_bound()` |
 | Cache key strategies | <span class="version-badge">Available by v1.6</span> | `tower::cache_key::{ExactHashStrategy, SystemPromptAwareStrategy, TenantScopedStrategy}` |
@@ -57,7 +57,7 @@ The proxy crate adds three server-side feature flags:
 | Realtime proxying | <span class="version-badge">Available by v1.6</span> | `GET /v1/realtime` WebSocket proxy |
 | Secret backends | <span class="version-badge">Available by v1.6</span> | `env://`, `aws://`, and `vault://` secret managers |
 | Credential rotation warnings | <span class="version-badge">Available by v1.6</span> | `SecretMetadata::expires_at` warnings and OTel gauge |
-| Config hot reload | <span class="version-badge">Available by v1.6</span> | `liter-llm api --watch` with file or etcd providers |
+| Config hot reload | <span class="version-badge">Available by v1.6</span> | `liter-llm serve --watch` with file or etcd providers |
 
 ## Usage
 

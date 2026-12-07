@@ -36,7 +36,7 @@ Gemini, Groq, Mistral, Cohere, AWS Bedrock, Azure, and many more).
   cooldown, and background health checks.
 - **Search providers (12)** and **OCR providers (4)** — first-class `search`
   and `ocr` methods routed by the same prefix convention.
-- **Proxy server** — `liter-llm api` exposes an OpenAI-compatible gateway with
+- **Proxy server** — `liter-llm serve` exposes an OpenAI-compatible gateway with
   22 REST endpoints, virtual API keys, budgets, and SSE streaming.
 - **MCP server** — `liter-llm mcp` exposes 22 tools mirroring the proxy
   endpoints, for MCP-compatible clients (Claude Code, Claude Desktop).
@@ -49,7 +49,7 @@ Gemini, Groq, Mistral, Cohere, AWS Bedrock, Azure, and many more).
 |-----------|--------------------|-------------|
 | **MCP server** | Let the agent call LLM APIs directly as tools, with no glue code | `liter-llm mcp --transport stdio` (this plugin auto-registers it) |
 | **SDK / binding** | Write application code that calls LLMs in a specific language | `pip install liter-llm`, `cargo add liter-llm`, etc. |
-| **Proxy** | Give many apps/teams a shared OpenAI-compatible endpoint with keys, budgets, and rate limits | `liter-llm api --config liter-llm-proxy.toml` |
+| **Proxy** | Give many apps/teams a shared OpenAI-compatible endpoint with keys, budgets, and rate limits | `liter-llm serve --config liter-llm-proxy.toml` |
 
 Rule of thumb: reach for the MCP server inside an agent session; the SDK when
 building software; the proxy when centralizing access for multiple consumers.
@@ -165,7 +165,7 @@ tpm = 100000
 ## Proxy server
 
 ```bash
-liter-llm api --config liter-llm-proxy.toml
+liter-llm serve --config liter-llm-proxy.toml
 ```
 
 22 OpenAI-compatible endpoints, model routing by prefix, virtual API keys,
