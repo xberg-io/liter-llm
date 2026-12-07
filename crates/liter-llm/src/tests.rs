@@ -1484,7 +1484,7 @@ mod provider_tests {
 
 #[cfg(test)]
 mod error_tests {
-    use crate::error::LiterLlmError;
+    use crate::error::{LiterLlmError, UpstreamError};
 
     #[test]
     fn error_from_401() {
@@ -1905,6 +1905,58 @@ mod error_tests {
         assert!(codes.iter().all(|c| *c >= 100), "codes 0-4 are reserved by alef");
         let unique: std::collections::BTreeSet<_> = codes.iter().collect();
         assert_eq!(unique.len(), codes.len(), "error codes must be unique");
+    }
+
+    #[test]
+    fn error_code_matches_the_alef_domain_codes() {
+        assert_eq!(LiterLlmError::Timeout.error_code(), 108);
+        assert_eq!(LiterLlmError::Network { message: String::new() }.error_code(), 109);
+        assert_eq!(LiterLlmError::Serialization { message: "bad".into() }.error_code(), 113);
+        assert_eq!(
+            LiterLlmError::InternalError { message: String::new() }.error_code(),
+            116
+        );
+        assert_eq!(
+            LiterLlmError::ProviderQuotaExceeded {
+                message: String::new(),
+                status: 429,
+                upstream: None
+            }
+            .error_code(),
+            120
+        );
+    }
+
+    #[test]
+    fn error_clone_preserves_display_status_and_upstream_detail() {
+        let err = LiterLlmError::RateLimited {
+            message: "slow down".into(),
+            retry_after: Some(std::time::Duration::from_secs(3)),
+            upstream: Some(Box::new(UpstreamError {
+                provider: Some("openai".into()),
+                status: 429,
+                code: Some("rate_limit_exceeded".into()),
+                ..UpstreamError::default()
+            })),
+        };
+        let clone = err.clone();
+        assert_eq!(clone.to_string(), err.to_string());
+        assert_eq!(clone.status_code(), err.status_code());
+        assert_eq!(clone.error_code(), err.error_code());
+        assert_eq!(clone.retry_after(), Some(std::time::Duration::from_secs(3)));
+        assert_eq!(
+            clone.upstream().and_then(|u| u.code.as_deref()),
+            Some("rate_limit_exceeded")
+        );
+    }
+
+    #[test]
+    fn serialization_error_keeps_the_serde_message() {
+        let serde_error = serde_json::from_str::<serde_json::Value>("{").expect_err("invalid json");
+        let err = LiterLlmError::serialization(&serde_error);
+        assert!(matches!(err, LiterLlmError::Serialization { .. }));
+        assert_eq!(err.to_string(), format!("serialization error: {serde_error}"));
+        assert_eq!(err.error_code(), 113);
     }
 
     #[cfg(feature = "native-http")]

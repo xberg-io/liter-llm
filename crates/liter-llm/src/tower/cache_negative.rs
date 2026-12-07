@@ -282,12 +282,8 @@ where
                 let already_cached = matches!(store.get(key, &body).await, Some(CachedResponse::Error { .. }));
                 if !already_cached {
                     let expires_at = Instant::now() + window;
-                    // ~keep Preserve the error variant (and fields like `retry_after`) via the
-                    // ~keep same owned-conversion `cache_singleflight` uses for the identical
-                    // ~keep "LiterLlmError is not Clone" problem, instead of collapsing every
-                    // ~keep cached error to `InternalError` and silently downgrading retryability.
                     let cached_err = CachedResponse::Error {
-                        error: Arc::new(err.to_singleflight_error()),
+                        error: Arc::new(err.clone()),
                         expires_at,
                     };
                     store.put(key, body, cached_err).await;

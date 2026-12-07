@@ -195,7 +195,7 @@ fn bounded_body(body: &str) -> String {
 /// An HTTP-derived variant also carries the provider's reply detail in the Rust API;
 /// the normalised variant, its [`Display`] output and the other accessors do not change.
 /// A 408 is the exception: it stays the message-only `Timeout` and carries no detail.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
 pub enum LiterLlmError {
     /// `status` preserves the exact HTTP status code received (usually 401 or 403;
@@ -301,12 +301,8 @@ pub enum LiterLlmError {
     InvalidHeader { name: String, reason: String },
 
     #[cfg_attr(alef, alef(error_code = 113))]
-    #[error("serialization error: {0}")]
-    Serialization(
-        #[from]
-        #[cfg_attr(alef, alef(skip))]
-        serde_json::Error,
-    ),
+    #[error("serialization error: {message}")]
+    Serialization { message: String },
 
     #[cfg_attr(alef, alef(error_code = 114))]
     #[error("budget exceeded: {message}")]
@@ -405,7 +401,7 @@ impl LiterLlmError {
             Self::Streaming { .. } => 0,
             Self::EndpointNotSupported { .. } => 400,
             Self::InvalidHeader { .. } => 400,
-            Self::Serialization(_) => 0,
+            Self::Serialization { .. } => 0,
             Self::BudgetExceeded { .. } => 0,
             Self::HookRejected { .. } => 0,
             Self::InternalError { .. } => 0,
@@ -413,6 +409,63 @@ impl LiterLlmError {
             Self::IdempotencyConflict { .. } => 409,
             Self::IdempotencyInFlight { .. } => 409,
             Self::ProviderQuotaExceeded { status, .. } => *status,
+        }
+    }
+
+    /// Return the stable numeric code that identifies this error's variant.
+    ///
+    /// Codes are append-only and match the `alef(error_code = ...)` values the
+    /// bindings generate from: never renumber or reuse one. They are always
+    /// `>= 100`, because alef reserves codes 0-4.
+    #[must_use]
+    pub fn error_code(&self) -> u16 {
+        match self {
+            Self::Authentication { .. } => 100,
+            Self::RateLimited { .. } => 101,
+            Self::BadRequest { .. } => 102,
+            Self::ContextWindowExceeded { .. } => 103,
+            Self::ContentPolicy { .. } => 104,
+            Self::NotFound { .. } => 105,
+            Self::ServerError { .. } => 106,
+            Self::ServiceUnavailable { .. } => 107,
+            Self::Timeout => 108,
+            Self::Network { .. } => 109,
+            Self::Streaming { .. } => 110,
+            Self::EndpointNotSupported { .. } => 111,
+            Self::InvalidHeader { .. } => 112,
+            Self::Serialization { .. } => 113,
+            Self::BudgetExceeded { .. } => 114,
+            Self::HookRejected { .. } => 115,
+            Self::InternalError { .. } => 116,
+            Self::OutboundForbidden { .. } => 117,
+            Self::IdempotencyConflict { .. } => 118,
+            Self::IdempotencyInFlight { .. } => 119,
+            Self::ProviderQuotaExceeded { .. } => 120,
+        }
+    }
+
+    /// Borrow the message that an HTTP-derived variant carries, when it has one.
+    ///
+    /// Variants without reply text (timeouts, internal errors, …) return `None`.
+    pub(crate) fn http_message_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Authentication { message, .. }
+            | Self::RateLimited { message, .. }
+            | Self::BadRequest { message, .. }
+            | Self::ContextWindowExceeded { message, .. }
+            | Self::ContentPolicy { message, .. }
+            | Self::NotFound { message, .. }
+            | Self::ServerError { message, .. }
+            | Self::ServiceUnavailable { message, .. }
+            | Self::ProviderQuotaExceeded { message, .. } => Some(message),
+            _ => None,
+        }
+    }
+
+    /// Build a [`Self::Serialization`] error without exposing `serde_json::Error`.
+    pub(crate) fn serialization(error: impl std::fmt::Display) -> Self {
+        Self::Serialization {
+            message: error.to_string(),
         }
     }
 
@@ -493,7 +546,7 @@ impl LiterLlmError {
             Self::Streaming { .. } => "Streaming",
             Self::EndpointNotSupported { .. } => "EndpointNotSupported",
             Self::InvalidHeader { .. } => "InvalidHeader",
-            Self::Serialization(_) => "Serialization",
+            Self::Serialization { .. } => "Serialization",
             Self::BudgetExceeded { .. } => "BudgetExceeded",
             Self::HookRejected { .. } => "HookRejected",
             Self::InternalError { .. } => "InternalError",
@@ -501,119 +554,6 @@ impl LiterLlmError {
             Self::IdempotencyConflict { .. } => "IdempotencyConflict",
             Self::IdempotencyInFlight { .. } => "IdempotencyInFlight",
             Self::ProviderQuotaExceeded { .. } => "ProviderQuotaExceeded",
-        }
-    }
-
-    /// Create a version of this error suitable for broadcasting via singleflight.
-    ///
-    /// `LiterLlmError` is not `Clone` because some variants hold non-Clone types
-    /// (e.g. `reqwest::Error`).  This method produces a semantically equivalent
-    /// error that *is* owned and can be placed behind an `Arc` for broadcast.
-    /// Variants that cannot be cloned exactly are converted to their nearest
-    /// owned equivalent while preserving the error class (variant discriminant).
-    #[cfg(feature = "tower")]
-    pub(crate) fn to_singleflight_error(&self) -> Self {
-        match self {
-            Self::Authentication {
-                message,
-                status,
-                upstream,
-            } => Self::Authentication {
-                message: message.clone(),
-                status: *status,
-                upstream: upstream.clone(),
-            },
-            Self::RateLimited {
-                message,
-                retry_after,
-                upstream,
-            } => Self::RateLimited {
-                message: message.clone(),
-                retry_after: *retry_after,
-                upstream: upstream.clone(),
-            },
-            Self::BadRequest {
-                message,
-                status,
-                upstream,
-            } => Self::BadRequest {
-                message: message.clone(),
-                status: *status,
-                upstream: upstream.clone(),
-            },
-            Self::ContextWindowExceeded { message, upstream } => Self::ContextWindowExceeded {
-                message: message.clone(),
-                upstream: upstream.clone(),
-            },
-            Self::ContentPolicy { message, upstream } => Self::ContentPolicy {
-                message: message.clone(),
-                upstream: upstream.clone(),
-            },
-            Self::NotFound { message, upstream } => Self::NotFound {
-                message: message.clone(),
-                upstream: upstream.clone(),
-            },
-            Self::ServerError {
-                message,
-                status,
-                upstream,
-            } => Self::ServerError {
-                message: message.clone(),
-                status: *status,
-                upstream: upstream.clone(),
-            },
-            Self::ServiceUnavailable {
-                message,
-                status,
-                retry_after,
-                upstream,
-            } => Self::ServiceUnavailable {
-                message: message.clone(),
-                status: *status,
-                retry_after: *retry_after,
-                upstream: upstream.clone(),
-            },
-            Self::Timeout => Self::Timeout,
-            Self::Network { message } => Self::Network {
-                message: message.clone(),
-            },
-            Self::Streaming { message } => Self::Streaming {
-                message: message.clone(),
-            },
-            Self::EndpointNotSupported { endpoint, provider } => Self::EndpointNotSupported {
-                endpoint: endpoint.clone(),
-                provider: provider.clone(),
-            },
-            Self::InvalidHeader { name, reason } => Self::InvalidHeader {
-                name: name.clone(),
-                reason: reason.clone(),
-            },
-            Self::Serialization(e) => Self::InternalError { message: e.to_string() },
-            Self::BudgetExceeded { message, model } => Self::BudgetExceeded {
-                message: message.clone(),
-                model: model.clone(),
-            },
-            Self::HookRejected { message } => Self::HookRejected {
-                message: message.clone(),
-            },
-            Self::InternalError { message } => Self::InternalError {
-                message: message.clone(),
-            },
-            Self::OutboundForbidden { url, reason } => Self::OutboundForbidden {
-                url: url.clone(),
-                reason: reason.clone(),
-            },
-            Self::IdempotencyConflict { key } => Self::IdempotencyConflict { key: key.clone() },
-            Self::IdempotencyInFlight { key } => Self::IdempotencyInFlight { key: key.clone() },
-            Self::ProviderQuotaExceeded {
-                message,
-                status,
-                upstream,
-            } => Self::ProviderQuotaExceeded {
-                message: message.clone(),
-                status: *status,
-                upstream: upstream.clone(),
-            },
         }
     }
 
@@ -752,83 +692,6 @@ impl LiterLlmError {
                 status,
                 upstream: None,
             },
-        }
-    }
-
-    /// Rewrite the message of an error that came from an HTTP status reply.
-    ///
-    /// Errors that carry no reply text are returned unchanged.
-    pub(crate) fn map_message(self, f: impl FnOnce(String) -> String) -> Self {
-        match self {
-            Self::Authentication {
-                message,
-                status,
-                upstream,
-            } => Self::Authentication {
-                message: f(message),
-                status,
-                upstream,
-            },
-            Self::RateLimited {
-                message,
-                retry_after,
-                upstream,
-            } => Self::RateLimited {
-                message: f(message),
-                retry_after,
-                upstream,
-            },
-            Self::BadRequest {
-                message,
-                status,
-                upstream,
-            } => Self::BadRequest {
-                message: f(message),
-                status,
-                upstream,
-            },
-            Self::ContextWindowExceeded { message, upstream } => Self::ContextWindowExceeded {
-                message: f(message),
-                upstream,
-            },
-            Self::ContentPolicy { message, upstream } => Self::ContentPolicy {
-                message: f(message),
-                upstream,
-            },
-            Self::NotFound { message, upstream } => Self::NotFound {
-                message: f(message),
-                upstream,
-            },
-            Self::ServerError {
-                message,
-                status,
-                upstream,
-            } => Self::ServerError {
-                message: f(message),
-                status,
-                upstream,
-            },
-            Self::ServiceUnavailable {
-                message,
-                status,
-                retry_after,
-                upstream,
-            } => Self::ServiceUnavailable {
-                message: f(message),
-                status,
-                retry_after,
-                upstream,
-            },
-            Self::ProviderQuotaExceeded {
-                message,
-                status,
-                upstream,
-            } => Self::ProviderQuotaExceeded {
-                message: f(message),
-                status,
-                upstream,
-            },
-            other => other,
         }
     }
 

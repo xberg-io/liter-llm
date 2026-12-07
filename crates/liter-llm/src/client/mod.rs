@@ -651,7 +651,7 @@ fn merge_extra_body(body: &mut serde_json::Value) {
 /// path is OpenAI-only — see [`ResponseClient`](trait@ResponseClient).
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn response_request_body(req: &CreateResponseRequest) -> Result<serde_json::Value> {
-    let mut body = serde_json::to_value(req)?;
+    let mut body = serde_json::to_value(req).map_err(LiterLlmError::serialization)?;
     merge_extra_body(&mut body);
     Ok(body)
 }
@@ -1930,7 +1930,7 @@ impl DefaultClient {
         let endpoint_path = endpoint_fn(prov.as_ref());
         let url = prov.build_url(endpoint_path, &bare_model);
 
-        let mut body = serde_json::to_value(serializable)?;
+        let mut body = serde_json::to_value(serializable).map_err(LiterLlmError::serialization)?;
         if let Some(obj) = body.as_object_mut() {
             obj.insert("model".into(), serde_json::Value::String(bare_model.clone()));
             if let Some(s) = stream {
@@ -1988,7 +1988,7 @@ impl DefaultClient {
         }
 
         // ~keep Serialize once so signing bytes and request body bytes are identical.
-        let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body)?);
+        let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body).map_err(LiterLlmError::serialization)?);
 
         Ok(PreparedRequest {
             url,
@@ -2462,7 +2462,8 @@ impl LlmClient for DefaultClient {
             .await
             .map_err(|e| prepared.provider.transform_error(e))?;
             prepared.provider.transform_response(&mut raw)?;
-            let mut response = serde_json::from_value::<ChatCompletionResponse>(raw).map_err(LiterLlmError::from)?;
+            let mut response =
+                serde_json::from_value::<ChatCompletionResponse>(raw).map_err(LiterLlmError::serialization)?;
             attribute_chat_model(prepared.provider.as_ref(), &mut response.model, &req.model);
             Ok(response)
         })
@@ -2537,7 +2538,7 @@ impl LlmClient for DefaultClient {
             .await
             .map_err(|e| prepared.provider.transform_error(e))?;
             prepared.provider.transform_embedding_response(&mut raw, &req.model)?;
-            serde_json::from_value::<EmbeddingResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<EmbeddingResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2567,7 +2568,7 @@ impl LlmClient for DefaultClient {
                 .map_err(|e| self.provider.transform_error(e))?;
                 let next_url = self.provider.next_models_page_url(&url, &raw);
                 self.provider.transform_response(&mut raw)?;
-                let page = serde_json::from_value::<ModelsListResponse>(raw).map_err(LiterLlmError::from)?;
+                let page = serde_json::from_value::<ModelsListResponse>(raw).map_err(LiterLlmError::serialization)?;
                 match listing.as_mut() {
                     Some(listing) => listing.data.extend(page.data),
                     None => listing = Some(page),
@@ -2622,7 +2623,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             prepared.provider.transform_response(&mut raw)?;
-            serde_json::from_value::<ImagesResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<ImagesResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2704,7 +2705,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             prepared.provider.transform_response(&mut raw)?;
-            serde_json::from_value::<TranscriptionResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<TranscriptionResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2747,7 +2748,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             prepared.provider.transform_response(&mut raw)?;
-            serde_json::from_value::<ModerationResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<ModerationResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2790,7 +2791,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             transform_rerank_reply(prepared.provider.as_ref(), &req.model, &mut raw)?;
-            serde_json::from_value::<RerankResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<RerankResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2827,7 +2828,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             prepared.provider.transform_response(&mut raw)?;
-            serde_json::from_value::<SearchResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<SearchResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -2863,7 +2864,7 @@ impl LlmClient for DefaultClient {
             )
             .await?;
             prepared.provider.transform_response(&mut raw)?;
-            serde_json::from_value::<OcrResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<OcrResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 }
@@ -2908,7 +2909,8 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let mut data = serde_json::from_value::<ChatCompletionResponse>(raw).map_err(LiterLlmError::from)?;
+            let mut data =
+                serde_json::from_value::<ChatCompletionResponse>(raw).map_err(LiterLlmError::serialization)?;
             attribute_chat_model(prepared.provider.as_ref(), &mut data.model, &req.model);
 
             Ok(RawExchange {
@@ -2970,7 +2972,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_embedding_response(&mut raw, &req.model)?;
-            let data = serde_json::from_value::<EmbeddingResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<EmbeddingResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3018,7 +3020,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let data = serde_json::from_value::<ImagesResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<ImagesResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3068,7 +3070,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let data = serde_json::from_value::<TranscriptionResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<TranscriptionResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3116,7 +3118,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let data = serde_json::from_value::<ModerationResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<ModerationResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3164,7 +3166,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             transform_rerank_reply(prepared.provider.as_ref(), &req.model, &mut raw)?;
-            let data = serde_json::from_value::<RerankResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<RerankResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3206,7 +3208,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let data = serde_json::from_value::<SearchResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<SearchResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3247,7 +3249,7 @@ impl LlmClientRaw for DefaultClient {
 
             let raw_response = Some(raw.clone());
             prepared.provider.transform_response(&mut raw)?;
-            let data = serde_json::from_value::<OcrResponse>(raw).map_err(LiterLlmError::from)?;
+            let data = serde_json::from_value::<OcrResponse>(raw).map_err(LiterLlmError::serialization)?;
 
             Ok(RawExchange {
                 data,
@@ -3279,7 +3281,8 @@ impl FileClient for DefaultClient {
                 })?;
 
             let filename = req.filename.unwrap_or_else(|| "upload".to_owned());
-            let purpose_str = serde_json::to_value(&req.purpose)?
+            let purpose_str = serde_json::to_value(&req.purpose)
+                .map_err(LiterLlmError::serialization)?
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
@@ -3305,7 +3308,7 @@ impl FileClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<FileObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<FileObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3331,7 +3334,7 @@ impl FileClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<FileObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<FileObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3357,7 +3360,7 @@ impl FileClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<DeleteResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<DeleteResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3397,7 +3400,7 @@ impl FileClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<FileListResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<FileListResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3433,8 +3436,8 @@ impl BatchClient for DefaultClient {
         Box::pin(async move {
             self.refuse_unrouted_endpoint(provider::Endpoint::Batch)?;
             let url = self.provider.build_url(self.provider.batches_path(), "");
-            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&req)?);
-            let body_json = serde_json::to_value(&req)?;
+            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&req).map_err(LiterLlmError::serialization)?);
+            let body_json = serde_json::to_value(&req).map_err(LiterLlmError::serialization)?;
 
             let (auth_header, credential) = self.resolve_auth_header().await?;
             let all_headers = self.all_headers(credential.as_ref(), "POST", &url, &body_json, &body_bytes)?;
@@ -3450,7 +3453,7 @@ impl BatchClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3476,7 +3479,7 @@ impl BatchClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3513,7 +3516,7 @@ impl BatchClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<BatchListResponse>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<BatchListResponse>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3542,7 +3545,7 @@ impl BatchClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<BatchObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 }
@@ -3713,7 +3716,7 @@ impl ResponseClient for DefaultClient {
             let url = self.provider.build_url(self.provider.responses_path(), "");
             reject_malformed_responses_url(&url, self.provider.name())?;
             let body_json = response_request_body(&req)?;
-            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body_json)?);
+            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body_json).map_err(LiterLlmError::serialization)?);
 
             let (auth_header, credential) = self.resolve_auth_header().await?;
             let all_headers = self.all_headers(credential.as_ref(), "POST", &url, &body_json, &body_bytes)?;
@@ -3729,7 +3732,7 @@ impl ResponseClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3744,7 +3747,7 @@ impl ResponseClient for DefaultClient {
             let url = self.provider.build_stream_url(self.provider.responses_path(), "");
             reject_malformed_responses_url(&url, self.provider.name())?;
             let body_json = response_stream_request_body(req)?;
-            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body_json)?);
+            let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body_json).map_err(LiterLlmError::serialization)?);
 
             let (auth_header, credential) = self.resolve_auth_header().await?;
             let all_headers = self.all_headers(credential.as_ref(), "POST", &url, &body_json, &body_bytes)?;
@@ -3787,7 +3790,7 @@ impl ResponseClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 
@@ -3814,7 +3817,7 @@ impl ResponseClient for DefaultClient {
                 self.response_read_options(self.provider.as_ref()),
             )
             .await?;
-            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::from)
+            serde_json::from_value::<ResponseObject>(raw).map_err(LiterLlmError::serialization)
         })
     }
 }

@@ -9,7 +9,7 @@ pub fn to_error_data(e: LiterLlmError) -> ErrorData {
     match e {
         LiterLlmError::BadRequest { .. }
         | LiterLlmError::InvalidHeader { .. }
-        | LiterLlmError::Serialization(_)
+        | LiterLlmError::Serialization { .. }
         | LiterLlmError::ContextWindowExceeded { .. }
         | LiterLlmError::ContentPolicy { .. } => ErrorData::invalid_params(e.to_string(), None),
         LiterLlmError::Authentication { .. } => ErrorData::invalid_params(e.to_string(), None),

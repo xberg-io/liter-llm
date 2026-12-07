@@ -263,7 +263,7 @@ async fn successful_non_json_response_is_a_serialization_error() {
     )
     .await;
     server.join().expect("join malformed response server");
-    assert!(matches!(result, Err(LiterLlmError::Serialization(_))));
+    assert!(matches!(result, Err(LiterLlmError::Serialization { .. })));
 }
 
 #[tokio::test]
@@ -560,7 +560,11 @@ async fn should_keep_successful_stream_traffic_above_retained_body_limit() {
             extra_headers: &[],
             body: Bytes::from_static(b"{}"),
         },
-        |event| Ok(Some(serde_json::from_str(event)?)),
+        |event| {
+            serde_json::from_str(event)
+                .map(|value| Some(value))
+                .map_err(LiterLlmError::serialization)
+        },
         None,
         ResponseReadOptions {
             max_retries: 0,

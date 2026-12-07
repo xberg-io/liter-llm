@@ -525,7 +525,7 @@ pub(crate) async fn read_response_body(response: TransportResponse, limit: Optio
 
 async fn read_response_json(response: TransportResponse, limit: Option<usize>) -> Result<serde_json::Value> {
     let body = read_response_body(response, limit).await?;
-    serde_json::from_slice(&body).map_err(LiterLlmError::from)
+    serde_json::from_slice(&body).map_err(LiterLlmError::serialization)
 }
 
 async fn read_error_text(response: TransportResponse, limit: Option<usize>) -> Result<String> {

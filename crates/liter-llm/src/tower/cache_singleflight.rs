@@ -352,8 +352,7 @@ where
                                 message: "singleflight: non-cacheable response variant in leader".into(),
                             })),
                         },
-                        // ~keep Preserve error class for followers even though LiterLlmError is not Clone.
-                        Err(e) => Err(Arc::new(e.to_singleflight_error())),
+                        Err(e) => Err(Arc::new(e.clone())),
                     };
                     complete(sf_result);
                     result
@@ -368,7 +367,7 @@ where
                         }
                         Ok(Err(arc_err)) => {
                             // ~keep Preserve error variant even when broadcast leaves multiple Arc refs.
-                            Err(Arc::try_unwrap(arc_err).unwrap_or_else(|arc| arc.to_singleflight_error()))
+                            Err(Arc::try_unwrap(arc_err).unwrap_or_else(|arc| (*arc).clone()))
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                             tracing::debug!(skipped = n, "singleflight follower lagged; resubscribing");
@@ -378,9 +377,7 @@ where
                                     record_cache_state(CacheState::ExactHit);
                                     cached.into_llm_response()
                                 }
-                                Ok(Err(arc_err)) => {
-                                    Err(Arc::try_unwrap(arc_err).unwrap_or_else(|arc| arc.to_singleflight_error()))
-                                }
+                                Ok(Err(arc_err)) => Err(Arc::try_unwrap(arc_err).unwrap_or_else(|arc| (*arc).clone())),
                                 Err(_) => Err(LiterLlmError::InternalError {
                                     message: "singleflight: follower lagged and retry also failed".into(),
                                 }),

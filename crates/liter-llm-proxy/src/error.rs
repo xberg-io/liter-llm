@@ -207,7 +207,7 @@ impl From<LiterLlmError> for ProxyError {
             LiterLlmError::Streaming { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             LiterLlmError::EndpointNotSupported { .. } => StatusCode::NOT_IMPLEMENTED,
             LiterLlmError::InvalidHeader { .. } => StatusCode::BAD_REQUEST,
-            LiterLlmError::Serialization(_) => StatusCode::BAD_REQUEST,
+            LiterLlmError::Serialization { .. } => StatusCode::BAD_REQUEST,
             LiterLlmError::InternalError { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             // ~keep Outbound policy violations are bad upstream destinations, not caller 4xx errors.
             LiterLlmError::OutboundForbidden { .. } => StatusCode::BAD_GATEWAY,
@@ -415,7 +415,10 @@ mod tests {
     #[tokio::test]
     async fn serialization_maps_to_400() {
         let json_err = serde_json::from_str::<String>("not json").unwrap_err();
-        let err: ProxyError = LiterLlmError::Serialization(json_err).into();
+        let err: ProxyError = LiterLlmError::Serialization {
+            message: json_err.to_string(),
+        }
+        .into();
         let (status, _) = extract(err).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }

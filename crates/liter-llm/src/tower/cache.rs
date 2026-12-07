@@ -363,15 +363,13 @@ impl CachedResponse {
     /// `Arc`, so `self` is never the sole owner here — `InnerCache::get_if_valid`
     /// hands back a `.clone()` of the stored entry, which bumps the `Arc`'s
     /// strong count to at least 2 before this method ever runs. An
-    /// `Arc::try_unwrap` would therefore always fail; `to_singleflight_error`
-    /// reconstructs an owned, semantically equivalent error (preserving the
-    /// variant and fields like `retry_after`) from the shared reference instead
-    /// of falling back to a variant-discarding `InternalError`. ~keep
+    /// `Arc::try_unwrap` would therefore always fail, so the shared error is
+    /// cloned out instead. ~keep
     pub fn into_llm_response(self) -> Result<LlmResponse> {
         match self {
             Self::Chat(r) => Ok(LlmResponse::Chat(r)),
             Self::Embed(r) => Ok(LlmResponse::Embed(r)),
-            Self::Error { error, .. } => Err(error.to_singleflight_error()),
+            Self::Error { error, .. } => Err((*error).clone()),
         }
     }
 

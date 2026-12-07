@@ -149,7 +149,7 @@ impl Provider for OllamaProvider {
     }
 
     fn transform_error(&self, error: LiterLlmError) -> LiterLlmError {
-        error.map_message(plain_error_text)
+        rewrite_message(error, plain_error_text)
     }
 
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
@@ -229,6 +229,15 @@ fn plain_error_text(message: String) -> String {
         .ok()
         .and_then(|body| body.get("error")?.as_str().map(str::to_owned))
         .unwrap_or(message)
+}
+
+/// Apply `f` to the message of an HTTP-derived error, leaving other variants untouched.
+fn rewrite_message(mut error: LiterLlmError, f: impl FnOnce(String) -> String) -> LiterLlmError {
+    if let Some(message) = error.http_message_mut() {
+        let current = std::mem::take(message);
+        *message = f(current);
+    }
+    error
 }
 
 /// Continue the tool call numbering across stream lines, and end a stream that made tool calls

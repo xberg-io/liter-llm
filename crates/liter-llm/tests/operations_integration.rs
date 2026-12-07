@@ -1204,7 +1204,7 @@ async fn rerank_voyage_reply_item_without_index_is_a_clear_error() {
         .expect_err("an item without an index is an error");
 
     assert!(
-        matches!(err, LiterLlmError::Serialization(_)),
+        matches!(err, LiterLlmError::Serialization { .. }),
         "unexpected error: {err:?}"
     );
     assert!(err.to_string().contains("index"), "unexpected error: {err}");
@@ -1221,7 +1221,7 @@ async fn rerank_voyage_reply_item_without_relevance_score_is_a_clear_error() {
         .expect_err("an item without a relevance score is an error");
 
     assert!(
-        matches!(err, LiterLlmError::Serialization(_)),
+        matches!(err, LiterLlmError::Serialization { .. }),
         "unexpected error: {err:?}"
     );
     assert!(err.to_string().contains("relevance_score"), "unexpected error: {err}");
@@ -1239,7 +1239,7 @@ async fn rerank_reply_that_is_not_an_object_is_a_parse_error_not_a_panic() {
             .expect_err("a reply that is not an object is an error");
 
         assert!(
-            matches!(err, LiterLlmError::Serialization(_)),
+            matches!(err, LiterLlmError::Serialization { .. }),
             "body {body}: unexpected error: {err:?}"
         );
     }
