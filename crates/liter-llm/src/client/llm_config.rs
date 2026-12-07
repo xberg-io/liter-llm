@@ -352,7 +352,13 @@ impl LlmConfig {
                 status: 400,
                 upstream: None,
             })?;
-            crate::client::config::validate_response_limit(Some(limit))?;
+            if limit == 0 {
+                return Err(crate::error::LiterLlmError::BadRequest {
+                    message: "max_response_bytes must be nonzero".into(),
+                    status: 400,
+                    upstream: None,
+                });
+            }
             builder.config.max_response_bytes = Some(limit);
         }
         if let Some(networks) = self.blocked_networks {
