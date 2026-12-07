@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
+The bounded breaking set from [ADR-0008](adrs/0008-scope-the-3-0-0-breaking-set.md). Binding regeneration and the
+generated e2e suites follow in their own pass.
+
+### Changed
+
+- **Breaking:** `LiterLlmError` is `Clone`. `Serialization` is `Serialization { message: String }` instead of a
+  `serde_json::Error` tuple variant, so `serde_json`'s pre-1.0 error type no longer appears in the public API. The
+  hand-written `to_singleflight_error` and `map_message` mappers are gone: errors are cloned, and the one message
+  rewrite lives with its caller. The documented `error_code() -> u16` accessor now exists.
+- **Breaking:** `LlmConfig` is the only JSON/TOML-facing client configuration. `FileConfig` and its `File*` sections are
+  removed. `create_client_from_json` routes through `LlmConfig`, so a JSON config builds a per-client
+  `ProviderRegistry` instead of writing the process-wide one, and two JSON-created clients no longer overwrite each
+  other's providers. `LlmConfig` accepts `model_hint`, `max_response_bytes`, `blocked_networks`, `bedrock` and
+  `load_env`, and accepts `extra_headers` as an alias for `headers`.
+- **Breaking:** one definition of `LlmClient`, `FileClient`, `BatchClient`, `ResponseClient`, `BoxFuture` and
+  `BoxStream` now serves native and wasm targets, behind a `MaybeSendSync` supertrait (`Send + Sync` natively, blanket
+  on wasm) instead of duplicated trait definitions.
+- The text accessors borrow: `UserContent::as_text`, `AssistantContent::as_text` and `AssistantMessage::text` return
+  `Cow<'_, str>` with `into_text` for ownership; `output_images` and `output_audio` return iterators of references with
+  `into_output_images` and `into_output_audio` owner equivalents. `Display` no longer allocates a third copy.
+- `PreparedRequest` computes the dynamic headers while the JSON body tree is alive and drops the tree; only `_raw`
+  calls keep it for their return value.
+- **Breaking:** `realtime::ContentPart` is `RealtimeContentPart`, exported at the crate root under that name so it
+  never shadows `types::ContentPart`.
+- **Breaking:** the CLI's `api` subcommand is `serve` (`api` remains a clap alias), and `--host`/`--port` are optional
+  so a config file's `[server] host`/`port` is no longer overwritten by clap defaults.
+
+### Removed
+
+- **Breaking:** the `streaming` module (`IngressStream`, `StreamPipeline`, `EgressStream`, `ChunkMiddleware`) and its
+  `CancellationToken` re-export; the no-op `http3` feature and `TransportConfig::enable_http3`; the `lite` feature
+  (identical to `default`); the `vertex-adc` alias; the deprecated `guardrail::registry::{register, clear,
+  run_stage}`; `provider::complex_provider_names()`; and `ClientConfigBuilder::{http_client, http_stream_client}`.
+- **Breaking:** the legacy `function_call` surface: `Message::Function`, `FunctionMessage`,
+  `AssistantMessage::function_call`, `StreamDelta::function_call` and `FinishReason::FunctionCall`. A retired wire
+  field is ignored, and `"function_call"` falls through to `FinishReason::Other`.
+
 ## [2.9.0] - 2026-12-06
 
 ### Changed
