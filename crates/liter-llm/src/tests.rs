@@ -2430,3 +2430,25 @@ mod removed_surface_tests {
         assert!(!source.contains("pub fn complex_provider_names"));
     }
 }
+
+mod client_trait_tests {
+    /// The client traits carry `Send + Sync` on native targets through `MaybeSendSync`.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn client_traits_and_boxed_items_are_send() {
+        use crate::client::{BatchClient, BoxFuture, BoxStream, FileClient, LlmClient, ResponseClient};
+
+        fn assert_send_sync<T: ?Sized + Send + Sync>() {}
+        fn assert_send<T: Send>(_: T) {}
+
+        assert_send_sync::<dyn LlmClient>();
+        assert_send_sync::<dyn FileClient>();
+        assert_send_sync::<dyn BatchClient>();
+        assert_send_sync::<dyn ResponseClient>();
+
+        let future: BoxFuture<'static, ()> = Box::pin(async {});
+        assert_send(future);
+        let stream: BoxStream<'static, ()> = Box::pin(futures_util::stream::empty());
+        assert_send(stream);
+    }
+}

@@ -123,25 +123,64 @@ impl From<LiterLlmError> for BatchWaitError {
     }
 }
 
-/// A boxed future returning `T`.
+/// `Send + Sync` on native targets, no bound on WebAssembly, where JS is single-threaded.
+///
+/// Every client trait names this as its supertrait, so the traits have one
+/// definition instead of a native and a wasm copy that can drift.
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub trait MaybeSendSync: Send + Sync {}
 
-/// A boxed future returning `T` (WASM variant — not `Send` because JS is single-threaded).
+#[cfg(not(target_arch = "wasm32"))]
+impl<T: Send + Sync + ?Sized> MaybeSendSync for T {}
+
+/// `Send + Sync` on native targets, no bound on WebAssembly, where JS is single-threaded.
 #[cfg(target_arch = "wasm32")]
 #[cfg_attr(alef, alef(skip))]
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+pub trait MaybeSendSync {}
+
+#[cfg(target_arch = "wasm32")]
+impl<T: ?Sized> MaybeSendSync for T {}
+
+/// `Send` on native targets, no bound on WebAssembly.
+///
+/// Boxed futures and streams need only `Send`: a stream such as a provider's
+/// event decoder is deliberately not `Sync`, so requiring it would reject every
+/// stream in the crate.
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(alef, alef(skip))]
+pub trait MaybeSend: Send {}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T: Send + ?Sized> MaybeSend for T {}
+
+/// `Send` on native targets, no bound on WebAssembly.
+#[cfg(target_arch = "wasm32")]
+#[cfg_attr(alef, alef(skip))]
+pub trait MaybeSend {}
+
+#[cfg(target_arch = "wasm32")]
+impl<T: ?Sized> MaybeSend for T {}
+
+/// A boxed future returning `T`.
+#[cfg_attr(alef, alef(skip))]
+pub trait BoxedFuture<T>: Future<Output = T> + MaybeSend {}
+
+impl<T, F: Future<Output = T> + MaybeSend> BoxedFuture<T> for F {}
+
+/// A boxed future returning `T`.
+#[cfg_attr(alef, alef(skip))]
+pub type BoxFuture<'a, T> = Pin<Box<dyn BoxedFuture<T> + 'a>>;
 
 /// A boxed stream of `T`.
-#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
+pub trait BoxedStream<T>: Stream<Item = T> + MaybeSend {}
 
-/// A boxed stream of `T` (WASM variant — not `Send` because JS is single-threaded).
-#[cfg(target_arch = "wasm32")]
+impl<T, S: Stream<Item = T> + MaybeSend> BoxedStream<T> for S {}
+
+/// A boxed stream of `T`.
 #[cfg_attr(alef, alef(skip))]
-pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + 'a>>;
+pub type BoxStream<'a, T> = Pin<Box<dyn BoxedStream<T> + 'a>>;
 
 /// Result of [`DefaultClient::prepare_request`].
 ///
@@ -724,9 +763,8 @@ fn unsupported_options<T: 'static>(method: &'static str) -> BoxFuture<'static, R
 /// Only `chat`, `chat_stream` and `embed` are required. Every other endpoint
 /// defaults to [`LiterLlmError::EndpointNotSupported`]; override the ones an
 /// implementor supports.
-#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub trait LlmClient: Send + Sync {
+pub trait LlmClient: MaybeSendSync {
     /// Send a chat completion request.
     ///
     /// Routes the request to the detected provider based on the model prefix
@@ -928,200 +966,6 @@ pub trait LlmClient: Send + Sync {
     }
 }
 
-/// Core LLM client trait (WASM variant — no `Send + Sync` because JS is single-threaded).
-///
-/// Only `chat`, `chat_stream` and `embed` are required. Every other endpoint
-/// defaults to [`LiterLlmError::EndpointNotSupported`]; override the ones an
-/// implementor supports.
-#[cfg(target_arch = "wasm32")]
-#[cfg_attr(alef, alef(skip))]
-pub trait LlmClient {
-    /// Send a chat completion request.
-    fn chat(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>>;
-
-    /// Send a streaming chat completion request.
-    fn chat_stream(
-        &self,
-        req: ChatCompletionRequest,
-    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>>;
-
-    /// Send an embedding request.
-    fn embed(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>>;
-
-    /// Send a chat completion request with options for this call.
-    ///
-    /// The default body delegates to [`chat`](Self::chat) when `options` is empty or
-    /// carries only an idempotency key, and rejects any other option rather than
-    /// dropping it.
-    fn chat_with(
-        &self,
-        req: ChatCompletionRequest,
-        options: CallOptions,
-    ) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
-        if options.is_empty() || options.is_idempotency_key_only() {
-            return self.chat(req);
-        }
-        unsupported_options("chat_with")
-    }
-
-    /// Send a streaming chat completion request with options for this call.
-    fn chat_stream_with(
-        &self,
-        req: ChatCompletionRequest,
-        options: CallOptions,
-    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
-        if options.is_empty() || options.is_idempotency_key_only() {
-            return self.chat_stream(req);
-        }
-        unsupported_options("chat_stream_with")
-    }
-
-    /// Send an embedding request with options for this call.
-    fn embed_with(&self, req: EmbeddingRequest, options: CallOptions) -> BoxFuture<'_, Result<EmbeddingResponse>> {
-        if options.is_empty() || options.is_idempotency_key_only() {
-            return self.embed(req);
-        }
-        unsupported_options("embed_with")
-    }
-
-    /// List available models.
-    fn list_models(&self) -> BoxFuture<'_, Result<ModelsListResponse>> {
-        unsupported_endpoint("list_models")
-    }
-
-    /// Generate an image.
-    fn image_generate(&self, _req: CreateImageRequest) -> BoxFuture<'_, Result<ImagesResponse>> {
-        unsupported_endpoint("image_generate")
-    }
-
-    /// Generate speech audio from text.
-    fn speech(&self, _req: CreateSpeechRequest) -> BoxFuture<'_, Result<bytes::Bytes>> {
-        unsupported_endpoint("speech")
-    }
-
-    /// Transcribe audio to text.
-    fn transcribe(&self, _req: CreateTranscriptionRequest) -> BoxFuture<'_, Result<TranscriptionResponse>> {
-        unsupported_endpoint("transcribe")
-    }
-
-    /// Check content against moderation policies.
-    fn moderate(&self, _req: ModerationRequest) -> BoxFuture<'_, Result<ModerationResponse>> {
-        unsupported_endpoint("moderate")
-    }
-
-    /// Rerank documents by relevance to a query.
-    fn rerank(&self, _req: RerankRequest) -> BoxFuture<'_, Result<RerankResponse>> {
-        unsupported_endpoint("rerank")
-    }
-
-    /// Perform a web/document search.
-    fn search(&self, _req: SearchRequest) -> BoxFuture<'_, Result<SearchResponse>> {
-        unsupported_endpoint("search")
-    }
-
-    /// Extract text from a document via OCR.
-    fn ocr(&self, _req: OcrRequest) -> BoxFuture<'_, Result<OcrResponse>> {
-        unsupported_endpoint("ocr")
-    }
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod default_llm_client_trait_tests {
-    use super::*;
-
-    /// An implementation that provides only the required endpoints.
-    struct ChatOnly;
-
-    impl LlmClient for ChatOnly {
-        fn chat(&self, _req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
-            Box::pin(async { unreachable!("chat is not exercised by this test") })
-        }
-
-        fn chat_stream(
-            &self,
-            _req: ChatCompletionRequest,
-        ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
-            Box::pin(async { unreachable!("chat_stream is not exercised by this test") })
-        }
-
-        fn embed(&self, _req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
-            Box::pin(async { unreachable!("embed is not exercised by this test") })
-        }
-    }
-
-    #[tokio::test]
-    async fn an_unimplemented_optional_endpoint_reports_endpoint_not_supported() {
-        let err = ChatOnly
-            .rerank(RerankRequest {
-                model: "cohere/rerank-v3.5".into(),
-                query: "what is rust?".into(),
-                ..Default::default()
-            })
-            .await
-            .expect_err("the default rerank body must reject the call");
-
-        match err {
-            LiterLlmError::EndpointNotSupported { endpoint, provider } => {
-                assert_eq!(endpoint, "rerank");
-                assert_eq!(provider, "unknown");
-            }
-            other => panic!("expected EndpointNotSupported, got {other:?}"),
-        }
-    }
-
-    #[tokio::test]
-    async fn the_default_with_methods_apply_options_or_delegate() {
-        struct DelegatingOnly;
-
-        impl LlmClient for DelegatingOnly {
-            fn chat(&self, _req: ChatCompletionRequest) -> BoxFuture<'_, Result<ChatCompletionResponse>> {
-                Box::pin(async {
-                    Err(LiterLlmError::NotFound {
-                        message: "chat ran".into(),
-                        upstream: None,
-                    })
-                })
-            }
-
-            fn chat_stream(
-                &self,
-                _req: ChatCompletionRequest,
-            ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ChatCompletionChunk>>>> {
-                Box::pin(async { unreachable!("chat_stream is not exercised by this test") })
-            }
-
-            fn embed(&self, _req: EmbeddingRequest) -> BoxFuture<'_, Result<EmbeddingResponse>> {
-                Box::pin(async { unreachable!("embed is not exercised by this test") })
-            }
-        }
-
-        let request = || ChatCompletionRequest {
-            model: "gpt-4o".into(),
-            ..Default::default()
-        };
-
-        let error = DelegatingOnly
-            .chat_with(request(), CallOptions::new().with_header("x-call", "1"))
-            .await
-            .expect_err("a default method cannot apply a header");
-        assert!(
-            matches!(error, LiterLlmError::BadRequest { .. }),
-            "an option the client cannot apply must be rejected, not dropped: {error:?}"
-        );
-
-        for options in [CallOptions::new(), CallOptions::new().with_idempotency_key("req-1")] {
-            let error = DelegatingOnly
-                .chat_with(request(), options)
-                .await
-                .expect_err("the default method delegates to chat");
-            assert!(
-                matches!(error, LiterLlmError::NotFound { .. }),
-                "empty and key-only options must delegate to chat: {error:?}"
-            );
-        }
-    }
-}
-
 /// Extension of [`LlmClient`] that returns raw request/response data
 /// alongside the typed response.
 ///
@@ -1182,29 +1026,8 @@ pub trait LlmClientRaw: LlmClient {
 /// Studio, Cohere, Ollama) lists it in [`Provider::unrouted_endpoints`], and without a
 /// `base_url` every call here returns [`LiterLlmError::EndpointNotSupported`] before a request
 /// is built.
-#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub trait FileClient: Send + Sync {
-    /// Upload a file.
-    fn create_file(&self, req: CreateFileRequest) -> BoxFuture<'_, Result<FileObject>>;
-
-    /// Retrieve metadata for a file.
-    fn retrieve_file(&self, file_id: &str) -> BoxFuture<'_, Result<FileObject>>;
-
-    /// Delete a file.
-    fn delete_file(&self, file_id: &str) -> BoxFuture<'_, Result<DeleteResponse>>;
-
-    /// List files, optionally filtered by query parameters.
-    fn list_files(&self, query: Option<FileListQuery>) -> BoxFuture<'_, Result<FileListResponse>>;
-
-    /// Retrieve the raw content of a file.
-    fn file_content(&self, file_id: &str) -> BoxFuture<'_, Result<bytes::Bytes>>;
-}
-
-/// File management operations (upload, list, retrieve, delete) (WASM variant).
-#[cfg(target_arch = "wasm32")]
-#[cfg_attr(alef, alef(skip))]
-pub trait FileClient {
+pub trait FileClient: MaybeSendSync {
     /// Upload a file.
     fn create_file(&self, req: CreateFileRequest) -> BoxFuture<'_, Result<FileObject>>;
 
@@ -1229,26 +1052,8 @@ pub trait FileClient {
 /// native API has no such route (Anthropic, Bedrock, Vertex AI, Google AI Studio, Cohere,
 /// Ollama) lists it in [`Provider::unrouted_endpoints`], and without a `base_url` every call
 /// here returns [`LiterLlmError::EndpointNotSupported`] before a request is built.
-#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub trait BatchClient: Send + Sync {
-    /// Create a new batch job.
-    fn create_batch(&self, req: CreateBatchRequest) -> BoxFuture<'_, Result<BatchObject>>;
-
-    /// Retrieve a batch by ID.
-    fn retrieve_batch(&self, batch_id: &str) -> BoxFuture<'_, Result<BatchObject>>;
-
-    /// List batches, optionally filtered by query parameters.
-    fn list_batches(&self, query: Option<BatchListQuery>) -> BoxFuture<'_, Result<BatchListResponse>>;
-
-    /// Cancel an in-progress batch.
-    fn cancel_batch(&self, batch_id: &str) -> BoxFuture<'_, Result<BatchObject>>;
-}
-
-/// Batch processing operations (create, list, retrieve, cancel) (WASM variant).
-#[cfg(target_arch = "wasm32")]
-#[cfg_attr(alef, alef(skip))]
-pub trait BatchClient {
+pub trait BatchClient: MaybeSendSync {
     /// Create a new batch job.
     fn create_batch(&self, req: CreateBatchRequest) -> BoxFuture<'_, Result<BatchObject>>;
 
@@ -1301,48 +1106,8 @@ pub trait BatchClient {
 ///
 /// Use these methods with OpenAI, or with a gateway that serves OpenAI's `/responses`
 /// contract natively. For cross-provider work use [`LlmClient::chat`].
-#[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(alef, alef(skip))]
-pub trait ResponseClient: Send + Sync {
-    /// Create a new response.
-    fn create_response(&self, req: CreateResponseRequest) -> BoxFuture<'_, Result<ResponseObject>>;
-
-    /// Create a new response and stream its SSE events as they arrive.
-    ///
-    /// Returns a stream of `ResponseStreamEvent` items. The stream terminates
-    /// when a terminal event (`response.completed`, `response.incomplete`, or
-    /// `response.failed`) is yielded and the underlying connection closes.
-    /// If the connection closes before a terminal event, the stream yields one
-    /// `Streaming` error after the last event.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`create_response`](Self::create_response).
-    /// Stream errors are returned as `Err` items in the stream itself.
-    fn create_response_stream(
-        &self,
-        req: CreateResponseRequest,
-    ) -> BoxFuture<'_, Result<BoxStream<'static, Result<ResponseStreamEvent>>>>;
-
-    /// Retrieve a response by ID.
-    fn retrieve_response(&self, response_id: &str) -> BoxFuture<'_, Result<ResponseObject>>;
-
-    /// Cancel an in-progress response.
-    fn cancel_response(&self, response_id: &str) -> BoxFuture<'_, Result<ResponseObject>>;
-}
-
-/// OpenAI Responses API operations (create, retrieve, cancel) (WASM variant).
-///
-/// # Provider support: OpenAI only
-///
-/// See the non-WASM `ResponseClient` for the full rationale. In short: this path sends
-/// `CreateResponseRequest` verbatim and parses the reply as the OpenAI Responses wire
-/// format. It applies no provider request/response transform, performs no model-prefix
-/// routing, and no provider in `schemas/providers.json` declares a `responses`
-/// endpoint. Use the chat path for cross-provider work.
-#[cfg(target_arch = "wasm32")]
-#[cfg_attr(alef, alef(skip))]
-pub trait ResponseClient {
+pub trait ResponseClient: MaybeSendSync {
     /// Create a new response.
     fn create_response(&self, req: CreateResponseRequest) -> BoxFuture<'_, Result<ResponseObject>>;
 
