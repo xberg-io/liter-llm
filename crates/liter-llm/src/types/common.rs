@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 /// A chat message in a conversation.
@@ -74,22 +76,37 @@ impl Default for UserContent {
 }
 
 impl UserContent {
-    /// Return the text content as an owned `String`. For `Text` returns the
+    /// Return the text content as a borrowed `Cow<str>`. For `Text` returns the
     /// inner string; for `Parts` concatenates every `ContentPart::Text` in order.
     /// Returns `None` when the content carries no textual data (e.g. an
     /// image-only `Parts` vec).
-    pub fn as_text(&self) -> Option<String> {
+    ///
+    /// Use [`Self::into_text`] when an owned `String` is needed.
+    pub fn as_text(&self) -> Option<Cow<'_, str>> {
         match self {
-            UserContent::Text(s) => Some(s.clone()),
+            UserContent::Text(s) => Some(Cow::Borrowed(s.as_str())),
+            UserContent::Parts(parts) => join_text_parts(parts.iter().filter_map(|p| match p {
+                ContentPart::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })),
+        }
+    }
+
+    /// Consume the content and return its text as an owned `String`.
+    pub fn into_text(self) -> Option<String> {
+        match self {
+            UserContent::Text(s) => Some(s),
             UserContent::Parts(parts) => {
-                let texts: Vec<&str> = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        ContentPart::Text { text, .. } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                if texts.is_empty() { None } else { Some(texts.join("")) }
+                let mut texts = parts.into_iter().filter_map(|p| match p {
+                    ContentPart::Text { text, .. } => Some(text),
+                    _ => None,
+                });
+                let first = texts.next()?;
+                let mut joined = first;
+                for text in texts {
+                    joined.push_str(&text);
+                }
+                Some(joined)
             }
         }
     }
@@ -348,23 +365,53 @@ impl Default for AssistantContent {
 }
 
 impl AssistantContent {
-    /// Return the text content as an owned `String`. For `Text` returns the
+    /// Return the text content as a borrowed `Cow<str>`. For `Text` returns the
     /// inner string; for `Parts` concatenates every `AssistantPart::Text` in order.
     /// Returns `None` when the content carries no textual data (e.g. an
     /// image-only `Parts` vec).
-    pub fn as_text(&self) -> Option<String> {
+    ///
+    /// Use [`Self::into_text`] when an owned `String` is needed.
+    pub fn as_text(&self) -> Option<Cow<'_, str>> {
         match self {
-            AssistantContent::Text(s) => Some(s.clone()),
+            AssistantContent::Text(s) => Some(Cow::Borrowed(s.as_str())),
+            AssistantContent::Parts(parts) => join_text_parts(parts.iter().filter_map(|p| match p {
+                AssistantPart::Text { text } => Some(text.as_str()),
+                _ => None,
+            })),
+        }
+    }
+
+    /// Consume the content and return its text as an owned `String`.
+    pub fn into_text(self) -> Option<String> {
+        match self {
+            AssistantContent::Text(s) => Some(s),
             AssistantContent::Parts(parts) => {
-                let texts: Vec<&str> = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        AssistantPart::Text { text } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                if texts.is_empty() { None } else { Some(texts.join("")) }
+                let mut texts = parts.into_iter().filter_map(|p| match p {
+                    AssistantPart::Text { text } => Some(text),
+                    _ => None,
+                });
+                let first = texts.next()?;
+                let mut joined = first;
+                for text in texts {
+                    joined.push_str(&text);
+                }
+                Some(joined)
             }
+        }
+    }
+}
+
+/// Join text parts, borrowing the single-part case and allocating only for several.
+fn join_text_parts<'a>(mut parts: impl Iterator<Item = &'a str>) -> Option<Cow<'a, str>> {
+    let first = parts.next()?;
+    match parts.next() {
+        None => Some(Cow::Borrowed(first)),
+        Some(second) => {
+            let mut joined = String::with_capacity(first.len() + second.len());
+            joined.push_str(first);
+            joined.push_str(second);
+            joined.extend(parts);
+            Some(Cow::Owned(joined))
         }
     }
 }
@@ -495,20 +542,13 @@ impl AssistantMessage {
     /// if the content is structured.
     ///
     /// Returns `None` for `Refusal`-only or `OutputImage`-only responses.
-    pub fn text(&self) -> Option<String> {
-        match self.content.as_ref()? {
-            AssistantContent::Text(s) => Some(s.clone()),
-            AssistantContent::Parts(parts) => {
-                let texts: Vec<&str> = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        AssistantPart::Text { text } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                if texts.is_empty() { None } else { Some(texts.join("")) }
-            }
-        }
+    pub fn text(&self) -> Option<Cow<'_, str>> {
+        self.content.as_ref()?.as_text()
+    }
+
+    /// Consume the message and return its text as an owned `String`.
+    pub fn into_text(self) -> Option<String> {
+        self.content?.into_text()
     }
 
     /// Return the refusal message, if the model declined to respond.
@@ -534,32 +574,62 @@ impl AssistantMessage {
         self.reasoning_content.as_deref()
     }
 
-    /// Return all [`AssistantPart::OutputImage`] parts in the response.
-    pub fn output_images(&self) -> Vec<ImageUrl> {
-        let Some(AssistantContent::Parts(parts)) = self.content.as_ref() else {
-            return vec![];
+    /// Borrow every [`AssistantPart::OutputImage`] part in the response.
+    ///
+    /// Use [`Self::into_output_images`] to take ownership of them instead.
+    pub fn output_images(&self) -> impl Iterator<Item = &ImageUrl> {
+        const EMPTY: &[AssistantPart] = &[];
+        let parts = match self.content.as_ref() {
+            Some(AssistantContent::Parts(parts)) => parts.as_slice(),
+            _ => EMPTY,
         };
-        parts
-            .iter()
-            .filter_map(|p| match p {
-                AssistantPart::OutputImage { image_url } => Some(image_url.clone()),
-                _ => None,
-            })
-            .collect()
+        parts.iter().filter_map(|p| match p {
+            AssistantPart::OutputImage { image_url } => Some(image_url),
+            _ => None,
+        })
     }
 
-    /// Return all [`AssistantPart::OutputAudio`] parts in the response.
-    pub fn output_audio(&self) -> Vec<AudioContent> {
-        let Some(AssistantContent::Parts(parts)) = self.content.as_ref() else {
-            return vec![];
+    /// Take ownership of every [`AssistantPart::OutputImage`] part in the response.
+    pub fn into_output_images(self) -> Vec<ImageUrl> {
+        match self.content {
+            Some(AssistantContent::Parts(parts)) => parts
+                .into_iter()
+                .filter_map(|p| match p {
+                    AssistantPart::OutputImage { image_url } => Some(image_url),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Borrow every [`AssistantPart::OutputAudio`] part in the response.
+    ///
+    /// Use [`Self::into_output_audio`] to take ownership of them instead.
+    pub fn output_audio(&self) -> impl Iterator<Item = &AudioContent> {
+        const EMPTY: &[AssistantPart] = &[];
+        let parts = match self.content.as_ref() {
+            Some(AssistantContent::Parts(parts)) => parts.as_slice(),
+            _ => EMPTY,
         };
-        parts
-            .iter()
-            .filter_map(|p| match p {
-                AssistantPart::OutputAudio { audio } => Some(audio.clone()),
-                _ => None,
-            })
-            .collect()
+        parts.iter().filter_map(|p| match p {
+            AssistantPart::OutputAudio { audio } => Some(audio),
+            _ => None,
+        })
+    }
+
+    /// Take ownership of every [`AssistantPart::OutputAudio`] part in the response.
+    pub fn into_output_audio(self) -> Vec<AudioContent> {
+        match self.content {
+            Some(AssistantContent::Parts(parts)) => parts
+                .into_iter()
+                .filter_map(|p| match p {
+                    AssistantPart::OutputAudio { audio } => Some(audio),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -848,6 +918,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn user_content_text_borrows_and_into_text_takes_ownership() {
+        let content = UserContent::Text("hello".into());
+        assert!(matches!(content.as_text(), Some(Cow::Borrowed("hello"))));
+        assert_eq!(content.into_text().as_deref(), Some("hello"));
+
+        let content = UserContent::Parts(vec![
+            ContentPart::Text {
+                text: "foo".into(),
+                cache_control: None,
+            },
+            ContentPart::ImageUrl {
+                image_url: ImageUrl {
+                    url: "https://example.com/a.png".into(),
+                    detail: None,
+                },
+                cache_control: None,
+            },
+            ContentPart::Text {
+                text: "bar".into(),
+                cache_control: None,
+            },
+        ]);
+        assert!(matches!(content.as_text(), Some(Cow::Owned(ref joined)) if joined == "foobar"));
+        assert_eq!(content.into_text().as_deref(), Some("foobar"));
+    }
+
+    #[test]
+    fn assistant_content_text_borrows_a_single_part() {
+        let content = AssistantContent::Parts(vec![AssistantPart::Text { text: "solo".into() }]);
+        assert!(matches!(content.as_text(), Some(Cow::Borrowed("solo"))));
+        assert_eq!(content.into_text().as_deref(), Some("solo"));
+    }
+
+    #[test]
     fn content_part_text_constructor() {
         let part = ContentPart::text("hi");
         let json = serde_json::to_string(&part).expect("serialization should not fail");
@@ -1017,7 +1121,8 @@ mod tests {
             content: Some(AssistantContent::Text("hello".into())),
             ..Default::default()
         };
-        assert_eq!(a.text(), Some("hello".into()));
+        assert!(matches!(a.text(), Some(Cow::Borrowed("hello"))));
+        assert_eq!(a.clone().into_text().as_deref(), Some("hello"));
     }
 
     #[test]
@@ -1029,7 +1134,8 @@ mod tests {
             ])),
             ..Default::default()
         };
-        assert_eq!(a.text(), Some("foobar".into()));
+        assert!(matches!(a.text(), Some(Cow::Owned(ref joined)) if joined == "foobar"));
+        assert_eq!(a.into_text().as_deref(), Some("foobar"));
     }
 
     #[test]
@@ -1147,8 +1253,10 @@ mod tests {
             ])),
             ..Default::default()
         };
-        assert_eq!(a.output_images(), vec![url.clone()]);
-        assert_eq!(a.output_audio(), vec![audio.clone()]);
+        assert_eq!(a.output_images().collect::<Vec<_>>(), vec![&url]);
+        assert_eq!(a.output_audio().collect::<Vec<_>>(), vec![&audio]);
+        assert_eq!(a.clone().into_output_images(), vec![url.clone()]);
+        assert_eq!(a.into_output_audio(), vec![audio.clone()]);
     }
 
     #[test]

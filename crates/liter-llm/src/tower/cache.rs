@@ -996,7 +996,7 @@ pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) ->
             });
             let system_prompt: Option<String> = r.messages.iter().find_map(|m| {
                 if let crate::types::Message::System(s) = m {
-                    s.content.as_text()
+                    s.content.as_text().map(std::borrow::Cow::into_owned)
                 } else {
                     None
                 }

@@ -578,7 +578,7 @@ mod tests {
 
     fn assert_turn(response: &ChatCompletionResponse, expected: &ExpectedTurn) {
         let choice = response.choices.first().expect("response has one choice");
-        assert_eq!(choice.message.text(), expected.content, "content");
+        assert_eq!(choice.message.text().as_deref(), expected.content.as_deref(), "content");
         assert_eq!(
             choice.message.reasoning_content, expected.reasoning_content,
             "reasoning content"

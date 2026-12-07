@@ -188,19 +188,31 @@ pub type BoxStream<'a, T> = Pin<Box<dyn BoxedStream<T> + 'a>>;
 /// once — the same bytes are used for signing headers and for the HTTP request
 /// body.  On retry, cloning `Bytes` is a zero-copy ref-count bump.
 ///
-/// `body_json` is the pre-serialization JSON value, retained so that
-/// [`Provider::dynamic_headers`] can inspect request fields without
-/// re-parsing.
+/// `dynamic_headers` is the header list computed from the JSON body before it
+/// was dropped, so a request never keeps both the `Value` tree and its
+/// serialized bytes alive.
 ///
 /// The `provider` is the resolved provider for this specific request — it may
 /// differ from `self.provider` when the model prefix identifies a different
 /// provider.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+/// How a request is serialized: whether the wire body carries `stream`, and whether
+/// the JSON tree is kept for a `_raw` caller.
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+#[derive(Clone, Copy)]
+struct PrepareMode {
+    stream: Option<bool>,
+    keep_body: bool,
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
 struct PreparedRequest {
     url: String,
     provider: Arc<dyn Provider>,
-    body_json: serde_json::Value,
+    dynamic_headers: Vec<(String, String)>,
     body_bytes: bytes::Bytes,
+    /// The final JSON body, kept only for `_raw` callers that return it.
+    raw_body: Option<serde_json::Value>,
 }
 
 /// Convert an owned `(String, String)` auth header pair to `(&str, &str)` borrows.
@@ -221,7 +233,7 @@ const ANTHROPIC_BETA_HEADER: &str = "anthropic-beta";
 /// caller set at client level survives a request that needs its own beta. With no computed
 /// beta the configured header passes through unchanged, as it did as a default header.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
-fn merge_beta_headers(configured: &[(String, String)], dynamic: Vec<(String, String)>) -> Vec<(String, String)> {
+fn merge_beta_headers(configured: &[(String, String)], dynamic: &[(String, String)]) -> Vec<(String, String)> {
     let is_beta = |name: &str| name.eq_ignore_ascii_case(ANTHROPIC_BETA_HEADER);
 
     // ~keep Non-beta dynamic headers are unrelated to this merge and must survive it.
@@ -1611,7 +1623,7 @@ impl DefaultClient {
         credential: Option<&Credential>,
         method: &str,
         url: &str,
-        body_json: &serde_json::Value,
+        dynamic_headers: &[(String, String)],
         body_bytes: &[u8],
     ) -> Result<Vec<(String, String)>> {
         let mut headers = prov.signing_headers_with_credential(method, url, body_bytes, credential)?;
@@ -1620,10 +1632,7 @@ impl DefaultClient {
                 .iter()
                 .map(|&(name, value)| (name.to_owned(), value.to_owned())),
         );
-        headers.extend(merge_beta_headers(
-            self.config.headers(),
-            prov.dynamic_headers(body_json),
-        ));
+        headers.extend(merge_beta_headers(self.config.headers(), dynamic_headers));
         Ok(headers)
     }
 
@@ -1648,18 +1657,63 @@ impl DefaultClient {
         endpoint: provider::Endpoint,
         stream: Option<bool>,
     ) -> Result<PreparedRequest> {
-        self.prepare_request_with(serializable, endpoint_fn, model, endpoint, stream, |_, _| Ok(()))
+        self.prepare_request_with(
+            serializable,
+            endpoint_fn,
+            model,
+            endpoint,
+            PrepareMode {
+                stream,
+                keep_body: false,
+            },
+            |_, _| Ok(()),
+        )
+    }
+
+    /// [`Self::prepare_request`], keeping the final JSON body for a `_raw` return value.
+    fn prepare_request_raw(
+        &self,
+        serializable: &impl serde::Serialize,
+        endpoint_fn: impl FnOnce(&dyn Provider) -> &str,
+        model: &str,
+        endpoint: provider::Endpoint,
+        stream: Option<bool>,
+    ) -> Result<PreparedRequest> {
+        self.prepare_request_with(
+            serializable,
+            endpoint_fn,
+            model,
+            endpoint,
+            PrepareMode {
+                stream,
+                keep_body: true,
+            },
+            |_, _| Ok(()),
+        )
     }
 
     /// Prepare an embedding request. The provider rebuilds the body in
     /// [`Provider::transform_embedding_request`], chosen by the embedding endpoint.
     fn prepare_embedding_request(&self, req: &EmbeddingRequest) -> Result<PreparedRequest> {
-        self.prepare_request(
+        self.prepare_embedding_request_with(req, false)
+    }
+
+    /// [`Self::prepare_embedding_request`], keeping the final JSON body for a `_raw` return value.
+    fn prepare_embedding_request_raw(&self, req: &EmbeddingRequest) -> Result<PreparedRequest> {
+        self.prepare_embedding_request_with(req, true)
+    }
+
+    fn prepare_embedding_request_with(&self, req: &EmbeddingRequest, keep_body: bool) -> Result<PreparedRequest> {
+        self.prepare_request_with(
             req,
             |p| p.embeddings_path(),
             &req.model,
             provider::Endpoint::Embedding,
-            None,
+            PrepareMode {
+                stream: None,
+                keep_body,
+            },
+            |_, _| Ok(()),
         )
     }
 
@@ -1674,9 +1728,10 @@ impl DefaultClient {
         endpoint_fn: impl FnOnce(&dyn Provider) -> &str,
         model: &str,
         endpoint: provider::Endpoint,
-        stream: Option<bool>,
+        mode: PrepareMode,
         endpoint_step: impl FnOnce(&dyn Provider, &mut serde_json::Value) -> Result<()>,
     ) -> Result<PreparedRequest> {
+        let PrepareMode { stream, keep_body } = mode;
         if model.is_empty() {
             return Err(LiterLlmError::BadRequest {
                 message: "model must not be empty".into(),
@@ -1750,14 +1805,19 @@ impl DefaultClient {
             obj.insert("stream".into(), serde_json::Value::Bool(s));
         }
 
+        // ~keep Dynamic headers are computed here, while the body tree is alive, so the
+        // ~keep request does not keep both the tree and its serialized bytes.
+        let dynamic_headers = prov.dynamic_headers(&body);
         // ~keep Serialize once so signing bytes and request body bytes are identical.
         let body_bytes = bytes::Bytes::from(serde_json::to_vec(&body).map_err(LiterLlmError::serialization)?);
+        let raw_body = keep_body.then_some(body);
 
         Ok(PreparedRequest {
             url,
             provider: prov,
-            body_json: body,
+            dynamic_headers,
             body_bytes,
+            raw_body,
         })
     }
 
@@ -1803,7 +1863,7 @@ impl DefaultClient {
         headers.extend(self.cached_extra_headers.iter().cloned());
         headers.extend(merge_beta_headers(
             self.config.headers(),
-            self.provider.dynamic_headers(body_json),
+            &self.provider.dynamic_headers(body_json),
         ));
         Ok(headers)
     }
@@ -1831,7 +1891,7 @@ impl DefaultClient {
             credential.as_ref(),
             "POST",
             &url,
-            &prepared.body_json,
+            &prepared.dynamic_headers,
             &prepared.body_bytes,
         )?;
         let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2207,7 +2267,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2283,7 +2343,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2370,7 +2430,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2412,7 +2472,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2452,7 +2512,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2495,7 +2555,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2526,7 +2586,10 @@ impl LlmClient for DefaultClient {
                 |p| rerank_endpoint(p, &req.model),
                 &req.model,
                 provider::Endpoint::Rerank,
-                None,
+                PrepareMode {
+                    stream: None,
+                    keep_body: false,
+                },
                 |resolved, body| transform_rerank_request(resolved, &req.model, body),
             )?;
 
@@ -2538,7 +2601,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2575,7 +2638,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2611,7 +2674,7 @@ impl LlmClient for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2636,14 +2699,14 @@ impl LlmClient for DefaultClient {
 impl LlmClientRaw for DefaultClient {
     fn chat_raw(&self, req: ChatCompletionRequest) -> BoxFuture<'_, Result<RawExchange<ChatCompletionResponse>>> {
         Box::pin(async move {
-            let prepared = self.prepare_request(
+            let prepared = self.prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
                 provider::Endpoint::Chat,
                 Some(false),
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2653,7 +2716,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2689,14 +2752,14 @@ impl LlmClientRaw for DefaultClient {
         req: ChatCompletionRequest,
     ) -> BoxFuture<'_, Result<RawStreamExchange<BoxStream<'static, Result<ChatCompletionChunk>>>>> {
         Box::pin(async move {
-            let prepared = self.prepare_request(
+            let prepared = self.prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
                 provider::Endpoint::Chat,
                 Some(true),
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let stream = self.send_chat_stream(&req.model, prepared, &CallOptions::new()).await?;
             Ok(RawStreamExchange { stream, raw_request })
@@ -2705,8 +2768,8 @@ impl LlmClientRaw for DefaultClient {
 
     fn embed_raw(&self, req: EmbeddingRequest) -> BoxFuture<'_, Result<RawExchange<EmbeddingResponse>>> {
         Box::pin(async move {
-            let prepared = self.prepare_embedding_request(&req)?;
-            let raw_request = prepared.body_json.clone();
+            let prepared = self.prepare_embedding_request_raw(&req)?;
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2716,7 +2779,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2748,14 +2811,14 @@ impl LlmClientRaw for DefaultClient {
     fn image_generate_raw(&self, req: CreateImageRequest) -> BoxFuture<'_, Result<RawExchange<ImagesResponse>>> {
         Box::pin(async move {
             let model = req.model.as_deref().unwrap_or_default();
-            let prepared = self.prepare_request(
+            let prepared = self.prepare_request_raw(
                 &req,
                 |p| p.image_generations_path(),
                 model,
                 provider::Endpoint::Image,
                 None,
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2765,7 +2828,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2798,14 +2861,14 @@ impl LlmClientRaw for DefaultClient {
         req: CreateTranscriptionRequest,
     ) -> BoxFuture<'_, Result<RawExchange<TranscriptionResponse>>> {
         Box::pin(async move {
-            let prepared = self.prepare_request(
+            let prepared = self.prepare_request_raw(
                 &req,
                 |p| p.audio_transcriptions_path(),
                 &req.model,
                 provider::Endpoint::Audio,
                 None,
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2815,7 +2878,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2846,14 +2909,14 @@ impl LlmClientRaw for DefaultClient {
     fn moderate_raw(&self, req: ModerationRequest) -> BoxFuture<'_, Result<RawExchange<ModerationResponse>>> {
         Box::pin(async move {
             let model = req.model.as_deref().unwrap_or_default();
-            let prepared = self.prepare_request(
+            let prepared = self.prepare_request_raw(
                 &req,
                 |p| p.moderations_path(),
                 model,
                 provider::Endpoint::Moderation,
                 None,
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2863,7 +2926,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2898,10 +2961,13 @@ impl LlmClientRaw for DefaultClient {
                 |p| rerank_endpoint(p, &req.model),
                 &req.model,
                 provider::Endpoint::Rerank,
-                None,
+                PrepareMode {
+                    stream: None,
+                    keep_body: true,
+                },
                 |resolved, body| transform_rerank_request(resolved, &req.model, body),
             )?;
-            let raw_request = prepared.body_json.clone();
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2911,7 +2977,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2942,8 +3008,8 @@ impl LlmClientRaw for DefaultClient {
     fn search_raw(&self, req: SearchRequest) -> BoxFuture<'_, Result<RawExchange<SearchResponse>>> {
         Box::pin(async move {
             let prepared =
-                self.prepare_request(&req, |p| p.search_path(), &req.model, provider::Endpoint::Search, None)?;
-            let raw_request = prepared.body_json.clone();
+                self.prepare_request_raw(&req, |p| p.search_path(), &req.model, provider::Endpoint::Search, None)?;
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2953,7 +3019,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -2983,8 +3049,9 @@ impl LlmClientRaw for DefaultClient {
 
     fn ocr_raw(&self, req: OcrRequest) -> BoxFuture<'_, Result<RawExchange<OcrResponse>>> {
         Box::pin(async move {
-            let prepared = self.prepare_request(&req, |p| p.ocr_path(), &req.model, provider::Endpoint::Ocr, None)?;
-            let raw_request = prepared.body_json.clone();
+            let prepared =
+                self.prepare_request_raw(&req, |p| p.ocr_path(), &req.model, provider::Endpoint::Ocr, None)?;
+            let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2994,7 +3061,7 @@ impl LlmClientRaw for DefaultClient {
                 credential.as_ref(),
                 "POST",
                 &prepared.url,
-                &prepared.body_json,
+                &prepared.dynamic_headers,
                 &prepared.body_bytes,
             )?;
             let extra: Vec<(&str, &str)> = all_headers.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
@@ -4217,6 +4284,47 @@ mod build_provider_tests {
         };
 
         let prepared = client
+            .prepare_request_raw(
+                &req,
+                |p| p.chat_completions_path(),
+                &req.model,
+                provider::Endpoint::Chat,
+                Some(false),
+            )
+            .expect("prepare_request should not fail");
+
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none(),
+            "extra_body key must be removed from the final body"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["thinking"],
+            serde_json::json!({"type": "enabled"})
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["model"],
+            "extra-body-override",
+            "extra_body keys must override identically named top-level keys"
+        );
+    }
+
+    /// A normal request serializes the body once and drops the JSON tree; only `_raw` keeps it.
+    #[test]
+    fn prepare_request_drops_the_json_tree_for_a_normal_call() {
+        let client = DefaultClient::new(ClientConfigBuilder::new("test-key").build(), Some("gpt-4"))
+            .expect("client construction should succeed");
+        let req = ChatCompletionRequest {
+            model: "gpt-4".into(),
+            messages: vec![],
+            ..Default::default()
+        };
+
+        let prepared = client
             .prepare_request(
                 &req,
                 |p| p.chat_completions_path(),
@@ -4227,14 +4335,10 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert!(
-            prepared.body_json.get("extra_body").is_none(),
-            "extra_body key must be removed from the final body"
+            prepared.raw_body.is_none(),
+            "a normal request must not retain the serialized body's JSON tree"
         );
-        assert_eq!(prepared.body_json["thinking"], serde_json::json!({"type": "enabled"}));
-        assert_eq!(
-            prepared.body_json["model"], "extra-body-override",
-            "extra_body keys must override identically named top-level keys"
-        );
+        assert!(!prepared.body_bytes.is_empty(), "the serialized body is kept once");
     }
 
     fn cohere_client() -> DefaultClient {
@@ -4251,12 +4355,22 @@ mod build_provider_tests {
         };
 
         let prepared = cohere_client()
-            .prepare_embedding_request(&req)
+            .prepare_embedding_request_raw(&req)
             .expect("prepare_embedding_request should not fail");
 
         assert_eq!(prepared.url, "https://api.cohere.com/v2/embed");
-        assert_eq!(prepared.body_json["texts"], serde_json::json!(["alpha"]));
-        assert!(prepared.body_json.get("input").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["texts"],
+            serde_json::json!(["alpha"])
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("input")
+                .is_none()
+        );
     }
 
     #[test]
@@ -4269,12 +4383,25 @@ mod build_provider_tests {
         };
 
         let prepared = cohere_client()
-            .prepare_embedding_request(&req)
+            .prepare_embedding_request_raw(&req)
             .expect("prepare_embedding_request should not fail");
 
-        assert_eq!(prepared.body_json["input_type"], "search_query");
-        assert_eq!(prepared.body_json["texts"], serde_json::json!(["alpha"]));
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input_type"],
+            "search_query"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["texts"],
+            serde_json::json!(["alpha"])
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
     }
 
     #[test]
@@ -4284,7 +4411,7 @@ mod build_provider_tests {
         let speech = serde_json::json!({"model": "cohere/tts-1", "input": "hello", "voice": "alloy"});
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &moderation,
                 |p| p.moderations_path(),
                 "cohere/omni-moderation",
@@ -4292,11 +4419,21 @@ mod build_provider_tests {
                 None,
             )
             .expect("moderation request should prepare");
-        assert_eq!(prepared.body_json["input"], "some text");
-        assert!(prepared.body_json.get("texts").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input"],
+            "some text"
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("texts")
+                .is_none()
+        );
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &speech,
                 |p| p.audio_speech_path(),
                 "cohere/tts-1",
@@ -4304,8 +4441,14 @@ mod build_provider_tests {
                 None,
             )
             .expect("speech request should prepare");
-        assert_eq!(prepared.body_json["voice"], "alloy");
-        assert_eq!(prepared.body_json["input"], "hello");
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["voice"],
+            "alloy"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input"],
+            "hello"
+        );
     }
 
     #[test]
@@ -4322,7 +4465,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -4331,8 +4474,18 @@ mod build_provider_tests {
             )
             .expect("a Cohere chat request should prepare");
 
-        assert_eq!(prepared.body_json["p"], serde_json::json!(0.5));
-        assert!(prepared.body_json.get("top_p").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["p"],
+            serde_json::json!(0.5)
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("top_p")
+                .is_none()
+        );
     }
 
     #[test]
@@ -4347,7 +4500,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -4357,7 +4510,7 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["stream"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["stream"],
             serde_json::json!(true),
             "the caller-selected stream flag must win over extra_body"
         );
@@ -4375,7 +4528,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -4385,7 +4538,12 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert!(
-            prepared.body_json.get("extra_body").is_none(),
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none(),
             "non-object extra_body must never reach the wire"
         );
     }
@@ -4412,7 +4570,7 @@ mod build_provider_tests {
 
         for stream in [false, true] {
             let prepared = client
-                .prepare_request(
+                .prepare_request_raw(
                     &req,
                     |p| p.chat_completions_path(),
                     &req.model,
@@ -4420,7 +4578,7 @@ mod build_provider_tests {
                     Some(stream),
                 )
                 .expect("prepare_request should not fail");
-            let body = prepared.body_json;
+            let body = prepared.raw_body.as_ref().expect("the test keeps the prepared body");
             assert!(body.get("extra_body").is_none());
             assert!(body.get("reasoning_effort").is_none());
             assert_eq!(body["thinking"]["type"], "adaptive");
@@ -5139,7 +5297,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5149,9 +5307,14 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert!(
-            prepared.body_json.get("stream").is_none(),
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("stream")
+                .is_none(),
             "generateContent has no `stream` field; sending it is a hard 400, body was: {}",
-            prepared.body_json
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")
         );
     }
 
@@ -5170,7 +5333,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5180,9 +5343,14 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert!(
-            prepared.body_json.get("stream").is_none(),
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("stream")
+                .is_none(),
             "streaming is endpoint-selected on Vertex; body was: {}",
-            prepared.body_json
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")
         );
     }
 
@@ -5240,7 +5408,7 @@ mod build_provider_tests {
         let client = DefaultClient::new(ClientConfigBuilder::new("test-key").build(), Some(model))
             .expect("client construction should succeed");
         client
-            .prepare_request(
+            .prepare_request_raw(
                 req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5248,7 +5416,8 @@ mod build_provider_tests {
                 Some(false),
             )
             .expect("prepare_request should not fail")
-            .body_json
+            .raw_body
+            .expect("the test keeps the prepared body")
     }
 
     #[test]
@@ -5403,7 +5572,7 @@ mod build_provider_tests {
         let req = reasoning_none_request(model);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5412,8 +5581,18 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert_eq!(prepared.body_json["thinking"], serde_json::json!({"type": "disabled"}));
-        assert!(prepared.body_json.get("reasoning_effort").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["thinking"],
+            serde_json::json!({"type": "disabled"})
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("reasoning_effort")
+                .is_none()
+        );
     }
 
     #[cfg(feature = "bedrock")]
@@ -5430,7 +5609,7 @@ mod build_provider_tests {
         let req = reasoning_none_request(model);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5440,7 +5619,7 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["additionalModelRequestFields"]["thinking"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["additionalModelRequestFields"]["thinking"],
             serde_json::json!({"type": "disabled"})
         );
     }
@@ -5471,7 +5650,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5481,26 +5660,45 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["top_k"], 5,
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["top_k"],
+            5,
             "an arbitrary extra_body key reaches the root"
         );
         assert!(
-            prepared.body_json.get("extra_body").is_none(),
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none(),
             "the client merges extra_body into the root and removes the wrapper"
         );
         assert_eq!(
-            prepared.body_json["inferenceConfig"]["maxTokens"], 100,
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["inferenceConfig"]["maxTokens"],
+            100,
             "the generated inferenceConfig survives the caller's object"
         );
-        assert_eq!(prepared.body_json["inferenceConfig"]["topK"], 7);
         assert_eq!(
-            prepared.body_json["additionalModelRequestFields"]["thinking"]["budget_tokens"], 1024,
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["inferenceConfig"]["topK"],
+            7
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["additionalModelRequestFields"]["thinking"]
+                ["budget_tokens"],
+            1024,
             "the generated additionalModelRequestFields survives the caller's object"
         );
-        assert_eq!(prepared.body_json["additionalModelRequestFields"]["top_k"], 9);
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["additionalModelRequestFields"]["top_k"],
+            9
+        );
 
         let sent: serde_json::Value = serde_json::from_slice(&prepared.body_bytes).expect("body bytes are JSON");
-        assert_eq!(sent, prepared.body_json, "the signed bytes carry the merged body");
+        assert_eq!(
+            &sent,
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body"),
+            "the signed bytes carry the merged body"
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
@@ -5512,7 +5710,7 @@ mod build_provider_tests {
         let req = reasoning_none_request("vertex_ai/gemini-2.5-flash");
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5522,7 +5720,7 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["generationConfig"]["thinkingConfig"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["generationConfig"]["thinkingConfig"],
             serde_json::json!({"thinkingBudget": 0}),
             "none sends a zero budget and requests no thought parts"
         );
@@ -5536,7 +5734,7 @@ mod build_provider_tests {
         let req = reasoning_none_request(model);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,
@@ -5546,7 +5744,7 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["generationConfig"]["thinkingConfig"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["generationConfig"]["thinkingConfig"],
             serde_json::json!({"thinkingBudget": 0}),
             "none sends a zero budget and requests no thought parts"
         );
@@ -5566,7 +5764,7 @@ mod build_provider_tests {
 
         for streaming in [false, true] {
             let prepared = client
-                .prepare_request(
+                .prepare_request_raw(
                     &req,
                     |p| p.chat_completions_path(),
                     &req.model,
@@ -5575,13 +5773,24 @@ mod build_provider_tests {
                 )
                 .expect("prepare_request should not fail");
             assert_eq!(
-                prepared.body_json["stream"], streaming,
+                prepared.raw_body.as_ref().expect("the test keeps the prepared body")["stream"],
+                streaming,
                 "OpenAI-shaped bodies must keep the transport-controlled stream flag"
             );
             if streaming {
-                assert_eq!(prepared.body_json["stream_options"]["include_usage"], true);
+                assert_eq!(
+                    prepared.raw_body.as_ref().expect("the test keeps the prepared body")["stream_options"]["include_usage"],
+                    true
+                );
             } else {
-                assert!(prepared.body_json.get("stream_options").is_none());
+                assert!(
+                    prepared
+                        .raw_body
+                        .as_ref()
+                        .expect("the test keeps the prepared body")
+                        .get("stream_options")
+                        .is_none()
+                );
             }
         }
     }
@@ -5599,7 +5808,7 @@ mod build_provider_tests {
             ..Default::default()
         };
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |provider| provider.chat_completions_path(),
                 &req.model,
@@ -5607,7 +5816,10 @@ mod build_provider_tests {
                 Some(true),
             )
             .expect("prepare_request should not fail");
-        assert_eq!(prepared.body_json["stream_options"]["include_usage"], false);
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["stream_options"]["include_usage"],
+            false
+        );
     }
 
     #[test]
@@ -5621,7 +5833,7 @@ mod build_provider_tests {
             ..Default::default()
         };
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |provider| provider.chat_completions_path(),
                 &req.model,
@@ -5629,8 +5841,18 @@ mod build_provider_tests {
                 Some(false),
             )
             .expect("prepare_request should not fail");
-        assert_eq!(prepared.body_json["max_completion_tokens"], 512);
-        assert!(prepared.body_json.get("max_tokens").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["max_completion_tokens"],
+            512
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("max_tokens")
+                .is_none()
+        );
     }
 
     /// Build an Azure client for `model` against a fixed resource URL. The deployment name
@@ -5654,7 +5876,7 @@ mod build_provider_tests {
             ..Default::default()
         };
         client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |provider| provider.chat_completions_path(),
                 &req.model,
@@ -5662,7 +5884,8 @@ mod build_provider_tests {
                 Some(false),
             )
             .expect("prepare_request should not fail")
-            .body_json
+            .raw_body
+            .expect("the test keeps the prepared body")
     }
 
     #[test]
@@ -5767,7 +5990,7 @@ mod build_provider_tests {
             ..Default::default()
         };
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |provider| provider.chat_completions_path(),
                 &req.model,
@@ -5775,8 +5998,18 @@ mod build_provider_tests {
                 Some(false),
             )
             .expect("prepare_request should not fail");
-        assert_eq!(prepared.body_json["max_tokens"], 512);
-        assert!(prepared.body_json.get("max_completion_tokens").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["max_tokens"],
+            512
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("max_completion_tokens")
+                .is_none()
+        );
     }
 
     #[test]
@@ -6215,7 +6448,7 @@ mod build_provider_tests {
         let req = embed_request(model, None);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6224,8 +6457,14 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert_eq!(prepared.body_json["input_type"], "search_document");
-        assert_eq!(prepared.body_json["texts"], serde_json::json!(["what is rust?"]));
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input_type"],
+            "search_document"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["texts"],
+            serde_json::json!(["what is rust?"])
+        );
     }
 
     #[cfg(feature = "bedrock")]
@@ -6240,7 +6479,7 @@ mod build_provider_tests {
         );
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6249,11 +6488,28 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert_eq!(prepared.body_json["input_type"], "search_query");
-        assert_eq!(prepared.body_json["truncate"], "END");
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input_type"],
+            "search_query"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["truncate"],
+            "END"
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
         let sent: serde_json::Value = serde_json::from_slice(&prepared.body_bytes).expect("body bytes are JSON");
-        assert_eq!(sent, prepared.body_json, "the signed bytes carry the merged body");
+        assert_eq!(
+            &sent,
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body"),
+            "the signed bytes carry the merged body"
+        );
     }
 
     #[cfg(feature = "bedrock")]
@@ -6265,7 +6521,7 @@ mod build_provider_tests {
         let req = embed_request(model, Some(serde_json::json!({"normalize": false})));
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6274,9 +6530,22 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert_eq!(prepared.body_json["inputText"], "what is rust?");
-        assert_eq!(prepared.body_json["normalize"], false);
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["inputText"],
+            "what is rust?"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["normalize"],
+            false
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
@@ -6291,7 +6560,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6301,11 +6570,11 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["parameters"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["parameters"],
             serde_json::json!({"outputDimensionality": 256})
         );
         assert_eq!(
-            prepared.body_json["instances"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["instances"],
             serde_json::json!([{"content": "what is rust?"}])
         );
     }
@@ -6319,7 +6588,7 @@ mod build_provider_tests {
         let req = embed_request("vertex_ai/text-embedding-005", None);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6328,7 +6597,14 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert!(prepared.body_json.get("parameters").is_none());
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("parameters")
+                .is_none()
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
@@ -6343,7 +6619,7 @@ mod build_provider_tests {
         );
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6353,10 +6629,17 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["parameters"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["parameters"],
             serde_json::json!({"autoTruncate": false})
         );
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
@@ -6374,7 +6657,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6384,10 +6667,17 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["parameters"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["parameters"],
             serde_json::json!({"outputDimensionality": 256, "autoTruncate": false})
         );
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
     }
 
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
@@ -6405,7 +6695,7 @@ mod build_provider_tests {
         };
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6415,7 +6705,7 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json["parameters"],
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["parameters"],
             serde_json::json!({"outputDimensionality": 512, "autoTruncate": false})
         );
     }
@@ -6435,7 +6725,7 @@ mod build_provider_tests {
             };
 
             let prepared = client
-                .prepare_request(
+                .prepare_request_raw(
                     &req,
                     |p| p.embeddings_path(),
                     &req.model,
@@ -6444,15 +6734,33 @@ mod build_provider_tests {
                 )
                 .expect("prepare_request should not fail");
 
-            let requests = prepared.body_json["requests"].as_array().expect("requests array");
+            let requests = prepared.raw_body.as_ref().expect("the test keeps the prepared body")["requests"]
+                .as_array()
+                .expect("requests array");
             assert_eq!(requests.len(), 2, "{model}");
             for request in requests {
                 assert_eq!(request["taskType"], "RETRIEVAL_QUERY", "{model}");
                 assert_eq!(request["title"], "doc", "{model}");
                 assert_eq!(request["outputDimensionality"], 128, "{model}");
             }
-            assert!(prepared.body_json.get("extra_body").is_none(), "{model}");
-            assert!(prepared.body_json.get("taskType").is_none(), "{model}");
+            assert!(
+                prepared
+                    .raw_body
+                    .as_ref()
+                    .expect("the test keeps the prepared body")
+                    .get("extra_body")
+                    .is_none(),
+                "{model}"
+            );
+            assert!(
+                prepared
+                    .raw_body
+                    .as_ref()
+                    .expect("the test keeps the prepared body")
+                    .get("taskType")
+                    .is_none(),
+                "{model}"
+            );
         }
     }
 
@@ -6467,7 +6775,7 @@ mod build_provider_tests {
         );
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6476,12 +6784,38 @@ mod build_provider_tests {
             )
             .expect("prepare_request should not fail");
 
-        assert_eq!(prepared.body_json["options"]["num_ctx"], 8192);
-        assert!(prepared.body_json.get("num_ctx").is_none());
-        assert_eq!(prepared.body_json["truncate"], false);
-        assert_eq!(prepared.body_json["keep_alive"], "5m");
-        assert_eq!(prepared.body_json["input"], "what is rust?");
-        assert!(prepared.body_json.get("extra_body").is_none());
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["options"]["num_ctx"],
+            8192
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("num_ctx")
+                .is_none()
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["truncate"],
+            false
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["keep_alive"],
+            "5m"
+        );
+        assert_eq!(
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body")["input"],
+            "what is rust?"
+        );
+        assert!(
+            prepared
+                .raw_body
+                .as_ref()
+                .expect("the test keeps the prepared body")
+                .get("extra_body")
+                .is_none()
+        );
     }
 
     /// Every non-chat request type accepts `extra_body` and sends its keys as body fields.
@@ -6495,7 +6829,7 @@ mod build_provider_tests {
         let bodies = vec![
             (
                 "embed",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &embed_request(model, extra.clone()),
                     |p| p.embeddings_path(),
                     model,
@@ -6505,7 +6839,7 @@ mod build_provider_tests {
             ),
             (
                 "rerank",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &RerankRequest {
                         model: model.into(),
                         extra_body: extra.clone(),
@@ -6519,7 +6853,7 @@ mod build_provider_tests {
             ),
             (
                 "image",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &CreateImageRequest {
                         prompt: "a cat".into(),
                         extra_body: extra.clone(),
@@ -6533,7 +6867,7 @@ mod build_provider_tests {
             ),
             (
                 "speech",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &CreateSpeechRequest {
                         model: model.into(),
                         extra_body: extra.clone(),
@@ -6547,7 +6881,7 @@ mod build_provider_tests {
             ),
             (
                 "transcription",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &CreateTranscriptionRequest {
                         model: model.into(),
                         extra_body: extra.clone(),
@@ -6561,7 +6895,7 @@ mod build_provider_tests {
             ),
             (
                 "moderation",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &ModerationRequest {
                         extra_body: extra.clone(),
                         ..Default::default()
@@ -6574,7 +6908,7 @@ mod build_provider_tests {
             ),
             (
                 "search",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &SearchRequest {
                         model: model.into(),
                         extra_body: extra.clone(),
@@ -6588,7 +6922,7 @@ mod build_provider_tests {
             ),
             (
                 "ocr",
-                client.prepare_request(
+                client.prepare_request_raw(
                     &OcrRequest {
                         model: model.into(),
                         extra_body: extra.clone(),
@@ -6605,9 +6939,18 @@ mod build_provider_tests {
         assert_eq!(bodies.len(), 8);
         for (kind, prepared) in bodies {
             let prepared = prepared.unwrap_or_else(|e| panic!("{kind}: prepare_request failed: {e}"));
-            assert_eq!(prepared.body_json["provider_option"], "value", "{kind}: key is merged");
+            assert_eq!(
+                prepared.raw_body.as_ref().expect("the test keeps the prepared body")["provider_option"],
+                "value",
+                "{kind}: key is merged"
+            );
             assert!(
-                prepared.body_json.get("extra_body").is_none(),
+                prepared
+                    .raw_body
+                    .as_ref()
+                    .expect("the test keeps the prepared body")
+                    .get("extra_body")
+                    .is_none(),
                 "{kind}: wrapper is removed"
             );
         }
@@ -6620,7 +6963,7 @@ mod build_provider_tests {
         let req = embed_request("openai/model", None);
 
         let prepared = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.embeddings_path(),
                 &req.model,
@@ -6630,8 +6973,8 @@ mod build_provider_tests {
             .expect("prepare_request should not fail");
 
         assert_eq!(
-            prepared.body_json,
-            serde_json::json!({"model": "model", "input": "what is rust?"})
+            prepared.raw_body.as_ref().expect("the test keeps the prepared body"),
+            &serde_json::json!({"model": "model", "input": "what is rust?"})
         );
     }
 
@@ -6663,7 +7006,7 @@ mod build_provider_tests {
         let prepare = |config: ClientConfigBuilder| {
             let client = DefaultClient::new(config.build(), Some("openai/gpt-4o")).expect("client builds");
             client
-                .prepare_request(
+                .prepare_request_raw(
                     &req,
                     |p| p.chat_completions_path(),
                     &req.model,
@@ -6674,7 +7017,8 @@ mod build_provider_tests {
         };
 
         let adapted = prepare(ClientConfigBuilder::new("test-key"));
-        let parameters = &adapted.body_json["tools"][0]["function"]["parameters"];
+        let parameters =
+            &adapted.raw_body.as_ref().expect("the test keeps the prepared body")["tools"][0]["function"]["parameters"];
         assert_eq!(parameters["additionalProperties"], false);
         assert_eq!(parameters["required"], serde_json::json!(["city"]));
         assert_eq!(
@@ -6684,7 +7028,10 @@ mod build_provider_tests {
         );
 
         let unchanged = prepare(ClientConfigBuilder::new("test-key").adapt_tool_schemas(false));
-        assert_eq!(unchanged.body_json["tools"][0]["function"]["parameters"], schema);
+        assert_eq!(
+            unchanged.raw_body.as_ref().expect("the test keeps the prepared body")["tools"][0]["function"]["parameters"],
+            schema
+        );
     }
 
     /// A schema the provider's dialect cannot express fails while the request is prepared, so
@@ -6724,7 +7071,7 @@ mod build_provider_tests {
         .expect("client builds");
 
         let error = client
-            .prepare_request(
+            .prepare_request_raw(
                 &req,
                 |p| p.chat_completions_path(),
                 &req.model,

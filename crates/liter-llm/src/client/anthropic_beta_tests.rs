@@ -116,7 +116,7 @@ fn merge_keeps_non_beta_dynamic_headers_and_leaves_beta_to_the_default() {
     let configured = [("anthropic-beta".to_owned(), "context-1m-2025-08-07".to_owned())];
     let dynamic = vec![("x-provider-header".to_owned(), "value".to_owned())];
 
-    let merged = merge_beta_headers(&configured, dynamic);
+    let merged = merge_beta_headers(&configured, &dynamic);
 
     assert!(merged.contains(&("x-provider-header".to_owned(), "value".to_owned())));
     assert_eq!(

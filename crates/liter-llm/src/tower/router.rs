@@ -550,7 +550,7 @@ fn extract_semantic_prompt(req: &LlmRequest) -> (String, Option<String>) {
         .unwrap_or_default();
     let system = r.messages.iter().find_map(|m| {
         if let crate::types::Message::System(s) = m {
-            s.content.as_text()
+            s.content.as_text().map(std::borrow::Cow::into_owned)
         } else {
             None
         }

@@ -441,7 +441,7 @@ impl RouteClassifier for LlmClassifier {
                 }
             };
 
-            let text = resp.choices.into_iter().next().and_then(|c| c.message.text())?;
+            let text = resp.choices.into_iter().next().and_then(|c| c.message.into_text())?;
 
             let model_id = Self::parse_model_from_response(&text);
 
