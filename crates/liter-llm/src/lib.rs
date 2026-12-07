@@ -67,8 +67,8 @@ pub mod vectorstore;
 
 pub use client::{
     BatchClient, BedrockConfig, BoxFuture, BoxStream, CallOptions, ClientBuilder, ClientConfig, ClientConfigBuilder,
-    FileClient, FileConfig, LlmBudgetConfig, LlmCacheConfig, LlmClient, LlmClientRaw, LlmConfig,
-    LlmInFlightLimitConfig, LlmProviderConfig, LlmRateLimitConfig, ResponseClient,
+    FileClient, LlmBudgetConfig, LlmCacheConfig, LlmClient, LlmClientRaw, LlmConfig, LlmInFlightLimitConfig,
+    LlmProviderConfig, LlmRateLimitConfig, ResponseClient,
 };
 // ~keep Batch polling helpers are binding-public and used by every language binding.
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]

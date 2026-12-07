@@ -190,7 +190,6 @@ thiserror = { workspace = true }
 tokenizers = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["time", "rt", "macros"], optional = true }
 tokio-util = { workspace = true, optional = true }
-toml = { workspace = true }
 tower = { workspace = true, optional = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true, optional = true }
@@ -201,6 +200,7 @@ web-time = "1"
 [dev-dependencies]
 futures-util = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 
 # ~keep These dev-dependencies stay off wasm32: the workspace pins tokio to its `full` features,
 # ~keep whose `net` feature does not build for wasm32 (mio), and the unit tests need a native runtime.

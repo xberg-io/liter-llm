@@ -12,9 +12,8 @@ use std::sync::Arc;
 use crate::DefaultClient;
 #[cfg(all(feature = "native-http", feature = "tower"))]
 use crate::client::managed::ManagedClient;
-use crate::client::{ClientConfigBuilder, FileConfig, config_file::FileProviderConfig};
+use crate::client::{ClientConfigBuilder, LlmConfig};
 use crate::error::{LiterLlmError, Result};
-use crate::provider::custom::register_custom_provider;
 
 /// Binding-friendly options for constructing a client without an unbounded response body.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -112,14 +111,17 @@ pub fn create_client(
 
 /// Create a new LLM client from a JSON string.
 ///
-/// The JSON object accepts the same fields as `liter-llm.toml` (snake_case).
-/// Middleware keys (`cache`, `budget`, `cooldown_secs`, `rate_limit`,
-/// `in_flight_limit`, `health_check_secs`, `cost_tracking`, `tracing`) are
-/// applied: the returned client routes the `LlmClient` methods (`chat`,
-/// `chat_stream`, `embed`, `list_models`, `image_generate`, `speech`,
-/// `transcribe`, `moderate`, `rerank`, `search`, `ocr`) through the managed
-/// Tower stack. File, batch and response operations bypass it. Each `providers`
-/// entry is registered process-wide via [`register_custom_provider`](crate::register_custom_provider).
+/// The JSON object is a [`LlmConfig`] (snake_case). It is the crate's only
+/// JSON/TOML-facing configuration. Middleware keys (`cache`, `budget`,
+/// `cooldown_secs`, `rate_limit`, `in_flight_limit`, `health_check_secs`,
+/// `cost_tracking`, `tracing`) are applied: the returned client routes the
+/// `LlmClient` methods (`chat`, `chat_stream`, `embed`, `list_models`,
+/// `image_generate`, `speech`, `transcribe`, `moderate`, `rerank`, `search`,
+/// `ocr`) through the managed Tower stack. File, batch and response operations
+/// bypass it. Each `providers` entry becomes this client's own
+/// [`ProviderRegistry`](crate::provider::ProviderRegistry), leaving the
+/// process-wide registry untouched, so two JSON-created clients cannot clobber
+/// each other.
 ///
 /// # Errors
 ///
@@ -127,27 +129,18 @@ pub fn create_client(
 /// unknown fields, or sets middleware keys in a build without the `tower` and
 /// `native-http` features. Provider registration failures are propagated.
 pub fn create_client_from_json(json: &str) -> Result<DefaultClient> {
-    let file_config: FileConfig = serde_json::from_str(json).map_err(|error| LiterLlmError::BadRequest {
+    let llm_config: LlmConfig = serde_json::from_str(json).map_err(|error| LiterLlmError::BadRequest {
         message: format!("invalid client config JSON: {error}"),
         status: 400,
         upstream: None,
     })?;
 
     #[cfg(not(all(feature = "native-http", feature = "tower")))]
-    reject_unsupported_middleware(&file_config)?;
+    reject_unsupported_middleware(&llm_config)?;
 
-    let model_hint = file_config.model_hint.clone();
-    let providers: Vec<_> = file_config
-        .providers()
-        .iter()
-        .map(FileProviderConfig::to_custom_provider_config)
-        .collect();
-    let config = file_config.into_builder().build();
+    let model_hint = llm_config.model_hint.clone();
+    let config = llm_config.into_client_builder()?.build();
     let client = DefaultClient::new(config.clone(), model_hint.as_deref())?;
-
-    for provider in providers {
-        register_custom_provider(provider)?;
-    }
 
     #[cfg(all(feature = "native-http", feature = "tower"))]
     {
@@ -162,16 +155,16 @@ pub fn create_client_from_json(json: &str) -> Result<DefaultClient> {
 
 /// Fail loudly instead of silently dropping middleware keys this build cannot apply.
 #[cfg(not(all(feature = "native-http", feature = "tower")))]
-fn reject_unsupported_middleware(file_config: &FileConfig) -> Result<()> {
+fn reject_unsupported_middleware(llm_config: &LlmConfig) -> Result<()> {
     let set: Vec<&str> = [
-        ("cache", file_config.cache.is_some()),
-        ("budget", file_config.budget.is_some()),
-        ("cooldown_secs", file_config.cooldown_secs.is_some()),
-        ("rate_limit", file_config.rate_limit.is_some()),
-        ("in_flight_limit", file_config.in_flight_limit.is_some()),
-        ("health_check_secs", file_config.health_check_secs.is_some()),
-        ("cost_tracking", file_config.cost_tracking == Some(true)),
-        ("tracing", file_config.tracing == Some(true)),
+        ("cache", llm_config.cache.is_some()),
+        ("budget", llm_config.budget.is_some()),
+        ("cooldown_secs", llm_config.cooldown_secs.is_some()),
+        ("rate_limit", llm_config.rate_limit.is_some()),
+        ("in_flight_limit", llm_config.in_flight_limit.is_some()),
+        ("health_check_secs", llm_config.health_check_secs.is_some()),
+        ("cost_tracking", llm_config.cost_tracking == Some(true)),
+        ("tracing", llm_config.tracing == Some(true)),
     ]
     .into_iter()
     .filter_map(|(key, present)| present.then_some(key))
@@ -298,6 +291,21 @@ mod tests {
             }
             other => panic!("expected BadRequest, got {other:?}"),
         }
+    }
+
+    #[cfg(feature = "native-http")]
+    #[test]
+    fn create_client_from_json_accepts_bedrock_and_load_env() {
+        create_client_from_json(
+            r#"{"model":"bedrock/anthropic.claude-3-sonnet-20240229-v1:0","load_env":false,
+                "bedrock":{"region":"eu-central-1","cross_region_prefix":"eu"}}"#,
+        )
+        .expect("bedrock and load_env must be accepted");
+    }
+
+    #[test]
+    fn create_client_from_json_accepts_blocked_networks() {
+        assert!(create_client_from_json(r#"{"api_key":"sk-test","blocked_networks":["169.254.0.0/16"]}"#).is_ok());
     }
 
     #[test]

@@ -4,7 +4,6 @@ pub mod builder;
 pub mod config;
 /// On-disk client configuration schema (TOML / JSON / YAML).
 #[allow(missing_docs)]
-pub mod config_file;
 /// Canonical, binding-friendly [`LlmConfig`] and its conversion into [`ClientConfigBuilder`].
 pub mod llm_config;
 /// Tower-backed managed client wired with rate limit, cache, routing, etc.
@@ -47,7 +46,6 @@ use secrecy::ExposeSecret;
 
 pub use builder::{ClientBuilder, NoApiKey, NoProvider, WithApiKey, WithProvider};
 pub use config::{ClientConfig, ClientConfigBuilder};
-pub use config_file::FileConfig;
 pub use llm_config::{
     BedrockConfig, LlmBudgetConfig, LlmCacheConfig, LlmConfig, LlmInFlightLimitConfig, LlmProviderConfig,
     LlmRateLimitConfig,

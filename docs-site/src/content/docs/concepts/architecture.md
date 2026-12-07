@@ -58,9 +58,9 @@ The core crate re-exports a curated set of symbols at its root:
 | Client traits     | `LlmClient`, `LlmClientRaw`, `BatchClient`, `FileClient`, `ResponseClient`                                                                                           |
 | Default impl      | `DefaultClient`, `ManagedClient` (with `tower` feature)                                                                                                              |
 | Constructors      | `create_client(...)`, `create_client_from_json(...)`                                                                                                                 |
-| Config            | `ClientConfig`, `ClientConfigBuilder`, `FileConfig`                                                                                                                  |
+| Config            | `ClientConfig`, `ClientConfigBuilder`, `LlmConfig`                                                                                                                   |
 | Custom providers  | `register_custom_provider`, `unregister_custom_provider`, `CustomProviderConfig`, `AuthHeaderFormat`                                                                 |
-| Provider registry | `ProviderConfig`, `all_providers()`, `complex_provider_names()`                                                                                                      |
+| Provider registry | `ProviderConfig`, `all_providers()`                                                                                                                                  |
 | Errors            | `LiterLlmError`, `Result<T>`                                                                                                                                         |
 | Types             | All `types::*` submodules — `chat`, `embedding`, `image`, `audio`, `files`, `batch`, `responses`, `rerank`, `search`, `ocr`, `moderation`, `models`, `raw`, `common` |
 

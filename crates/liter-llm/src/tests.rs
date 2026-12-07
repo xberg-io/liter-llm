@@ -2423,7 +2423,7 @@ mod removed_surface_tests {
         assert!(!source.contains("with_http3"));
     }
 
-    /// `ProviderRegistry::complex_provider_names` output was never part of the documented catalog.
+    /// The provider accessor was never part of the documented catalog.
     #[test]
     fn provider_module_has_no_complex_provider_names_accessor() {
         let source = include_str!("provider/mod.rs");

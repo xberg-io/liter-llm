@@ -23,13 +23,13 @@ Liter-llm reads configuration from three sources, applied in priority order (low
 
 1. **Constructor arguments** — passed directly to the client factory (`create_client(...)` / `ClientConfigBuilder`).
 2. **JSON string** — `create_client_from_json(json)` for bindings without a builder.
-3. **TOML file** — `liter-llm.toml`, auto-discovered by walking up from the current working directory.
+3. **TOML file** — a `liter-llm.toml` deserialized into [`LlmConfig`], the crate's only JSON/TOML-facing configuration.
 
 The Rust core exposes the same surface to every language binding via the C FFI. Methods like `chat`, `embed`, etc. are called on the _client instance_ returned by the factory; there is no top-level `LlmClient` class to subclass or pre-configure in the bindings.
 
 ## TOML file
 
-Place a `liter-llm.toml` file in your project directory. `FileConfig::discover()` (Rust) and the proxy server walk up the directory tree looking for it.
+A `liter-llm.toml` file is plain `LlmConfig` data. Read it with `toml::from_str::<LlmConfig>` and convert it with `LlmConfig::into_client_builder()`; `create_client_from_json` accepts the same fields as JSON.
 
 ```toml
 api_key = "sk-..."
@@ -153,12 +153,13 @@ let client = DefaultClient::new(config, Some("openai"))?;
 Load from a `liter-llm.toml`:
 
 ```rust
-use liter_llm::{FileConfig, DefaultClient};
+use liter_llm::{DefaultClient, LlmConfig};
 
-if let Some(file) = FileConfig::discover()? {
-    let config = file.into_builder().build();
-    let client = DefaultClient::new(config, None)?;
-}
+let text = std::fs::read_to_string("liter-llm.toml")?;
+let llm: LlmConfig = toml::from_str(&text)?;
+let model_hint = llm.model_hint.clone();
+let config = llm.into_client_builder()?.build();
+let client = DefaultClient::new(config, model_hint.as_deref())?;
 ```
 
 `ManagedClient::new(config, model_hint)` is available with the `tower` feature and wires the full middleware stack (cache, budget, rate limit, cooldown, health, hooks, tracing) from the same `ClientConfig`.
@@ -604,7 +605,7 @@ unregister_custom_provider("my-provider")
 </TabItem>
 <TabItem label="TOML">
 
-`liter-llm.toml` can declare custom providers, but loading the file with `FileConfig::into_builder()` does **not** register them — it only maps client-level settings onto `ClientConfigBuilder`. (`create_client_from_json` does register its `providers` entries.) Read the entries back with `FileConfig::providers()` and register each one with `register_custom_provider`:
+`liter-llm.toml` can declare custom providers. `LlmConfig::into_client_builder()` makes each `providers` entry part of that client's own registry, exactly as `create_client_from_json` does, so independent clients never clobber each other and the process-wide registry stays untouched:
 
 ```toml
 [[providers]]
@@ -615,19 +616,16 @@ model_prefixes = ["my-provider/"]
 ```
 
 ```rust
-use liter_llm::{register_custom_provider, FileConfig};
+use liter_llm::{DefaultClient, LlmConfig};
 
-if let Some(file) = FileConfig::discover()? {
-    for provider in file.providers() {
-        register_custom_provider(provider.to_custom_provider_config())?;
-    }
-}
+let llm: LlmConfig = toml::from_str(&std::fs::read_to_string("liter-llm.toml")?)?;
+let client = DefaultClient::new(llm.into_client_builder()?.build(), None)?;
 ```
 
 </TabItem>
 </Tabs>
 
-`AuthHeaderFormat` has three variants: `Bearer` (sends `Authorization: Bearer <key>`), `ApiKey(header_name)` (sends a custom header), and `None` (no auth header). `FileProviderConfig::auth_header` (from TOML or JSON) is a string; `to_custom_provider_config()` maps unset, `"Bearer"` and `"Authorization"` to `Bearer`, `"none"` to `None`, and any other value to `ApiKey` with that header name.
+`AuthHeaderFormat` has three variants: `Bearer` (sends `Authorization: Bearer <key>`), `ApiKey(header_name)` (sends a custom header), and `None` (no auth header). `LlmProviderConfig::auth_header` (from TOML or JSON) is a string; the entry maps unset, `"Bearer"` and `"Authorization"` to `Bearer`, `"none"` to `None`, and any other value to `ApiKey` with that header name.
 
 ## Tracing
 

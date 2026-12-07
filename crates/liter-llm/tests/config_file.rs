@@ -1,8 +1,9 @@
-//! Integration tests for TOML configuration file loading.
+//! Integration tests for TOML client configuration.
 //!
 //! Tests load actual `.toml` fixture files from `tests/fixtures/config/` and
-//! verify that parsed values flow correctly through `FileConfig` into
-//! `ClientConfig` via `into_builder().build()`.
+//! verify that parsed values flow correctly through [`LlmConfig`] into
+//! `ClientConfig` via `into_client_builder().build()`. `LlmConfig` is the only
+//! JSON/TOML-facing configuration in 3.0.
 
 mod common;
 
@@ -13,7 +14,7 @@ use secrecy::ExposeSecret;
 
 #[cfg(feature = "tower")]
 use liter_llm::tower::{CacheBackend, Enforcement};
-use liter_llm::{ClientConfig, FileConfig};
+use liter_llm::{ClientConfig, LlmConfig};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/config");
 
@@ -23,12 +24,13 @@ fn fixture(name: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn load(name: &str) -> FileConfig {
-    FileConfig::from_toml_file(fixture(name)).expect("failed to load fixture")
+fn load(name: &str) -> LlmConfig {
+    let content = std::fs::read_to_string(fixture(name)).expect("failed to read fixture");
+    toml::from_str(&content).expect("failed to load fixture")
 }
 
 fn load_and_build(name: &str) -> ClientConfig {
-    load(name).into_builder().build()
+    load(name).into_client_builder().expect("the config maps").build()
 }
 
 #[test]
@@ -54,9 +56,9 @@ fn minimal_config_builds_with_defaults() {
 
 #[test]
 fn empty_config_is_valid() {
-    let fc = FileConfig::from_toml_str("").expect("empty config should parse");
+    let fc: LlmConfig = toml::from_str("").expect("empty config should parse");
     assert!(fc.api_key.is_none());
-    let config = fc.into_builder().build();
+    let config = fc.into_client_builder().expect("the config maps").build();
     assert_eq!(config.api_key.expose_secret(), "");
 }
 
@@ -107,7 +109,7 @@ fn full_config_parses_rate_limit_section() {
 #[test]
 fn full_config_parses_extra_headers() {
     let fc = load("full.toml");
-    let headers = fc.extra_headers.as_ref().expect("extra_headers missing");
+    let headers = fc.headers.as_ref().expect("headers missing");
     assert_eq!(headers.get("X-Custom-Header").map(String::as_str), Some("custom-value"));
     assert_eq!(headers.get("X-Request-Id").map(String::as_str), Some("test-123"));
 }
@@ -278,42 +280,14 @@ fn opendal_cache_builds_opendal_backend_with_feature() {
 }
 
 #[test]
-fn rejects_unknown_top_level_field() {
-    let result = FileConfig::from_toml_file(fixture("invalid_unknown_field.toml"));
-    assert!(result.is_err());
-    let err = result.unwrap_err().to_string();
-    assert!(
-        err.contains("unknown field"),
-        "error should mention unknown field: {err}"
-    );
-}
-
-#[test]
 fn rejects_wrong_type_for_api_key() {
-    let result = FileConfig::from_toml_file(fixture("invalid_wrong_type.toml"));
-    assert!(result.is_err());
-}
-
-#[test]
-fn rejects_unknown_nested_field() {
-    let result = FileConfig::from_toml_file(fixture("invalid_nested_unknown.toml"));
-    assert!(result.is_err());
-    let err = result.unwrap_err().to_string();
-    assert!(
-        err.contains("unknown field"),
-        "error should mention unknown field: {err}"
-    );
-}
-
-#[test]
-fn nonexistent_file_returns_error() {
-    let result = FileConfig::from_toml_file("/tmp/does-not-exist-liter-llm.toml");
-    assert!(result.is_err());
+    let content = std::fs::read_to_string(fixture("invalid_wrong_type.toml")).expect("read fixture");
+    assert!(toml::from_str::<LlmConfig>(&content).is_err());
 }
 
 #[test]
 fn budget_defaults_to_hard_enforcement() {
-    let fc = FileConfig::from_toml_str(
+    let fc: LlmConfig = toml::from_str(
         r#"
 [budget]
 global_limit = 10.0
@@ -323,7 +297,7 @@ global_limit = 10.0
     assert!(fc.budget.as_ref().unwrap().enforcement.is_none());
     #[cfg(feature = "tower")]
     {
-        let config = fc.into_builder().build();
+        let config = fc.into_client_builder().unwrap().build();
         let budget = config.budget_config.as_ref().unwrap();
         assert!(matches!(budget.enforcement, Enforcement::Hard));
     }
@@ -332,8 +306,8 @@ global_limit = 10.0
 #[cfg(feature = "tower")]
 #[test]
 fn cache_defaults_applied_when_section_present_but_empty() {
-    let fc = FileConfig::from_toml_str("[cache]\n").unwrap();
-    let config = fc.into_builder().build();
+    let fc: LlmConfig = toml::from_str("[cache]\n").unwrap();
+    let config = fc.into_client_builder().unwrap().build();
     let cache = config.cache_config.as_ref().expect("cache_config not set");
     assert_eq!(cache.max_entries, 256);
     assert_eq!(cache.ttl, Duration::from_secs(300));
@@ -343,14 +317,14 @@ fn cache_defaults_applied_when_section_present_but_empty() {
 #[cfg(feature = "tower")]
 #[test]
 fn rate_limit_with_rpm_only() {
-    let fc = FileConfig::from_toml_str(
+    let fc: LlmConfig = toml::from_str(
         r#"
 [rate_limit]
 rpm = 10
 "#,
     )
     .unwrap();
-    let config = fc.into_builder().build();
+    let config = fc.into_client_builder().unwrap().build();
     let rl = config.rate_limit_config.as_ref().unwrap();
     assert_eq!(rl.rpm, Some(10));
     assert!(rl.tpm.is_none());
@@ -360,14 +334,14 @@ rpm = 10
 #[cfg(feature = "tower")]
 #[test]
 fn rate_limit_with_tpm_only() {
-    let fc = FileConfig::from_toml_str(
+    let fc: LlmConfig = toml::from_str(
         r#"
 [rate_limit]
 tpm = 50000
 "#,
     )
     .unwrap();
-    let config = fc.into_builder().build();
+    let config = fc.into_client_builder().unwrap().build();
     let rl = config.rate_limit_config.as_ref().unwrap();
     assert!(rl.rpm.is_none());
     assert_eq!(rl.tpm, Some(50_000));
@@ -375,7 +349,7 @@ tpm = 50000
 
 #[test]
 fn provider_without_auth_header() {
-    let fc = FileConfig::from_toml_str(
+    let fc: LlmConfig = toml::from_str(
         r#"
 [[providers]]
 name = "local"

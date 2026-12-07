@@ -501,10 +501,9 @@ fn a_zero_connect_timeout_is_an_error_in_the_json_config() {
 
 #[test]
 fn a_zero_connect_timeout_is_an_error_in_the_toml_config() {
-    let config = liter_llm::FileConfig::from_toml_str("api_key = \"test-key\"\nconnect_timeout_secs = 0\n")
-        .expect("the config parses")
-        .into_builder()
-        .build();
+    let config: liter_llm::LlmConfig =
+        toml::from_str("api_key = \"test-key\"\nconnect_timeout_secs = 0\n").expect("the config parses");
+    let config = config.into_client_builder().expect("the config maps").build();
     assert_zero_connect_timeout_error(DefaultClient::new(config, None), "TOML config");
 }
 

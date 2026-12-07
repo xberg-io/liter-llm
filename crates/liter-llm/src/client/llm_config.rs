@@ -7,9 +7,9 @@
 //! that client's own [`ProviderRegistry`], so loading a configuration never
 //! writes the process-wide registry.
 //!
-//! Unlike [`super::FileConfig`] (which is `Deserialize`-only and hidden from
-//! bindings), every type in this module is `Serialize + Deserialize` and
-//! generates binding surface in every target language.
+//! Every type in this module is `Serialize + Deserialize` and generates binding
+//! surface in every target language; it is the only JSON/TOML-facing client
+//! configuration in the crate.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -39,6 +39,10 @@ use crate::provider::custom::{CustomProviderConfig, auth_header_from_name};
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct LlmConfig {
     /// Model identifier (e.g. `"gpt-4o"`, `"bedrock/anthropic.claude-3-sonnet-20240229-v1:0"`).
+    ///
+    /// Defaults to the empty string so a config that only names a client-level
+    /// setting (a provider list, a timeout) parses, as the former file config did.
+    #[serde(default)]
     pub model: String,
     /// API key for authentication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,6 +53,13 @@ pub struct LlmConfig {
     /// (`"openai"` strips `openai/gpt-4o-mini` to `gpt-4o-mini`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
+    /// Provider or model hint used for initial provider selection.
+    ///
+    /// The hint is a client-construction input, not a request parameter, so
+    /// [`LlmConfig::into_client_builder`] does not map it; read it directly when
+    /// constructing the client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_hint: Option<String>,
     /// Request timeout, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_secs: Option<u64>,
@@ -59,6 +70,12 @@ pub struct LlmConfig {
     /// Maximum number of retries on 429 / 5xx responses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_retries: Option<u32>,
+    /// Maximum number of response bytes retained in memory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_response_bytes: Option<u64>,
+    /// CIDR networks the client never connects to, such as `"169.254.0.0/16"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_networks: Option<Vec<String>>,
     /// Sampling temperature for requests built from this config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f64>,
@@ -70,7 +87,10 @@ pub struct LlmConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load_env: Option<bool>,
     /// Extra headers sent on every request.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ///
+    /// `extra_headers` is accepted as an alias for configurations written
+    /// against the removed TOML-only file config.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "extra_headers")]
     pub headers: Option<HashMap<String, String>>,
     /// Custom provider configurations, in addition to the built-in providers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -181,9 +201,7 @@ impl LlmProviderConfig {
     /// This entry as the runtime config that a
     /// [`ProviderRegistry`](crate::provider::ProviderRegistry) registers.
     ///
-    /// `auth_header` is matched case-insensitively, as
-    /// [`FileProviderConfig::to_custom_provider_config`](super::FileProviderConfig::to_custom_provider_config)
-    /// does for the TOML file config.
+    /// `auth_header` is matched case-insensitively.
     pub(crate) fn to_custom_provider_config(&self) -> CustomProviderConfig {
         CustomProviderConfig {
             name: self.name.clone(),
@@ -262,9 +280,12 @@ impl std::fmt::Debug for LlmConfig {
             .field("model", &self.model)
             .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
             .field("base_url", &self.base_url)
+            .field("model_hint", &self.model_hint)
             .field("timeout_secs", &self.timeout_secs)
             .field("connect_timeout_secs", &self.connect_timeout_secs)
             .field("max_retries", &self.max_retries)
+            .field("max_response_bytes", &self.max_response_bytes)
+            .field("blocked_networks", &self.blocked_networks)
             .field("temperature", &self.temperature)
             .field("max_tokens", &self.max_tokens)
             .field("load_env", &self.load_env)
@@ -287,9 +308,9 @@ impl LlmConfig {
     /// Convert into a [`super::ClientConfigBuilder`], applying every field
     /// that is set.
     ///
-    /// `model`, `temperature`, and `max_tokens` are request-time parameters
-    /// and are not mapped onto the builder; read them directly from this
-    /// struct when constructing individual requests.
+    /// `model`, `temperature`, `max_tokens` and `model_hint` are request- or
+    /// client-construction parameters and are not mapped onto the builder; read
+    /// them directly from this struct.
     ///
     /// A non-empty `providers` list becomes this client's own
     /// [`ProviderRegistry`], consulted before the process-wide registry that
@@ -325,6 +346,18 @@ impl LlmConfig {
         if let Some(r) = self.max_retries {
             builder = builder.max_retries(r);
         }
+        if let Some(limit) = self.max_response_bytes {
+            let limit = usize::try_from(limit).map_err(|_| crate::error::LiterLlmError::BadRequest {
+                message: "max_response_bytes exceeds the platform limit".into(),
+                status: 400,
+                upstream: None,
+            })?;
+            crate::client::config::validate_response_limit(Some(limit))?;
+            builder.config.max_response_bytes = Some(limit);
+        }
+        if let Some(networks) = self.blocked_networks {
+            builder = builder.blocked_networks(networks);
+        }
 
         #[cfg(any(feature = "native-http", feature = "wasm-http"))]
         if let Some(headers) = self.headers {
@@ -344,8 +377,10 @@ impl LlmConfig {
                 let backend = match cache.backend.as_deref() {
                     Some("memory") | None => CacheBackend::Memory,
                     #[cfg(feature = "opendal-cache")]
+                    // ~keep "memory" means the in-process LRU, so OpenDAL's own memory service
+                    // ~keep is reachable explicitly as "opendal:<scheme>".
                     Some(scheme) => CacheBackend::OpenDal {
-                        scheme: scheme.to_string(),
+                        scheme: scheme.strip_prefix("opendal:").unwrap_or(scheme).to_string(),
                         config: cache.backend_config.unwrap_or_default(),
                     },
                     #[cfg(not(feature = "opendal-cache"))]
@@ -782,6 +817,109 @@ model_prefixes = ["my-provider/"]
             debug_output.contains("us-east-1"),
             "non-secret fields should still be visible: {debug_output}"
         );
+    }
+
+    #[cfg(feature = "native-http")]
+    #[test]
+    #[serial_test::serial(outbound_policy)]
+    fn create_client_from_json_keeps_each_provider_on_its_own_client() {
+        let json = |base_url: &str| {
+            format!(
+                r#"{{"model":"my-provider/some-model","api_key":"sk-test","providers":[{{"name":"my-provider","base_url":"{base_url}","model_prefixes":["my-provider/"]}}]}}"#
+            )
+        };
+        let first = crate::create_client_from_json(&json("https://first.example/v1")).expect("first client");
+        let second = crate::create_client_from_json(&json("https://second.example/v1")).expect("second client");
+
+        assert_eq!(
+            first
+                .resolve_provider_for_model("my-provider/some-model")
+                .expect("first client routes its provider")
+                .base_url(),
+            "https://first.example/v1"
+        );
+        assert_eq!(
+            second
+                .resolve_provider_for_model("my-provider/some-model")
+                .expect("second client routes its provider")
+                .base_url(),
+            "https://second.example/v1"
+        );
+        assert!(
+            crate::provider::custom::detect_custom_provider("my-provider/some-model").is_none(),
+            "a JSON config must not write the process-wide registry"
+        );
+    }
+
+    #[test]
+    fn into_client_builder_maps_response_body_limit_and_blocked_networks() {
+        let config = LlmConfig {
+            model: "gpt-4o".to_owned(),
+            max_response_bytes: Some(1024),
+            blocked_networks: Some(vec!["169.254.0.0/16".to_owned()]),
+            ..Default::default()
+        };
+        let client_config = config.into_client_builder().expect("the config maps").build();
+        assert_eq!(client_config.max_response_bytes, Some(1024));
+        assert_eq!(
+            client_config.blocked_networks.as_deref(),
+            Some(&["169.254.0.0/16".to_owned()][..])
+        );
+    }
+
+    #[test]
+    fn a_zero_response_body_limit_is_refused() {
+        let config = LlmConfig {
+            model: "gpt-4o".to_owned(),
+            max_response_bytes: Some(0),
+            ..Default::default()
+        };
+        assert!(config.into_client_builder().is_err(), "zero must be refused");
+    }
+
+    #[test]
+    fn extra_headers_is_accepted_as_the_former_file_config_key() {
+        let config: LlmConfig = serde_json::from_str(r#"{"model":"gpt-4o","extra_headers":{"X-Custom":"value"}}"#)
+            .expect("the alias parses");
+        assert_eq!(
+            config
+                .headers
+                .as_ref()
+                .and_then(|h| h.get("X-Custom"))
+                .map(String::as_str),
+            Some("value")
+        );
+    }
+
+    #[cfg(feature = "opendal-cache")]
+    #[test]
+    fn opendal_prefix_selects_opendal_even_for_memory() {
+        use crate::tower::CacheBackend;
+        let config = |backend: &str| {
+            LlmConfig {
+                model: "gpt-4o".to_owned(),
+                cache: Some(LlmCacheConfig {
+                    backend: Some(backend.to_owned()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+            .into_client_builder()
+            .expect("the config maps")
+            .build()
+            .cache_config
+            .expect("cache configured")
+            .backend
+        };
+        assert!(matches!(config("memory"), CacheBackend::Memory));
+        match config("opendal:memory") {
+            CacheBackend::OpenDal { scheme, .. } => assert_eq!(scheme, "memory"),
+            other => panic!("expected OpenDal, got {other:?}"),
+        }
+        match config("redis") {
+            CacheBackend::OpenDal { scheme, .. } => assert_eq!(scheme, "redis"),
+            other => panic!("expected OpenDal, got {other:?}"),
+        }
     }
 
     #[test]
