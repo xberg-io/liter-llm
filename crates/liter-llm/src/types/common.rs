@@ -570,7 +570,9 @@ impl AssistantMessage {
 
     /// Borrow every [`AssistantPart::OutputImage`] part in the response.
     ///
-    /// Use [`Self::into_output_images`] to take ownership of them instead.
+    /// Use [`Self::into_output_images`] to take ownership of them instead (that is
+    /// the form the language bindings expose).
+    #[cfg_attr(alef, alef(skip))]
     pub fn output_images(&self) -> impl Iterator<Item = &ImageUrl> {
         const EMPTY: &[AssistantPart] = &[];
         let parts = match self.content.as_ref() {
@@ -599,7 +601,9 @@ impl AssistantMessage {
 
     /// Borrow every [`AssistantPart::OutputAudio`] part in the response.
     ///
-    /// Use [`Self::into_output_audio`] to take ownership of them instead.
+    /// Use [`Self::into_output_audio`] to take ownership of them instead (that is
+    /// the form the language bindings expose).
+    #[cfg_attr(alef, alef(skip))]
     pub fn output_audio(&self) -> impl Iterator<Item = &AudioContent> {
         const EMPTY: &[AssistantPart] = &[];
         let parts = match self.content.as_ref() {
