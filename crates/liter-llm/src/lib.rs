@@ -160,6 +160,10 @@ pub fn ensure_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         // ~keep Ignore `install_default` errors; callers may deliberately install another rustls provider.
+        // ~keep rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange, but this
+        // ~keep crate keeps ring deliberately to avoid the aws-lc-sys build dependency (see the opendal-cache
+        // ~keep comment in Cargo.toml); a non-post-quantum provider is still a valid default.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }

@@ -86,6 +86,7 @@ enum Wire {
     /// Responses API events as server-sent events.
     ResponsesSse,
     /// Bedrock binary event stream frames.
+    #[cfg(feature = "bedrock")]
     EventStream,
 }
 
@@ -96,6 +97,7 @@ fn chunked(data: &[u8]) -> Vec<u8> {
     out
 }
 
+#[cfg(feature = "bedrock")]
 fn crc32(data: &[u8]) -> u32 {
     let mut crc = !0u32;
     for byte in data {
@@ -112,6 +114,7 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 /// One Bedrock event stream frame with string headers.
+#[cfg(feature = "bedrock")]
 fn frame(event_type: &str, payload: &str) -> Vec<u8> {
     let mut headers = Vec::new();
     for (name, value) in [(":message-type", "event"), (":event-type", event_type)] {
@@ -151,6 +154,7 @@ fn text_event(wire: Wire, text: &str) -> Vec<u8> {
             });
             chunked(format!("data: {event}\n\n").as_bytes())
         }
+        #[cfg(feature = "bedrock")]
         Wire::EventStream => {
             let payload = serde_json::json!({"contentBlockIndex": 0, "delta": {"text": text}});
             chunked(&frame("contentBlockDelta", &payload.to_string()))
@@ -171,6 +175,7 @@ fn closing(wire: Wire) -> Vec<u8> {
             o
         }
         Wire::ResponsesSse => chunked(b"data: [DONE]\n\n"),
+        #[cfg(feature = "bedrock")]
         Wire::EventStream => chunked(&frame("messageStop", r#"{"stopReason":"end_turn"}"#)),
     };
     out.extend_from_slice(b"0\r\n\r\n");
@@ -180,6 +185,7 @@ fn closing(wire: Wire) -> Vec<u8> {
 fn content_type(wire: Wire) -> &'static str {
     match wire {
         Wire::ChatSse | Wire::ResponsesSse => "text/event-stream",
+        #[cfg(feature = "bedrock")]
         Wire::EventStream => "application/vnd.amazon.eventstream",
     }
 }
@@ -317,6 +323,7 @@ enum Entry {
     BedrockRaw,
 }
 
+#[cfg(feature = "bedrock")]
 const BEDROCK_MODEL: &str = "bedrock/anthropic.claude-3-haiku-20240307-v1:0";
 
 fn chunk_text(chunk: &ChatCompletionChunk) -> String {

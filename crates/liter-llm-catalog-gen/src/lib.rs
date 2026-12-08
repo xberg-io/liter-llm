@@ -53,6 +53,9 @@ fn ensure_crypto_provider() {
     INIT.call_once(|| {
         // ~keep Ignore `install_default` errors; a prior install (e.g. from a
         // ~keep dependency's own init) is a harmless race, not a failure.
+        // ~keep rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange; ring is
+        // ~keep kept deliberately to avoid the aws-lc-sys build dependency, and a non-PQ provider is valid.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }

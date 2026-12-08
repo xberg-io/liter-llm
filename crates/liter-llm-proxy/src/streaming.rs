@@ -60,7 +60,6 @@ mod tests {
                     role: None,
                     content: Some(content.to_string()),
                     tool_calls: None,
-                    function_call: None,
                     refusal: None,
                     reasoning_content: None,
                     thinking_blocks: None,

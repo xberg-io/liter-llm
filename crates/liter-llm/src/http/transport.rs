@@ -490,13 +490,11 @@ impl TransportConfig {
             builder
         };
 
-        let builder = if self.disable_proxies {
+        if self.disable_proxies {
             builder.no_proxy()
         } else {
             builder
-        };
-
-        builder
+        }
     }
 }
 

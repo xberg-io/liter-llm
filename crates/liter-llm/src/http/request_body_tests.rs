@@ -562,7 +562,7 @@ async fn should_keep_successful_stream_traffic_above_retained_body_limit() {
         },
         |event| {
             serde_json::from_str(event)
-                .map(|value| Some(value))
+                .map(Some)
                 .map_err(LiterLlmError::serialization)
         },
         None,
