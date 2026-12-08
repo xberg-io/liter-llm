@@ -20,5 +20,5 @@ task_sets = [
 "plugin:test" = "also runs scripts/verify_pi_package.py"
 
 [overrides."github:xberg-io/alef"]
-version = "0.134.4"
-reason = "alef.toml pins alef_version 0.134.4 and the committed bindings are generated with it; alef moves with a regeneration, not with the baseline"
+version = "0.135.3"
+reason = "alef.toml pins alef_version 0.135.3 and the committed bindings are generated with it; alef moves with a regeneration, not with the baseline"
