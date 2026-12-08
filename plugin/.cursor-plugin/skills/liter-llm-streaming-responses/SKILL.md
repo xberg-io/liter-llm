@@ -6,7 +6,7 @@ name: liter-llm-streaming-responses
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:6de558b3f33f35e9e7ef76dc64d4ebd199a8a831dc28e306698f18fc16933b4e
-Source-Hash: blake3:0d7247addf41ebfba8a67d5b2771dc8f966eaf9b397ca3f4a5ded3904f39af4a
+Source-Hash: blake3:78e8fc3dff60e0f3a0a7481527e711c6282000692619ad44446c9f379e8cfa88
 Schema-Version: v1
 -->
 

@@ -92,7 +92,7 @@ wheels = [
 
 [[package]]
 name = "liter-llm-workspace"
-version = "2.9.0"
+version = "3.0.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

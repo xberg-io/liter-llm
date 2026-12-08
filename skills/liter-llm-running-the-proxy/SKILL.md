@@ -1,25 +1,25 @@
 ---
-description: Use when running the `liter-llm serve` OpenAI-compatible gateway — virtual keys, per-key rate limits, budgets, cost tracking, and model routing. Covers the TOML config and the 22 REST endpoints.
+description: Use when running the `liter-llm api` OpenAI-compatible gateway — virtual keys, per-key rate limits, budgets, cost tracking, and model routing. Covers the TOML config and the 22 REST endpoints.
 name: liter-llm-running-the-proxy
 ---
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:b0a0178eae0e6882ae032983d8927142b6db16add6ab9cab391538db2f202eb4
-Source-Hash: blake3:0d7247addf41ebfba8a67d5b2771dc8f966eaf9b397ca3f4a5ded3904f39af4a
+Source-Hash: blake3:78e8fc3dff60e0f3a0a7481527e711c6282000692619ad44446c9f379e8cfa88
 Schema-Version: v1
 -->
 
 # Running the Proxy
 
-`liter-llm serve` is a drop-in OpenAI-compatible gateway: 22 REST endpoints that
+`liter-llm api` is a drop-in OpenAI-compatible gateway: 22 REST endpoints that
 route to 174 providers, with multi-tenant virtual keys, rate limits, budgets,
 and cost tracking.
 
 ## Start it
 
 ```bash
-liter-llm serve --config liter-llm-proxy.toml
+liter-llm api --config liter-llm-proxy.toml
 ```
 
 The proxy auto-discovers `liter-llm-proxy.toml` in the current directory.

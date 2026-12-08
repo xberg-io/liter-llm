@@ -44,7 +44,7 @@ dbg_macro = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alef)'] }
 
 [workspace.package]
-version = "2.9.0"
+version = "3.0.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/xberg-io/liter-llm"
@@ -75,19 +75,19 @@ http = "1"
 httpdate = "1"
 ipnet = "2.12"
 jiff = { version = "1", default-features = false, features = ["std"] }
-jsonschema = "0.64"
+jsonschema = "0.65"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 
 memchr = "2"
 mimalloc = { version = "0.1", default-features = false }
 notify = { version = "9", features = ["macos_kqueue"] }
-opendal = { version = "0.59.5", default-features = false, features = [
+opendal = { version = "0.60.0", default-features = false, features = [
     "services-memory",
     "services-redis",
     "services-fs",
     "services-s3",
 ] }
-opendal-http-transport-reqwest = { version = "0.59.5", default-features = false }
+opendal-http-transport-reqwest = { version = "0.60.0", default-features = false }
 opentelemetry = { version = "0.33", features = ["metrics"] }
 opentelemetry-otlp = { version = "0.33", features = ["grpc-tonic", "trace", "metrics"] }
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
@@ -119,7 +119,7 @@ subtle = "2.6"
 tempfile = "3"
 
 thiserror = "2"
-tikv-jemallocator = { version = "0.7" }
+tikv-jemallocator = { version = "0.8" }
 tokenizers = { version = "0.23", default-features = false, features = ["http", "fancy-regex"] }
 tokio = { version = "1", features = ["full"] }
 # ~keep Use `rustls-tls-native-roots` so tokio-tungstenite does not pull
