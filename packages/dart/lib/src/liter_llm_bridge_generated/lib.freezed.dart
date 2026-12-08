@@ -4152,7 +4152,7 @@ return providerQuotaExceeded(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String message,  PlatformInt64 status)?  authentication,TResult Function( String message,  PlatformInt64? retryAfter)?  rateLimited,TResult Function( String message,  PlatformInt64 status)?  badRequest,TResult Function( String message)?  contextWindowExceeded,TResult Function( String message)?  contentPolicy,TResult Function( String message)?  notFound,TResult Function( String message,  PlatformInt64 status)?  serverError,TResult Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)?  serviceUnavailable,TResult Function()?  timeout,TResult Function( String message)?  network,TResult Function( String message)?  streaming,TResult Function( String endpoint,  String provider)?  endpointNotSupported,TResult Function( String name,  String reason)?  invalidHeader,TResult Function( String field0)?  serialization,TResult Function( String message,  String? model)?  budgetExceeded,TResult Function( String message)?  hookRejected,TResult Function( String message)?  internalError,TResult Function( String url,  String reason)?  outboundForbidden,TResult Function( String key)?  idempotencyConflict,TResult Function( String key)?  idempotencyInFlight,TResult Function( String message,  PlatformInt64 status)?  providerQuotaExceeded,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String message,  PlatformInt64 status)?  authentication,TResult Function( String message,  PlatformInt64? retryAfter)?  rateLimited,TResult Function( String message,  PlatformInt64 status)?  badRequest,TResult Function( String message)?  contextWindowExceeded,TResult Function( String message)?  contentPolicy,TResult Function( String message)?  notFound,TResult Function( String message,  PlatformInt64 status)?  serverError,TResult Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)?  serviceUnavailable,TResult Function()?  timeout,TResult Function( String message)?  network,TResult Function( String message)?  streaming,TResult Function( String endpoint,  String provider)?  endpointNotSupported,TResult Function( String name,  String reason)?  invalidHeader,TResult Function( String message)?  serialization,TResult Function( String message,  String? model)?  budgetExceeded,TResult Function( String message)?  hookRejected,TResult Function( String message)?  internalError,TResult Function( String url,  String reason)?  outboundForbidden,TResult Function( String key)?  idempotencyConflict,TResult Function( String key)?  idempotencyInFlight,TResult Function( String message,  PlatformInt64 status)?  providerQuotaExceeded,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case LiterLlmError_Authentication() when authentication != null:
 return authentication(_that.message,_that.status);case LiterLlmError_RateLimited() when rateLimited != null:
@@ -4168,7 +4168,7 @@ return network(_that.message);case LiterLlmError_Streaming() when streaming != n
 return streaming(_that.message);case LiterLlmError_EndpointNotSupported() when endpointNotSupported != null:
 return endpointNotSupported(_that.endpoint,_that.provider);case LiterLlmError_InvalidHeader() when invalidHeader != null:
 return invalidHeader(_that.name,_that.reason);case LiterLlmError_Serialization() when serialization != null:
-return serialization(_that.field0);case LiterLlmError_BudgetExceeded() when budgetExceeded != null:
+return serialization(_that.message);case LiterLlmError_BudgetExceeded() when budgetExceeded != null:
 return budgetExceeded(_that.message,_that.model);case LiterLlmError_HookRejected() when hookRejected != null:
 return hookRejected(_that.message);case LiterLlmError_InternalError() when internalError != null:
 return internalError(_that.message);case LiterLlmError_OutboundForbidden() when outboundForbidden != null:
@@ -4193,7 +4193,7 @@ return providerQuotaExceeded(_that.message,_that.status);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String message,  PlatformInt64 status)  authentication,required TResult Function( String message,  PlatformInt64? retryAfter)  rateLimited,required TResult Function( String message,  PlatformInt64 status)  badRequest,required TResult Function( String message)  contextWindowExceeded,required TResult Function( String message)  contentPolicy,required TResult Function( String message)  notFound,required TResult Function( String message,  PlatformInt64 status)  serverError,required TResult Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)  serviceUnavailable,required TResult Function()  timeout,required TResult Function( String message)  network,required TResult Function( String message)  streaming,required TResult Function( String endpoint,  String provider)  endpointNotSupported,required TResult Function( String name,  String reason)  invalidHeader,required TResult Function( String field0)  serialization,required TResult Function( String message,  String? model)  budgetExceeded,required TResult Function( String message)  hookRejected,required TResult Function( String message)  internalError,required TResult Function( String url,  String reason)  outboundForbidden,required TResult Function( String key)  idempotencyConflict,required TResult Function( String key)  idempotencyInFlight,required TResult Function( String message,  PlatformInt64 status)  providerQuotaExceeded,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String message,  PlatformInt64 status)  authentication,required TResult Function( String message,  PlatformInt64? retryAfter)  rateLimited,required TResult Function( String message,  PlatformInt64 status)  badRequest,required TResult Function( String message)  contextWindowExceeded,required TResult Function( String message)  contentPolicy,required TResult Function( String message)  notFound,required TResult Function( String message,  PlatformInt64 status)  serverError,required TResult Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)  serviceUnavailable,required TResult Function()  timeout,required TResult Function( String message)  network,required TResult Function( String message)  streaming,required TResult Function( String endpoint,  String provider)  endpointNotSupported,required TResult Function( String name,  String reason)  invalidHeader,required TResult Function( String message)  serialization,required TResult Function( String message,  String? model)  budgetExceeded,required TResult Function( String message)  hookRejected,required TResult Function( String message)  internalError,required TResult Function( String url,  String reason)  outboundForbidden,required TResult Function( String key)  idempotencyConflict,required TResult Function( String key)  idempotencyInFlight,required TResult Function( String message,  PlatformInt64 status)  providerQuotaExceeded,}) {final _that = this;
 switch (_that) {
 case LiterLlmError_Authentication():
 return authentication(_that.message,_that.status);case LiterLlmError_RateLimited():
@@ -4209,7 +4209,7 @@ return network(_that.message);case LiterLlmError_Streaming():
 return streaming(_that.message);case LiterLlmError_EndpointNotSupported():
 return endpointNotSupported(_that.endpoint,_that.provider);case LiterLlmError_InvalidHeader():
 return invalidHeader(_that.name,_that.reason);case LiterLlmError_Serialization():
-return serialization(_that.field0);case LiterLlmError_BudgetExceeded():
+return serialization(_that.message);case LiterLlmError_BudgetExceeded():
 return budgetExceeded(_that.message,_that.model);case LiterLlmError_HookRejected():
 return hookRejected(_that.message);case LiterLlmError_InternalError():
 return internalError(_that.message);case LiterLlmError_OutboundForbidden():
@@ -4230,7 +4230,7 @@ return providerQuotaExceeded(_that.message,_that.status);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String message,  PlatformInt64 status)?  authentication,TResult? Function( String message,  PlatformInt64? retryAfter)?  rateLimited,TResult? Function( String message,  PlatformInt64 status)?  badRequest,TResult? Function( String message)?  contextWindowExceeded,TResult? Function( String message)?  contentPolicy,TResult? Function( String message)?  notFound,TResult? Function( String message,  PlatformInt64 status)?  serverError,TResult? Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)?  serviceUnavailable,TResult? Function()?  timeout,TResult? Function( String message)?  network,TResult? Function( String message)?  streaming,TResult? Function( String endpoint,  String provider)?  endpointNotSupported,TResult? Function( String name,  String reason)?  invalidHeader,TResult? Function( String field0)?  serialization,TResult? Function( String message,  String? model)?  budgetExceeded,TResult? Function( String message)?  hookRejected,TResult? Function( String message)?  internalError,TResult? Function( String url,  String reason)?  outboundForbidden,TResult? Function( String key)?  idempotencyConflict,TResult? Function( String key)?  idempotencyInFlight,TResult? Function( String message,  PlatformInt64 status)?  providerQuotaExceeded,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String message,  PlatformInt64 status)?  authentication,TResult? Function( String message,  PlatformInt64? retryAfter)?  rateLimited,TResult? Function( String message,  PlatformInt64 status)?  badRequest,TResult? Function( String message)?  contextWindowExceeded,TResult? Function( String message)?  contentPolicy,TResult? Function( String message)?  notFound,TResult? Function( String message,  PlatformInt64 status)?  serverError,TResult? Function( String message,  PlatformInt64 status,  PlatformInt64? retryAfter)?  serviceUnavailable,TResult? Function()?  timeout,TResult? Function( String message)?  network,TResult? Function( String message)?  streaming,TResult? Function( String endpoint,  String provider)?  endpointNotSupported,TResult? Function( String name,  String reason)?  invalidHeader,TResult? Function( String message)?  serialization,TResult? Function( String message,  String? model)?  budgetExceeded,TResult? Function( String message)?  hookRejected,TResult? Function( String message)?  internalError,TResult? Function( String url,  String reason)?  outboundForbidden,TResult? Function( String key)?  idempotencyConflict,TResult? Function( String key)?  idempotencyInFlight,TResult? Function( String message,  PlatformInt64 status)?  providerQuotaExceeded,}) {final _that = this;
 switch (_that) {
 case LiterLlmError_Authentication() when authentication != null:
 return authentication(_that.message,_that.status);case LiterLlmError_RateLimited() when rateLimited != null:
@@ -4246,7 +4246,7 @@ return network(_that.message);case LiterLlmError_Streaming() when streaming != n
 return streaming(_that.message);case LiterLlmError_EndpointNotSupported() when endpointNotSupported != null:
 return endpointNotSupported(_that.endpoint,_that.provider);case LiterLlmError_InvalidHeader() when invalidHeader != null:
 return invalidHeader(_that.name,_that.reason);case LiterLlmError_Serialization() when serialization != null:
-return serialization(_that.field0);case LiterLlmError_BudgetExceeded() when budgetExceeded != null:
+return serialization(_that.message);case LiterLlmError_BudgetExceeded() when budgetExceeded != null:
 return budgetExceeded(_that.message,_that.model);case LiterLlmError_HookRejected() when hookRejected != null:
 return hookRejected(_that.message);case LiterLlmError_InternalError() when internalError != null:
 return internalError(_that.message);case LiterLlmError_OutboundForbidden() when outboundForbidden != null:
@@ -5129,10 +5129,10 @@ as String,
 
 
 class LiterLlmError_Serialization extends LiterLlmError {
-  const LiterLlmError_Serialization({required this.field0}): super._();
+  const LiterLlmError_Serialization({required this.message}): super._();
 
 
- final  String field0;
+ final  String message;
 
 /// Create a copy of LiterLlmError
 /// with the given fields replaced by the non-null parameter values.
@@ -5144,18 +5144,18 @@ $LiterLlmError_SerializationCopyWith<LiterLlmError_Serialization> get copyWith =
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is LiterLlmError_Serialization&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is LiterLlmError_Serialization&&(identical(other.message, message) || other.message == message));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,field0);
+    return Object.hash(runtimeType,message);
 }
 
 @override
 String toString() {
-  return field0.toString();
+  return "serialization error: " + message.toString() + "";
 }
 
 
@@ -5166,7 +5166,7 @@ abstract mixin class $LiterLlmError_SerializationCopyWith<$Res> implements $Lite
   factory $LiterLlmError_SerializationCopyWith(LiterLlmError_Serialization value, $Res Function(LiterLlmError_Serialization) _then) = _$LiterLlmError_SerializationCopyWithImpl;
 @useResult
 $Res call({
- String field0
+ String message
 });
 
 
@@ -5183,9 +5183,9 @@ class _$LiterLlmError_SerializationCopyWithImpl<$Res>
 
 /// Create a copy of LiterLlmError
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? message = null,}) {
   return _then(LiterLlmError_Serialization(
-field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -5724,7 +5724,7 @@ extension MessagePatterns on Message {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( Message_System value)?  system,TResult Function( Message_User value)?  user,TResult Function( Message_Assistant value)?  assistant,TResult Function( Message_Tool value)?  tool,TResult Function( Message_Developer value)?  developer,TResult Function( Message_Function value)?  function,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( Message_System value)?  system,TResult Function( Message_User value)?  user,TResult Function( Message_Assistant value)?  assistant,TResult Function( Message_Tool value)?  tool,TResult Function( Message_Developer value)?  developer,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case Message_System() when system != null:
@@ -5732,8 +5732,7 @@ return system(_that);case Message_User() when user != null:
 return user(_that);case Message_Assistant() when assistant != null:
 return assistant(_that);case Message_Tool() when tool != null:
 return tool(_that);case Message_Developer() when developer != null:
-return developer(_that);case Message_Function() when function != null:
-return function(_that);case _:
+return developer(_that);case _:
   return orElse();
 
 }
@@ -5751,7 +5750,7 @@ return function(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( Message_System value)  system,required TResult Function( Message_User value)  user,required TResult Function( Message_Assistant value)  assistant,required TResult Function( Message_Tool value)  tool,required TResult Function( Message_Developer value)  developer,required TResult Function( Message_Function value)  function,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( Message_System value)  system,required TResult Function( Message_User value)  user,required TResult Function( Message_Assistant value)  assistant,required TResult Function( Message_Tool value)  tool,required TResult Function( Message_Developer value)  developer,}){
 final _that = this;
 switch (_that) {
 case Message_System():
@@ -5759,8 +5758,7 @@ return system(_that);case Message_User():
 return user(_that);case Message_Assistant():
 return assistant(_that);case Message_Tool():
 return tool(_that);case Message_Developer():
-return developer(_that);case Message_Function():
-return function(_that);}
+return developer(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -5774,7 +5772,7 @@ return function(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( Message_System value)?  system,TResult? Function( Message_User value)?  user,TResult? Function( Message_Assistant value)?  assistant,TResult? Function( Message_Tool value)?  tool,TResult? Function( Message_Developer value)?  developer,TResult? Function( Message_Function value)?  function,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( Message_System value)?  system,TResult? Function( Message_User value)?  user,TResult? Function( Message_Assistant value)?  assistant,TResult? Function( Message_Tool value)?  tool,TResult? Function( Message_Developer value)?  developer,}){
 final _that = this;
 switch (_that) {
 case Message_System() when system != null:
@@ -5782,8 +5780,7 @@ return system(_that);case Message_User() when user != null:
 return user(_that);case Message_Assistant() when assistant != null:
 return assistant(_that);case Message_Tool() when tool != null:
 return tool(_that);case Message_Developer() when developer != null:
-return developer(_that);case Message_Function() when function != null:
-return function(_that);case _:
+return developer(_that);case _:
   return null;
 
 }
@@ -5800,15 +5797,14 @@ return function(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SystemMessage field0)?  system,TResult Function( UserMessage field0)?  user,TResult Function( AssistantMessage field0)?  assistant,TResult Function( ToolMessage field0)?  tool,TResult Function( DeveloperMessage field0)?  developer,TResult Function( FunctionMessage field0)?  function,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SystemMessage field0)?  system,TResult Function( UserMessage field0)?  user,TResult Function( AssistantMessage field0)?  assistant,TResult Function( ToolMessage field0)?  tool,TResult Function( DeveloperMessage field0)?  developer,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case Message_System() when system != null:
 return system(_that.field0);case Message_User() when user != null:
 return user(_that.field0);case Message_Assistant() when assistant != null:
 return assistant(_that.field0);case Message_Tool() when tool != null:
 return tool(_that.field0);case Message_Developer() when developer != null:
-return developer(_that.field0);case Message_Function() when function != null:
-return function(_that.field0);case _:
+return developer(_that.field0);case _:
   return orElse();
 
 }
@@ -5826,15 +5822,14 @@ return function(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SystemMessage field0)  system,required TResult Function( UserMessage field0)  user,required TResult Function( AssistantMessage field0)  assistant,required TResult Function( ToolMessage field0)  tool,required TResult Function( DeveloperMessage field0)  developer,required TResult Function( FunctionMessage field0)  function,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SystemMessage field0)  system,required TResult Function( UserMessage field0)  user,required TResult Function( AssistantMessage field0)  assistant,required TResult Function( ToolMessage field0)  tool,required TResult Function( DeveloperMessage field0)  developer,}) {final _that = this;
 switch (_that) {
 case Message_System():
 return system(_that.field0);case Message_User():
 return user(_that.field0);case Message_Assistant():
 return assistant(_that.field0);case Message_Tool():
 return tool(_that.field0);case Message_Developer():
-return developer(_that.field0);case Message_Function():
-return function(_that.field0);}
+return developer(_that.field0);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -5848,15 +5843,14 @@ return function(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SystemMessage field0)?  system,TResult? Function( UserMessage field0)?  user,TResult? Function( AssistantMessage field0)?  assistant,TResult? Function( ToolMessage field0)?  tool,TResult? Function( DeveloperMessage field0)?  developer,TResult? Function( FunctionMessage field0)?  function,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SystemMessage field0)?  system,TResult? Function( UserMessage field0)?  user,TResult? Function( AssistantMessage field0)?  assistant,TResult? Function( ToolMessage field0)?  tool,TResult? Function( DeveloperMessage field0)?  developer,}) {final _that = this;
 switch (_that) {
 case Message_System() when system != null:
 return system(_that.field0);case Message_User() when user != null:
 return user(_that.field0);case Message_Assistant() when assistant != null:
 return assistant(_that.field0);case Message_Tool() when tool != null:
 return tool(_that.field0);case Message_Developer() when developer != null:
-return developer(_that.field0);case Message_Function() when function != null:
-return function(_that.field0);case _:
+return developer(_that.field0);case _:
   return null;
 
 }
@@ -6198,74 +6192,6 @@ class _$Message_DeveloperCopyWithImpl<$Res>
   return _then(Message_Developer(
 field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as DeveloperMessage,
-  ));
-}
-
-
-}
-
-/// @nodoc
-
-
-class Message_Function extends Message {
-  const Message_Function({required this.field0}): super._();
-
-
-@override final  FunctionMessage field0;
-
-/// Create a copy of Message
-/// with the given fields replaced by the non-null parameter values.
-@JsonKey(includeFromJson: false, includeToJson: false)
-@pragma('vm:prefer-inline')
-$Message_FunctionCopyWith<Message_Function> get copyWith => _$Message_FunctionCopyWithImpl<Message_Function>(this, _$identity);
-
-
-
-@override
-bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is Message_Function&&(identical(other.field0, field0) || other.field0 == field0));
-}
-
-
-@override
-int get hashCode {
-    return Object.hash(runtimeType,field0);
-}
-
-@override
-String toString() {
-    return 'Message.function(field0: $field0)';
-}
-
-
-}
-
-/// @nodoc
-abstract mixin class $Message_FunctionCopyWith<$Res> implements $MessageCopyWith<$Res> {
-  factory $Message_FunctionCopyWith(Message_Function value, $Res Function(Message_Function) _then) = _$Message_FunctionCopyWithImpl;
-@useResult
-$Res call({
- FunctionMessage field0
-});
-
-
-
-
-}
-/// @nodoc
-class _$Message_FunctionCopyWithImpl<$Res>
-    implements $Message_FunctionCopyWith<$Res> {
-  _$Message_FunctionCopyWithImpl(this._self, this._then);
-
-  final Message_Function _self;
-  final $Res Function(Message_Function) _then;
-
-/// Create a copy of Message
-/// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
-  return _then(Message_Function(
-field0: null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
-as FunctionMessage,
   ));
 }
 

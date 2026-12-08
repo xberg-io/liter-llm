@@ -175,17 +175,6 @@ typedef struct LITERLLMChatCompletionTool LITERLLMChatCompletionTool;
  */
 typedef struct LITERLLMChoice LITERLLMChoice;
 /**
- * A per-chunk transformation in the `StreamPipeline`.
- *
- * Each middleware receives a typed chunk and returns `Ok(Some(chunk))`
- * to pass it through (optionally modified), `Ok(None)` to drop the chunk,
- * or `Err(e)` to propagate a stream error.
- *
- * The trait is object-safe so multiple middleware implementations can be
- * chained inside `StreamPipeline`.
- */
-typedef uint64_t LITERLLMChunkMiddleware;
-/**
  * Observable state of a circuit breaker.
  */
 typedef struct LITERLLMCircuitState LITERLLMCircuitState;
@@ -349,10 +338,6 @@ typedef struct LITERLLMFunctionCall LITERLLMFunctionCall;
  * Function definition exposed to the model.
  */
 typedef struct LITERLLMFunctionDefinition LITERLLMFunctionDefinition;
-/**
- * Deprecated legacy function-role message body.
- */
-typedef struct LITERLLMFunctionMessage LITERLLMFunctionMessage;
 /**
  * Abstraction over a health probe strategy.
  *
@@ -974,6 +959,10 @@ LITERLLMAlefHandle literllm_default_client_chat_stream_start_cancellable(LITERLL
  * The returned pointer is heap-allocated and the caller MUST free it by calling
  * `literllm_default_client_ChatCompletionChunk_free` (or the appropriate type-free function).
  *
+ * Only one call may be in flight per handle: the stream lives outside the mutex while it is
+ * polled, so a concurrent `_next` sees the empty slot and reports the end of the stream. A
+ * cancelled or freed stream is dropped rather than restored, so later calls also report the end.
+ *
  * # Safety
  * `handle` must be a non-null valid pointer previously returned by `literllm_default_client_chat_stream_start` and not yet
  * freed. Calling `_next` after `_free` is undefined behaviour. The handle must not be shared
@@ -1052,15 +1041,6 @@ char *literllm_assistant_message_tool_calls(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_refusal(LITERLLMAlefHandle handle);
 
 /**
- * Get the `function_call` field from a `AssistantMessage`.
- * A non-null returned handle is owned by the caller.
- * It must be freed with `literllm_function_call_free`.
- * # Safety
- * Pointer must be a valid handle returned by this library.
- */
-LITERLLMAlefHandle literllm_assistant_message_function_call(LITERLLMAlefHandle handle);
-
-/**
  * Get the `reasoning_content` field from a `AssistantMessage`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -1116,6 +1096,13 @@ char *literllm_assistant_message_citations(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_text(LITERLLMAlefHandle this_);
 
 /**
+ * Consume the message and return its text as an owned `String`.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
+ * freed with the appropriate free function.
+ */
+char *literllm_assistant_message_into_text(LITERLLMAlefHandle this_);
+
+/**
  * Return the refusal message, if the model declined to respond.
  *
  * Checks both the top-level `refusal` field and any `Refusal` parts
@@ -1133,18 +1120,18 @@ char *literllm_assistant_message_refusal_text(LITERLLMAlefHandle this_);
 char *literllm_assistant_message_reasoning_text(LITERLLMAlefHandle this_);
 
 /**
- * Return all `AssistantPart.OutputImage` parts in the response.
+ * Take ownership of every `AssistantPart.OutputImage` part in the response.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
-char *literllm_assistant_message_output_images(LITERLLMAlefHandle this_);
+char *literllm_assistant_message_into_output_images(LITERLLMAlefHandle this_);
 
 /**
- * Return all `AssistantPart.OutputAudio` parts in the response.
+ * Take ownership of every `AssistantPart.OutputAudio` part in the response.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
-char *literllm_assistant_message_output_audio(LITERLLMAlefHandle this_);
+char *literllm_assistant_message_into_output_audio(LITERLLMAlefHandle this_);
 
 /**
  * Create a `AudioContent` from a JSON string. Returns null on failure.
@@ -1320,6 +1307,17 @@ char *literllm_batch_list_response_object(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_batch_list_response_data(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `data` list as an owned `BatchObject` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_batch_object_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_batch_list_response_data_get(LITERLLMAlefHandle handle,
+                                                         uintptr_t index);
 
 /**
  * Get the `has_more` field from a `BatchListResponse`.
@@ -2317,6 +2315,17 @@ char *literllm_chat_completion_chunk_model(LITERLLMAlefHandle handle);
 char *literllm_chat_completion_chunk_choices(LITERLLMAlefHandle handle);
 
 /**
+ * Get one element of the `choices` list as an owned `StreamChoice` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_stream_choice_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_chat_completion_chunk_choices_get(LITERLLMAlefHandle handle,
+                                                              uintptr_t index);
+
+/**
  * Get the `usage` field from a `ChatCompletionChunk`.
  * A non-null returned handle is owned by the caller.
  * It must be freed with `literllm_usage_free`.
@@ -2844,6 +2853,17 @@ char *literllm_chat_completion_response_model(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_chat_completion_response_choices(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `choices` list as an owned `Choice` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_choice_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_chat_completion_response_choices_get(LITERLLMAlefHandle handle,
+                                                                 uintptr_t index);
 
 /**
  * Get the `usage` field from a `ChatCompletionResponse`.
@@ -4819,6 +4839,17 @@ char *literllm_embedding_response_object(LITERLLMAlefHandle handle);
 char *literllm_embedding_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Get one element of the `data` list as an owned `EmbeddingObject` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_embedding_object_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_embedding_response_data_get(LITERLLMAlefHandle handle,
+                                                        uintptr_t index);
+
+/**
  * Get the `model` field from a `EmbeddingResponse`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -4937,6 +4968,17 @@ char *literllm_file_list_response_object(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_file_list_response_data(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `data` list as an owned `FileObject` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_file_object_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_file_list_response_data_get(LITERLLMAlefHandle handle,
+                                                        uintptr_t index);
 
 /**
  * Get the `has_more` field from a `FileListResponse`.
@@ -5152,47 +5194,6 @@ int32_t literllm_function_definition_strict(LITERLLMAlefHandle handle);
 int32_t literllm_function_definition_has_strict(LITERLLMAlefHandle handle);
 
 /**
- * Create a `FunctionMessage` from a JSON string. Returns null on failure.
- * # Safety
- * JSON string must be valid UTF-8 and null-terminated.
- * Returned handle must be freed with `literllm_function_message_free`.
- */
-LITERLLMAlefHandle literllm_function_message_from_json(const char *json);
-
-/**
- * Serialize a `FunctionMessage` to a JSON string. Returns null on failure.
- * # Safety
- * `handle` must be a valid, non-zero handle returned by a `literllm` function.
- * The returned string must be freed with `literllm_free_string`.
- */
-char *literllm_function_message_to_json(LITERLLMAlefHandle handle);
-
-/**
- * Free a `FunctionMessage` handle.
- * # Safety
- * Handle must have been returned by this library, or be zero.
- */
-void literllm_function_message_free(LITERLLMAlefHandle handle);
-
-/**
- * Get the `content` field from a `FunctionMessage`.
- * A non-null returned pointer is owned by the caller.
- * It must be freed with `literllm_free_string`.
- * # Safety
- * Pointer must be a valid handle returned by this library.
- */
-char *literllm_function_message_content(LITERLLMAlefHandle handle);
-
-/**
- * Get the `name` field from a `FunctionMessage`.
- * A non-null returned pointer is owned by the caller.
- * It must be freed with `literllm_free_string`.
- * # Safety
- * Pointer must be a valid handle returned by this library.
- */
-char *literllm_function_message_name(LITERLLMAlefHandle handle);
-
-/**
  * Create a `Image` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -5321,6 +5322,17 @@ uint64_t literllm_images_response_created(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_images_response_data(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `data` list as an owned `Image` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_image_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_images_response_data_get(LITERLLMAlefHandle handle,
+                                                     uintptr_t index);
 
 #if defined(LITERLLM_FEATURE_TOWER)
 /**
@@ -5680,6 +5692,15 @@ char *literllm_llm_config_api_key(LITERLLMAlefHandle handle);
 char *literllm_llm_config_base_url(LITERLLMAlefHandle handle);
 
 /**
+ * Get the `model_hint` field from a `LlmConfig`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_llm_config_model_hint(LITERLLMAlefHandle handle);
+
+/**
  * Get the `timeout_secs` field from a `LlmConfig`.
  * # Safety
  * Pointer must be a valid handle returned by this library.
@@ -5738,6 +5759,35 @@ uint32_t literllm_llm_config_max_retries(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 int32_t literllm_llm_config_has_max_retries(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `max_response_bytes` field from a `LlmConfig`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+uint64_t literllm_llm_config_max_response_bytes(LITERLLMAlefHandle handle);
+
+/**
+ * Report whether the `max_response_bytes` field on a `LlmConfig` is `Some`.
+ *
+ * `literllm_llm_config_max_response_bytes` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `literllm_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+int32_t literllm_llm_config_has_max_response_bytes(LITERLLMAlefHandle handle);
+
+/**
+ * Get the `blocked_networks` field from a `LlmConfig`.
+ * A non-null returned pointer is owned by the caller.
+ * It must be freed with `literllm_free_string`.
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
+ */
+char *literllm_llm_config_blocked_networks(LITERLLMAlefHandle handle);
 
 /**
  * Get the `temperature` field from a `LlmConfig`.
@@ -6506,6 +6556,17 @@ int32_t literllm_model_info_has_supports_prompt_caching(LITERLLMAlefHandle handl
 char *literllm_model_info_tiers(LITERLLMAlefHandle handle);
 
 /**
+ * Get one element of the `tiers` list as an owned `ModelTier` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_model_tier_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_model_info_tiers_get(LITERLLMAlefHandle handle,
+                                                 uintptr_t index);
+
+/**
  * Create a `ModelObject` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -6746,6 +6807,17 @@ char *literllm_models_list_response_object(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_models_list_response_data(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `data` list as an owned `ModelObject` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_model_object_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_models_list_response_data_get(LITERLLMAlefHandle handle,
+                                                          uintptr_t index);
 
 /**
  * Create a `ModerationCategories` from a JSON string. Returns null on failure.
@@ -7048,6 +7120,17 @@ char *literllm_moderation_response_model(LITERLLMAlefHandle handle);
 char *literllm_moderation_response_results(LITERLLMAlefHandle handle);
 
 /**
+ * Get one element of the `results` list as an owned `ModerationResult` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_moderation_result_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_moderation_response_results_get(LITERLLMAlefHandle handle,
+                                                            uintptr_t index);
+
+/**
  * Create a `ModerationResult` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -7303,6 +7386,17 @@ void literllm_ocr_response_free(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_ocr_response_pages(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `pages` list as an owned `OcrPage` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_ocr_page_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_ocr_response_pages_get(LITERLLMAlefHandle handle,
+                                                   uintptr_t index);
 
 /**
  * Get the `model` field from a `OcrResponse`.
@@ -7796,6 +7890,17 @@ char *literllm_rerank_response_id(LITERLLMAlefHandle handle);
 char *literllm_rerank_response_results(LITERLLMAlefHandle handle);
 
 /**
+ * Get one element of the `results` list as an owned `RerankResult` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_rerank_result_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_rerank_response_results_get(LITERLLMAlefHandle handle,
+                                                        uintptr_t index);
+
+/**
  * Get the `meta` field from a `RerankResponse`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -7956,6 +8061,17 @@ char *literllm_response_object_status(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_response_object_output(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `output` list as an owned `ResponseOutputItem` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_response_output_item_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_response_object_output_get(LITERLLMAlefHandle handle,
+                                                       uintptr_t index);
 
 /**
  * Get the `usage` field from a `ResponseObject`.
@@ -8220,6 +8336,17 @@ void literllm_search_response_free(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_search_response_results(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `results` list as an owned `SearchResult` handle.
+ *
+ * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
+ * freed with `literllm_search_result_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_search_response_results_get(LITERLLMAlefHandle handle,
+                                                        uintptr_t index);
 
 /**
  * Get the `model` field from a `SearchResponse`.
@@ -8569,15 +8696,6 @@ char *literllm_stream_delta_content(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_stream_delta_tool_calls(LITERLLMAlefHandle handle);
-
-/**
- * Get the `function_call` field from a `StreamDelta`.
- * A non-null returned handle is owned by the caller.
- * It must be freed with `literllm_stream_function_call_free`.
- * # Safety
- * Pointer must be a valid handle returned by this library.
- */
-LITERLLMAlefHandle literllm_stream_delta_function_call(LITERLLMAlefHandle handle);
 
 /**
  * Get the `refusal` field from a `StreamDelta`.
@@ -10512,21 +10630,6 @@ int32_t literllm_check_bound(const char *context,
                              uintptr_t limit);
 
 /**
- * Deprecated: remove all guardrails from the process-global registry.
- *
- * Guardrail enforcement never reads this registry. Rust callers should pass a
- * `GuardrailRegistry` to
- * `with_registry` instead. Language
- * bindings expose no replacement because they cannot construct a registry.
- *
- * If the lock was poisoned by a panicking guardrail on a previous access,
- * the poisoned state is recovered rather than propagating the panic.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
- * freed with the appropriate free function.
- */
-void literllm_clear(void);
-
-/**
  * Clear the overlay registry, reverting `completion_cost`,
  * `completion_cost_with_cache`, and `model_info` to the
  * embedded catalog.
@@ -10645,27 +10748,6 @@ int32_t literllm_completion_cost_with_cache_details_has_result(const char *model
                                                                uint64_t cache_creation_tokens,
                                                                uint64_t completion_tokens);
 
-/**
- * Return the set of complex provider names.
- *
- * Complex providers require custom auth/routing logic beyond simple bearer
- * tokens (e.g. AWS Bedrock SigV4, Vertex AI OAuth2).
- *
- * The returned reference points into the static registry â no allocation.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
- * freed with the appropriate free function.
- */
-char *literllm_complex_provider_names(void);
-
-/**
- * Return the byte length of the C string most recently returned by `literllm_complex_provider_names`
- * on this thread. Returns 0 when the primary call returned null or failed before producing a string.
- * Enables safe slice construction in Zig and Java FFM Panama without a NUL-scan.
- * \note SAFETY: Pointer arguments are ignored and are present only to keep the companion ABI aligned
- * with `literllm_complex_provider_names`.
- */
-uintptr_t literllm_complex_provider_names_len(void);
-
 #if defined(LITERLLM_FEATURE_TOKENIZER)
 /**
  * Count tokens for a full `ChatCompletionRequest`.
@@ -10725,14 +10807,17 @@ LITERLLMAlefHandle literllm_create_client(const char *api_key,
 /**
  * Create a new LLM client from a JSON string.
  *
- * The JSON object accepts the same fields as `liter-llm.toml` (snake_case).
- * Middleware keys (`cache`, `budget`, `cooldown_secs`, `rate_limit`,
- * `in_flight_limit`, `health_check_secs`, `cost_tracking`, `tracing`) are
- * applied: the returned client routes the `LlmClient` methods (`chat`,
- * `chat_stream`, `embed`, `list_models`, `image_generate`, `speech`,
- * `transcribe`, `moderate`, `rerank`, `search`, `ocr`) through the managed
- * Tower stack. File, batch and response operations bypass it. Each `providers`
- * entry is registered process-wide via `register_custom_provider` (crate::register_custom_provider).
+ * The JSON object is a `LlmConfig` (snake_case). It is the crate's only
+ * JSON/TOML-facing configuration. Middleware keys (`cache`, `budget`,
+ * `cooldown_secs`, `rate_limit`, `in_flight_limit`, `health_check_secs`,
+ * `cost_tracking`, `tracing`) are applied: the returned client routes the
+ * `LlmClient` methods (`chat`, `chat_stream`, `embed`, `list_models`,
+ * `image_generate`, `speech`, `transcribe`, `moderate`, `rerank`, `search`,
+ * `ocr`) through the managed Tower stack. File, batch and response operations
+ * bypass it. Each `providers` entry becomes this client's own
+ * `ProviderRegistry` (crate::provider::ProviderRegistry), leaving the
+ * process-wide registry untouched, so two JSON-created clients cannot clobber
+ * each other.
  * \note Returns `LiterLlmError.BadRequest` if `json` is not valid JSON, contains
  * unknown fields, or sets middleware keys in a build without the `tower` and
  * `native-http` features. Provider registration failures are propagated.

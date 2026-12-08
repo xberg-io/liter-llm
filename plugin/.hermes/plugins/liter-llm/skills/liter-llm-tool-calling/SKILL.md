@@ -6,7 +6,7 @@ name: liter-llm-tool-calling
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:f26049693a8fa3229f675eefc4097cfa0aeb669a5744967a7ab3614009a80310
-Source-Hash: blake3:78e8fc3dff60e0f3a0a7481527e711c6282000692619ad44446c9f379e8cfa88
+Source-Hash: blake3:9c7d70c4392326ae797d00530298cb0250edcba82440a925021b1e5c23b64e5d
 Schema-Version: v1
 -->
 

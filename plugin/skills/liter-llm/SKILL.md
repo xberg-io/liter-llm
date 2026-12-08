@@ -10,8 +10,8 @@ name: liter-llm
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:406470d4e1c308bf0eddd5972ab0ea635100ac2b74ee7372d7bdb35c559b1302
-Source-Hash: blake3:78e8fc3dff60e0f3a0a7481527e711c6282000692619ad44446c9f379e8cfa88
+Content-Hash: blake3:b282037e3459b3489d51cd0252538e286cbe05e3ce2bdeebbc3751791a1ef085
+Source-Hash: blake3:9c7d70c4392326ae797d00530298cb0250edcba82440a925021b1e5c23b64e5d
 Schema-Version: v1
 -->
 
@@ -79,7 +79,7 @@ docker pull ghcr.io/xberg-io/liter-llm
 | Python | `pip install liter-llm` |
 | Node.js | `pnpm add @xberg-io/liter-llm` |
 | Rust | `cargo add liter-llm` |
-| Go | `go get github.com/xberg-io/liter-llm/packages/go/v2` |
+| Go | `go get github.com/xberg-io/liter-llm/packages/go/v3` |
 | Ruby | `gem install liter_llm` |
 | PHP | `composer require xberg-io/liter-llm` |
 | C# | `dotnet add package XbergIo.LiterLlm` |

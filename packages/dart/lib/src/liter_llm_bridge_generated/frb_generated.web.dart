@@ -228,12 +228,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FinishReason dco_decode_box_autoadd_finish_reason(dynamic raw);
 
   @protected
-  FunctionCall dco_decode_box_autoadd_function_call(dynamic raw);
-
-  @protected
-  FunctionMessage dco_decode_box_autoadd_function_message(dynamic raw);
-
-  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -478,9 +472,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FunctionDefinition dco_decode_function_definition(dynamic raw);
-
-  @protected
-  FunctionMessage dco_decode_function_message(dynamic raw);
 
   @protected
   HealthStatus dco_decode_health_status(dynamic raw);
@@ -754,9 +745,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FinishReason? dco_decode_opt_box_autoadd_finish_reason(dynamic raw);
-
-  @protected
-  FunctionCall? dco_decode_opt_box_autoadd_function_call(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -1274,16 +1262,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  FunctionCall sse_decode_box_autoadd_function_call(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  FunctionMessage sse_decode_box_autoadd_function_message(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1598,9 +1576,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FunctionDefinition sse_decode_function_definition(
     SseDeserializer deserializer,
   );
-
-  @protected
-  FunctionMessage sse_decode_function_message(SseDeserializer deserializer);
 
   @protected
   HealthStatus sse_decode_health_status(SseDeserializer deserializer);
@@ -1952,11 +1927,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FinishReason? sse_decode_opt_box_autoadd_finish_reason(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  FunctionCall? sse_decode_opt_box_autoadd_function_call(
     SseDeserializer deserializer,
   );
 
@@ -2590,18 +2560,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_function_call(
-    FunctionCall self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_function_message(
-    FunctionMessage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -3012,12 +2970,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_function_definition(
     FunctionDefinition self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_function_message(
-    FunctionMessage self,
     SseSerializer serializer,
   );
 
@@ -3462,12 +3414,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_finish_reason(
     FinishReason? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_function_call(
-    FunctionCall? self,
     SseSerializer serializer,
   );
 

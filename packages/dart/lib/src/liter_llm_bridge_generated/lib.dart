@@ -11,7 +11,7 @@ part 'lib.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `item`, `try_convert_assistant_content_from_core`, `try_convert_assistant_part_from_core`, `try_convert_auth_header_format_from_core`, `try_convert_auth_type_from_core`, `try_convert_batch_status_from_core`, `try_convert_cache_backend_from_core`, `try_convert_cache_ttl_from_core`, `try_convert_cache_type_from_core`, `try_convert_content_part_from_core`, `try_convert_embedding_content_part_from_core`, `try_convert_embedding_format_from_core`, `try_convert_embedding_input_from_core`, `try_convert_enforcement_from_core`, `try_convert_file_purpose_from_core`, `try_convert_finish_reason_from_core`, `try_convert_image_detail_from_core`, `try_convert_message_from_core`, `try_convert_modality_from_core`, `try_convert_moderation_input_from_core`, `try_convert_ocr_document_from_core`, `try_convert_reasoning_effort_from_core`, `try_convert_refresh_outcome_from_core`, `try_convert_rerank_document_from_core`, `try_convert_response_format_from_core`, `try_convert_stop_sequence_from_core`, `try_convert_stream_format_from_core`, `try_convert_tool_choice_from_core`, `try_convert_tool_choice_mode_from_core`, `try_convert_tool_type_from_core`, `try_convert_user_content_from_core`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `IntentPrototype`, `SingleflightResult`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`
 
 /// Create a client from binding-friendly options.
 ///
@@ -50,14 +50,17 @@ Future<DefaultClient> createClient({
 
 /// Create a new LLM client from a JSON string.
 ///
-/// The JSON object accepts the same fields as `liter-llm.toml` (snake_case).
-/// Middleware keys (`cache`, `budget`, `cooldown_secs`, `rate_limit`,
-/// `in_flight_limit`, `health_check_secs`, `cost_tracking`, `tracing`) are
-/// applied: the returned client routes the `LlmClient` methods (`chat`,
-/// `chat_stream`, `embed`, `list_models`, `image_generate`, `speech`,
-/// `transcribe`, `moderate`, `rerank`, `search`, `ocr`) through the managed
-/// Tower stack. File, batch and response operations bypass it. Each `providers`
-/// entry is registered process-wide via `register_custom_provider`.
+/// The JSON object is a `LlmConfig` (snake_case). It is the crate's only
+/// JSON/TOML-facing configuration. Middleware keys (`cache`, `budget`,
+/// `cooldown_secs`, `rate_limit`, `in_flight_limit`, `health_check_secs`,
+/// `cost_tracking`, `tracing`) are applied: the returned client routes the
+/// `LlmClient` methods (`chat`, `chat_stream`, `embed`, `list_models`,
+/// `image_generate`, `speech`, `transcribe`, `moderate`, `rerank`, `search`,
+/// `ocr`) through the managed Tower stack. File, batch and response operations
+/// bypass it. Each `providers` entry becomes this client's own
+/// `ProviderRegistry`, leaving the
+/// process-wide registry untouched, so two JSON-created clients cannot clobber
+/// each other.
 ///
 /// **Errors:**
 ///
@@ -144,15 +147,6 @@ Future<void> validateTools({
 /// To query capability flags for a specific provider use `capabilities`.
 Future<List<ProviderConfig>> allProviders() =>
     RustLib.instance.api.crateAllProviders();
-
-/// Return the set of complex provider names.
-///
-/// Complex providers require custom auth/routing logic beyond simple bearer
-/// tokens (e.g. AWS Bedrock SigV4, Vertex AI OAuth2).
-///
-/// The returned reference points into the static registry — no allocation.
-Future<List<String>> complexProviderNames() =>
-    RustLib.instance.api.crateComplexProviderNames();
 
 /// Calculate the estimated cost of a completion given a model name and token
 /// counts.
@@ -316,17 +310,6 @@ Future<void> clearCatalogOverlay() =>
 Future<RefreshOutcome> refreshCatalog({required CatalogRefreshConfig config}) =>
     RustLib.instance.api.crateRefreshCatalog(config: config);
 
-/// Deprecated: remove all guardrails from the process-global registry.
-///
-/// Guardrail enforcement never reads this registry. Rust callers should pass a
-/// `GuardrailRegistry` to
-/// `with_registry` instead. Language
-/// bindings expose no replacement because they cannot construct a registry.
-///
-/// If the lock was poisoned by a panicking guardrail on a previous access,
-/// the poisoned state is recovered rather than propagating the panic.
-Future<void> clear() => RustLib.instance.api.crateClear();
-
 /// Count tokens in a text string using the tokenizer for the given model.
 ///
 /// The tokenizer is resolved from the model name prefix (e.g. `"gpt-4o"` maps
@@ -445,9 +428,6 @@ Future<ToolMessage> createToolMessageFromJson({required String json}) =>
 Future<DeveloperMessage> createDeveloperMessageFromJson({
   required String json,
 }) => RustLib.instance.api.crateCreateDeveloperMessageFromJson(json: json);
-
-Future<FunctionMessage> createFunctionMessageFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateFunctionMessageFromJson(json: json);
 
 Future<ChatCompletionTool> createChatCompletionToolFromJson({
   required String json,
@@ -977,9 +957,6 @@ class AssistantMessage {
   /// `Choice` serialization restores it as `null`.
   final String? refusal;
 
-  /// Deprecated legacy function_call field; retained for API compatibility.
-  final FunctionCall? functionCall;
-
   /// Reasoning/thinking tokens returned by the provider, if any (e.g. DeepSeek R1, Qwen
   /// `reasoning_content`, or Anthropic extended thinking).
   final String? reasoningContent;
@@ -1023,7 +1000,6 @@ class AssistantMessage {
     this.name,
     this.toolCalls,
     this.refusal,
-    this.functionCall,
     this.reasoningContent,
     this.thinkingBlocks,
     this.thoughtSignatures,
@@ -1037,7 +1013,6 @@ class AssistantMessage {
       name.hashCode ^
       toolCalls.hashCode ^
       refusal.hashCode ^
-      functionCall.hashCode ^
       reasoningContent.hashCode ^
       thinkingBlocks.hashCode ^
       thoughtSignatures.hashCode ^
@@ -1053,7 +1028,6 @@ class AssistantMessage {
           name == other.name &&
           toolCalls == other.toolCalls &&
           refusal == other.refusal &&
-          functionCall == other.functionCall &&
           reasoningContent == other.reasoningContent &&
           thinkingBlocks == other.thinkingBlocks &&
           thoughtSignatures == other.thoughtSignatures &&
@@ -3231,9 +3205,6 @@ enum FinishReason {
   toolCalls,
   contentFilter,
 
-  /// Deprecated legacy finish reason; retained for API compatibility.
-  functionCall,
-
   /// Catch-all for unknown finish reasons returned by non-OpenAI providers.
   ///
   /// Note: this intentionally does **not** carry the original string (e.g.
@@ -3303,25 +3274,6 @@ class FunctionDefinition {
           description == other.description &&
           parameters == other.parameters &&
           strict == other.strict;
-}
-
-/// Deprecated legacy function-role message body.
-class FunctionMessage {
-  final String content;
-  final String name;
-
-  const FunctionMessage({required this.content, required this.name});
-
-  @override
-  int get hashCode => content.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is FunctionMessage &&
-          runtimeType == other.runtimeType &&
-          content == other.content &&
-          name == other.name;
 }
 
 /// The result of a single health probe.
@@ -3535,7 +3487,7 @@ sealed class LiterLlmError with _$LiterLlmError {
     required String name,
     required String reason,
   }) = LiterLlmError_InvalidHeader;
-  const factory LiterLlmError.serialization({required String field0}) =
+  const factory LiterLlmError.serialization({required String message}) =
       LiterLlmError_Serialization;
   const factory LiterLlmError.budgetExceeded({
     required String message,
@@ -3705,6 +3657,9 @@ class LlmCacheConfig {
 /// redacted rather than printed in full.
 class LlmConfig {
   /// Model identifier (e.g. `"gpt-4o"`, `"bedrock/anthropic.claude-3-sonnet-20240229-v1:0"`).
+  ///
+  /// Defaults to the empty string so a config that only names a client-level
+  /// setting (a provider list, a timeout) parses, as the former file config did.
   final String model;
 
   /// API key for authentication.
@@ -3716,6 +3671,13 @@ class LlmConfig {
   /// (`"openai"` strips `openai/gpt-4o-mini` to `gpt-4o-mini`).
   final String? baseUrl;
 
+  /// Provider or model hint used for initial provider selection.
+  ///
+  /// The hint is a client-construction input, not a request parameter, so
+  /// [`LlmConfig::into_client_builder`] does not map it; read it directly when
+  /// constructing the client.
+  final String? modelHint;
+
   /// Request timeout, in seconds.
   final BigInt? timeoutSecs;
 
@@ -3725,6 +3687,12 @@ class LlmConfig {
 
   /// Maximum number of retries on 429 / 5xx responses.
   final PlatformInt64? maxRetries;
+
+  /// Maximum number of response bytes retained in memory.
+  final BigInt? maxResponseBytes;
+
+  /// CIDR networks the client never connects to, such as `"169.254.0.0/16"`.
+  final List<String>? blockedNetworks;
 
   /// Sampling temperature for requests built from this config.
   final double? temperature;
@@ -3737,6 +3705,9 @@ class LlmConfig {
   final bool? loadEnv;
 
   /// Extra headers sent on every request.
+  ///
+  /// `extra_headers` is accepted as an alias for configurations written
+  /// against the removed TOML-only file config.
   final Map<String, String>? headers;
 
   /// Custom provider configurations, in addition to the built-in providers.
@@ -3773,9 +3744,12 @@ class LlmConfig {
     required this.model,
     this.apiKey,
     this.baseUrl,
+    this.modelHint,
     this.timeoutSecs,
     this.connectTimeoutSecs,
     this.maxRetries,
+    this.maxResponseBytes,
+    this.blockedNetworks,
     this.temperature,
     this.maxTokens,
     this.loadEnv,
@@ -3797,9 +3771,12 @@ class LlmConfig {
       model.hashCode ^
       apiKey.hashCode ^
       baseUrl.hashCode ^
+      modelHint.hashCode ^
       timeoutSecs.hashCode ^
       connectTimeoutSecs.hashCode ^
       maxRetries.hashCode ^
+      maxResponseBytes.hashCode ^
+      blockedNetworks.hashCode ^
       temperature.hashCode ^
       maxTokens.hashCode ^
       loadEnv.hashCode ^
@@ -3823,9 +3800,12 @@ class LlmConfig {
           model == other.model &&
           apiKey == other.apiKey &&
           baseUrl == other.baseUrl &&
+          modelHint == other.modelHint &&
           timeoutSecs == other.timeoutSecs &&
           connectTimeoutSecs == other.connectTimeoutSecs &&
           maxRetries == other.maxRetries &&
+          maxResponseBytes == other.maxResponseBytes &&
+          blockedNetworks == other.blockedNetworks &&
           temperature == other.temperature &&
           maxTokens == other.maxTokens &&
           loadEnv == other.loadEnv &&
@@ -3937,10 +3917,6 @@ sealed class Message with _$Message {
   const factory Message.tool({required ToolMessage field0}) = Message_Tool;
   const factory Message.developer({required DeveloperMessage field0}) =
       Message_Developer;
-
-  /// Deprecated legacy function-role message; retained for API compatibility.
-  const factory Message.function({required FunctionMessage field0}) =
-      Message_Function;
 }
 
 /// Output modality requested from the model.
@@ -5480,9 +5456,6 @@ class StreamDelta {
   /// Partial tool calls being streamed.
   final List<StreamToolCall>? toolCalls;
 
-  /// Deprecated legacy function_call delta; retained for API compatibility.
-  final StreamFunctionCall? functionCall;
-
   /// Partial refusal message.
   final String? refusal;
 
@@ -5513,7 +5486,6 @@ class StreamDelta {
     this.role,
     this.content,
     this.toolCalls,
-    this.functionCall,
     this.refusal,
     this.reasoningContent,
     this.thinkingBlocks,
@@ -5526,7 +5498,6 @@ class StreamDelta {
       role.hashCode ^
       content.hashCode ^
       toolCalls.hashCode ^
-      functionCall.hashCode ^
       refusal.hashCode ^
       reasoningContent.hashCode ^
       thinkingBlocks.hashCode ^
@@ -5541,7 +5512,6 @@ class StreamDelta {
           role == other.role &&
           content == other.content &&
           toolCalls == other.toolCalls &&
-          functionCall == other.functionCall &&
           refusal == other.refusal &&
           reasoningContent == other.reasoningContent &&
           thinkingBlocks == other.thinkingBlocks &&
