@@ -151,7 +151,7 @@ import (
 	"log"
 	"os"
 
-	literllm "github.com/xberg-io/liter-llm/packages/go/v2"
+	literllm "github.com/xberg-io/liter-llm/packages/go/v3"
 )
 
 func main() {

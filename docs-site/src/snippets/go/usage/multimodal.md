@@ -17,7 +17,7 @@ import (
 	"log"
 	"os"
 
-	ll "github.com/xberg-io/liter-llm/packages/go/v2"
+	ll "github.com/xberg-io/liter-llm/packages/go/v3"
 )
 
 func main() {

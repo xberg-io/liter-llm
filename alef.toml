@@ -602,7 +602,7 @@ lib_name = "liter_llm_ffi"
 extra_features = ["wasm-http"]
 
 [crates.go]
-module = "github.com/xberg-io/liter-llm/packages/go/v2"
+module = "github.com/xberg-io/liter-llm/packages/go/v3"
 package_name = "literllm"
 
 # ~keep System libraries the static libliter_llm_ffi.a needs, from cargo's
@@ -2428,7 +2428,7 @@ name = "@xberg-io/liter-llm-wasm"
 name = "liter_llm"
 
 [crates.e2e.registry.packages.go]
-module = "github.com/xberg-io/liter-llm/packages/go/v2"
+module = "github.com/xberg-io/liter-llm/packages/go/v3"
 
 [crates.e2e.registry.packages.java]
 name = "io.xberg.literllm:liter-llm"
@@ -2506,18 +2506,24 @@ replace = 'Include="XbergIo.LiterLlm" Version="{version}"'
 
 [[workspace.sync.text_replacements]]
 path = "test_apps/go/go.mod"
-search = 'github\.com/xberg-io/liter-llm/packages/go(?:/v2)? v[0-9][^\s]*'
-replace = "github.com/xberg-io/liter-llm/packages/go/v2 v{version}"
+search = 'github\.com/xberg-io/liter-llm/packages/go(?:/v\d+)? v[0-9][^\s]*'
+replace = "github.com/xberg-io/liter-llm/packages/go/v3 v{version}"
 
 [[workspace.sync.text_replacements]]
 path = "e2e/go/go.mod"
-search = 'github\.com/xberg-io/liter-llm/packages/go(?:/v2)? v[0-9][^\s]*'
-replace = "github.com/xberg-io/liter-llm/packages/go/v2 v{version}"
+search = 'github\.com/xberg-io/liter-llm/packages/go(?:/v\d+)? v[0-9][^\s]*'
+replace = "github.com/xberg-io/liter-llm/packages/go/v3 v{version}"
+
+# ~keep e2e/go/go.mod is user-owned; its local replace directive must track the module suffix. ~keep
+[[workspace.sync.text_replacements]]
+path = "e2e/go/go.mod"
+search = '(?m)^replace github\.com/xberg-io/liter-llm/packages/go(?:/v\d+)? =>'
+replace = "replace github.com/xberg-io/liter-llm/packages/go/v3 =>"
 
 [[workspace.sync.text_replacements]]
 path = "packages/go/go.mod"
-search = '(?m)^module github\.com/xberg-io/liter-llm/packages/go(?:/v2)?$'
-replace = "module github.com/xberg-io/liter-llm/packages/go/v2"
+search = '(?m)^module github\.com/xberg-io/liter-llm/packages/go(?:/v\d+)?$'
+replace = "module github.com/xberg-io/liter-llm/packages/go/v3"
 
 [[workspace.sync.text_replacements]]
 path = "test_apps/zig/build.zig.zon"
@@ -2679,7 +2685,7 @@ tool_calling = "getting-started/tool_calling.md"
 template = "go.md"
 output_path = "packages/go/README.md"
 name = "Go"
-package_name = "github.com/xberg-io/liter-llm/packages/go/v2"
+package_name = "github.com/xberg-io/liter-llm/packages/go/v3"
 badge_url = "https://img.shields.io/github/v/tag/xberg-io/liter-llm?label=Go&color=007ec6"
 docs_url = "https://github.com/xberg-io/liter-llm"
 description = "Universal LLM API client for Go. Access 174 LLM providers through a single interface with idiomatic Go API, context-aware async support, and CGO-based native performance."

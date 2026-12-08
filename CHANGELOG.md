@@ -35,6 +35,8 @@ generated e2e suites follow in their own pass.
   never shadows `types::ContentPart`.
 - **Breaking:** the CLI's `api` subcommand is `serve` (`api` remains a clap alias), and `--host`/`--port` are optional
   so a config file's `[server] host`/`port` is no longer overwritten by clap defaults.
+- **Breaking:** the Go module path is `github.com/xberg-io/liter-llm/packages/go/v3`. Go's semantic import
+  versioning requires the suffix to match the major version, so `go get` and every import move from `/v2`.
 - Dependencies: `jsonschema` 0.64 → 0.65, `opendal` 0.59 → 0.60, `tikv-jemallocator` 0.7 → 0.8 and `ext-php-rs`
   0.17.0 → 0.17.2, and every workspace dependency refreshed to its latest compatible release (`cargo upgrade
   --incompatible`).
