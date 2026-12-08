@@ -2,10 +2,10 @@
 # Refresh it with `ai-rulez lock`; `ai-rulez generate --locked` fails when it is stale.
 
 version = 1
-ai_rulez_version = '5.15.0'
+ai_rulez_version = '5.18.0'
 scope = 'all'
 outputs_pinned = true
-tree = 'sha256:a1683aa9ca10aa3a4bad4dced7bd6084c7137e0658b54a4b957a25ff2fb379b1'
+tree = 'sha256:06314df763db9677a23734b1b0c5a51e484c21b1732bcf79f6db52599dee0a6c'
 
 [[item]]
 kind = 'command'
@@ -23,7 +23,7 @@ digest = 'sha256:2bfa1ec2a0fc33c2b3890f5ab8d2b4a94a9ca44b0391ce891f6d992edfdd26a
 kind = 'skill'
 id = 'liter-llm'
 path = 'skills/liter-llm'
-digest = 'sha256:28d4e23a425f87678393f739fa0fcc03e6eb1fdcd8fea40ea797686d345f3482'
+digest = 'sha256:983936bc4173bfbbb3cecfa3da68836b02266a18015b3487bf55e8237ad676ef'
 
 [[item]]
 kind = 'skill'
