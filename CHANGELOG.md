@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.0.0] - 2026-12-07
+## [3.0.0] - 2026-12-08
 
 The bounded breaking set from [ADR-0008](adrs/0008-scope-the-3-0-0-breaking-set.md). Binding regeneration and the
 generated e2e suites follow in their own pass.
@@ -35,6 +35,9 @@ generated e2e suites follow in their own pass.
   never shadows `types::ContentPart`.
 - **Breaking:** the CLI's `api` subcommand is `serve` (`api` remains a clap alias), and `--host`/`--port` are optional
   so a config file's `[server] host`/`port` is no longer overwritten by clap defaults.
+- Dependencies: `jsonschema` 0.64 → 0.65, `opendal` 0.59 → 0.60, `tikv-jemallocator` 0.7 → 0.8 and `ext-php-rs`
+  0.17.0 → 0.17.2, and every workspace dependency refreshed to its latest compatible release (`cargo upgrade
+  --incompatible`).
 
 ### Removed
 
@@ -45,6 +48,11 @@ generated e2e suites follow in their own pass.
 - **Breaking:** the legacy `function_call` surface: `Message::Function`, `FunctionMessage`,
   `AssistantMessage::function_call`, `StreamDelta::function_call` and `FinishReason::FunctionCall`. A retired wire
   field is ignored, and `"function_call"` falls through to `FinishReason::Other`.
+
+### Fixed
+
+- A `no-default-features` build compiles: `LlmConfig` rejects a zero `max_response_bytes` inline instead of routing
+  through the HTTP-gated `validate_response_limit` helper.
 
 ## [2.9.0] - 2026-12-06
 
