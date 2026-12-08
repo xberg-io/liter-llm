@@ -381,6 +381,15 @@ Join our [Discord community](https://discord.gg/xt9WY3GnKR) for questions and di
 - [alef](https://github.com/xberg-io/alef) — the polyglot binding generator that produces every per-language binding across the 5 polyglot repos.
 - [Sponsor Xberg.io](https://github.com/sponsors/xberg-io) — fund maintenance, benchmarks, and releases across the ecosystem.
 
+## Sponsors
+
+liter-llm is MIT licensed and maintained in the open. Sponsorship funds its maintenance, benchmarks and releases.
+
+- **liter-llm sponsor** ($100/month): your logo and link here and on the [liter-llm docs](https://docs.liter-llm.xberg.io).
+- **Org sponsor** ($500/month): your logo and link in every xberg-io library and docs site, plus a release-notes mention.
+
+[Become a sponsor](https://github.com/sponsors/xberg-io).
+
 ## License
 
 MIT — see [LICENSE](LICENSE) for details.
