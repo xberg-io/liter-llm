@@ -695,11 +695,16 @@ fn prepare_openrouter_transcription(body: &mut serde_json::Value) -> Result<()> 
     use base64::{Engine, engine::general_purpose::STANDARD};
 
     let file = body.as_object_mut().and_then(|object| object.remove("file"));
-    if body.pointer("/extra_body/input_audio").is_some() {
+    let (file_override, has_input_audio) = body
+        .get_mut("extra_body")
+        .and_then(serde_json::Value::as_object_mut)
+        .map(|extra| (extra.remove("file"), extra.contains_key("input_audio")))
+        .unwrap_or_default();
+    if has_input_audio {
         return Ok(());
     }
 
-    let Some(serde_json::Value::String(data)) = file else {
+    let Some(serde_json::Value::String(data)) = file_override.or(file) else {
         return Err(LiterLlmError::BadRequest {
             message: "OpenRouter transcription requires base64 audio".into(),
             status: 400,
