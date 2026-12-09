@@ -26,7 +26,6 @@ builtins = [
 [header]
 style = "minimal"
 
-
 [[includes]]
 name = "xberg-core"
 source = 'https://github.com/xberg-io/agent-conventions.git'

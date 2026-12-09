@@ -541,12 +541,14 @@ run_wrapper = "uv run --no-sync"
 
 # ~keep Preserve the Python bridge's existing worker stack size after Alef made runtime setup opt-in.
 [crates.custom_registrations.python]
-init_calls = ['''{
+init_calls = [
+  '''{
     let mut builder = tokio::runtime::Builder::new_multi_thread();
     builder.enable_all();
     builder.thread_stack_size(16 * 1024 * 1024);
     pyo3_async_runtimes::tokio::init(builder);
-}''']
+}''',
+]
 
 [crates.python.stubs]
 output = "packages/python/liter_llm/"
@@ -2458,7 +2460,7 @@ name = "liter_llm_ffi"
 name = "LiterLlm"
 
 [crates.e2e.registry.packages.zig]
-version = "3.0.0"
+version = "3.0.1"
 
 [crates.e2e.registry.packages.homebrew]
 tap = "xberg-io/homebrew-tap"
