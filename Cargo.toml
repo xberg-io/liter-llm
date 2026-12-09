@@ -82,6 +82,7 @@ memchr = "2"
 mimalloc = { version = "0.1", default-features = false }
 notify = { version = "9", features = ["macos_kqueue"] }
 opendal = { version = "0.60.0", default-features = false, features = [
+    "reqsign-rustcrypto",
     "services-memory",
     "services-redis",
     "services-fs",

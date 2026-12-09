@@ -1022,6 +1022,23 @@ pub(crate) fn carry_extra_body(from: &mut serde_json::Value, to: &mut serde_json
     }
 }
 
+/// Take a field that a provider transform renames, honoring the documented `extra_body`
+/// override of the identically named public field.
+///
+/// `extra_body` is merged after the transform, so without this the top-level field would be
+/// renamed while a same-named `extra_body` key leaked to the wire verbatim.
+pub(crate) fn take_renamed_field(
+    obj: &mut serde_json::Map<String, serde_json::Value>,
+    name: &str,
+) -> Option<serde_json::Value> {
+    let extra = obj
+        .get_mut("extra_body")
+        .and_then(serde_json::Value::as_object_mut)
+        .and_then(|extra| extra.remove(name));
+    let top_level = obj.remove(name);
+    extra.or(top_level)
+}
+
 pub mod adapter;
 pub(crate) mod anthropic;
 pub(crate) mod azure;

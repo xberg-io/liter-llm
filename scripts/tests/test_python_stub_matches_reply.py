@@ -46,7 +46,10 @@ class StubMatchesReplyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tree = ast.parse(STUB.read_text())
-        message = liter_llm.ChatCompletionResponse.from_json(json.dumps(REPLY)).choices[0].message
+        # The stub describes the native `_internal_bindings` classes, not the public
+        # `options.py` dataclasses: the public wrapper deliberately omits ownership-only
+        # `into_*` methods that the native class exposes.
+        message = liter_llm._internal_bindings.ChatCompletionResponse.from_json(json.dumps(REPLY)).choices[0].message
         cls.objects = {"AssistantMessage": message, "AssistantContent": message.content}
 
     def test_message_stub_declares_no_method_the_reply_lacks(self) -> None:

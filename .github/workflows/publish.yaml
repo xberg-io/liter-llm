@@ -1167,14 +1167,13 @@ jobs:
           merge-multiple: true
       - name: Stage native libs for Java
         run: |
-          # Map runtime IDs (RID) to Java native directory structure.
-          # FFI build uses osx/win prefixes (compatibility with Go/.NET);
-          # Java NativeLib resolver expects macos/windows prefixes.
+          # Map the FFI build RIDs to the paths NativeLib.resolveNativesRid looks up:
+          # {macos,linux,windows}-{arm64,x86_64,aarch64}, not the C#/Go RID spelling.
           declare -A rid_map=(
-            [linux-x64]="linux-x64"
-            [linux-arm64]="linux-arm64"
+            [linux-x64]="linux-x86_64"
+            [linux-arm64]="linux-aarch64"
             [osx-arm64]="macos-arm64"
-            [win-x64]="windows-x64"
+            [win-x64]="windows-x86_64"
           )
           for ffi_rid in "${!rid_map[@]}"; do
             java_rid="${rid_map[$ffi_rid]}"
@@ -1190,6 +1189,22 @@ jobs:
         uses: xberg-io/actions/setup-maven@v1
       - name: Build Maven package
         run: mvn clean package -DskipTests -q
+        working-directory: packages/java
+        shell: bash
+      - name: Verify the Java jar's natives match the loader
+        run: |
+          set -euo pipefail
+          jar=$(find target -maxdepth 1 -name 'liter-llm-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
+          [ -n "$jar" ] || { echo "no packaged jar" >&2; exit 1; }
+          entries=$(unzip -Z1 "$jar")
+          for platform in linux-x86_64 linux-aarch64 macos-arm64 windows-x86_64; do
+            grep -q "^natives/${platform}/" <<<"$entries" ||
+              { echo "$jar is missing natives/${platform}/" >&2; exit 1; }
+          done
+          if grep -Eq '^natives/(linux-x64|linux-arm64|windows-x64)/' <<<"$entries"; then
+            echo "$jar stages a native directory NativeLib does not look up" >&2
+            exit 1
+          fi
         working-directory: packages/java
         shell: bash
       - uses: actions/upload-artifact@v7
