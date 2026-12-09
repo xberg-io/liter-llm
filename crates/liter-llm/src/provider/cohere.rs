@@ -132,6 +132,10 @@ impl Provider for CohereProvider {
             if let Some(top_p) = obj.remove("top_p") {
                 obj.insert("p".to_owned(), top_p);
             }
+            // Cohere v2 names this `max_tokens`. An explicit `max_tokens` is kept.
+            if let Some(v) = obj.remove("max_completion_tokens") {
+                obj.entry("max_tokens").or_insert(v);
+            }
         }
         Ok(())
     }
@@ -873,6 +877,28 @@ mod tests {
         );
         assert!(err.to_string().contains("Cohere"), "got: {err}");
         assert!(err.to_string().contains("image_url"), "got: {err}");
+    }
+
+    #[test]
+    fn transform_request_renames_max_completion_tokens_to_max_tokens() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [{"role": "user", "content": "hello"}],
+            "max_completion_tokens": 64
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["max_tokens"], 64);
+        assert!(body.get("max_completion_tokens").is_none());
+    }
+
+    #[test]
+    fn transform_request_keeps_explicit_max_tokens() {
+        let provider = CohereProvider;
+        let mut body = json!({"model": "m", "messages": [], "max_tokens": 5, "max_completion_tokens": 9});
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["max_tokens"], 5);
+        assert!(body.get("max_completion_tokens").is_none());
     }
 
     // ~keep Cohere's v2 `/chat` endpoint has no `top_p` field; its nucleus-sampling
