@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Cohere and Mistral: a request that sets `top_p`, `stop`, `max_completion_tokens` or `seed` alongside the same key
+  in `extra_body` now lets the `extra_body` value win, as documented, instead of renaming the top-level value and
+  sending the raw `extra_body` key beside it.
+- S3 cache: the opendal dependency enables `reqsign-rustcrypto`, so S3 request signing works on hosts without another
+  reqsign provider (macOS and arm runners) instead of failing every write with `ConfigInvalid`.
+- Java: the publish workflow stages natives under `linux-x86_64`, `linux-aarch64`, `macos-arm64` and
+  `windows-x86_64`, the paths `NativeLib` resolves, and verifies them inside the packaged jar.
+
+### Changed
+
+- Python e2e: the stub test compares the `_internal_bindings` reply class the stub describes, not the public
+  `options.py` dataclass that deliberately omits ownership-only `into_*` methods.
+
 ## [3.0.0] - 2026-12-08
 
 The bounded breaking set from [ADR-0008](adrs/0008-scope-the-3-0-0-breaking-set.md). Binding regeneration and the
