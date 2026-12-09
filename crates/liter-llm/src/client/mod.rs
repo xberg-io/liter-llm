@@ -690,6 +690,50 @@ fn merge_extra_body(body: &mut serde_json::Value) {
     }
 }
 
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn prepare_openrouter_transcription(body: &mut serde_json::Value) -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let file = body.as_object_mut().and_then(|object| object.remove("file"));
+    let (file_override, has_input_audio) = body
+        .get_mut("extra_body")
+        .and_then(serde_json::Value::as_object_mut)
+        .map(|extra| (extra.remove("file"), extra.contains_key("input_audio")))
+        .unwrap_or_default();
+    if has_input_audio {
+        return Ok(());
+    }
+
+    let Some(serde_json::Value::String(data)) = file_override.or(file) else {
+        return Err(LiterLlmError::BadRequest {
+            message: "OpenRouter transcription requires base64 audio".into(),
+            status: 400,
+            upstream: None,
+        });
+    };
+    // These container signatures fit in the first twelve decoded bytes.
+    let mut prefix = [0; 12];
+    let encoded_prefix = data.as_bytes().get(..16).unwrap_or(data.as_bytes());
+    let length = STANDARD.decode_slice(encoded_prefix, &mut prefix).unwrap_or(0);
+    let format = match &prefix[..length] {
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..] => "wav",
+        [b'f', b'L', b'a', b'C', ..] => "flac",
+        [b'O', b'g', b'g', b'S', ..] => "ogg",
+        [b'I', b'D', b'3', ..] => "mp3",
+        [0xff, next, ..] if next & 0xe6 == 0xe2 => "mp3",
+        _ => {
+            return Err(LiterLlmError::BadRequest {
+                message: "OpenRouter transcription requires WAV, FLAC, OGG or MP3 audio, or an explicit input_audio"
+                    .into(),
+                status: 400,
+                upstream: None,
+            });
+        }
+    };
+    body["input_audio"] = serde_json::json!({ "data": data, "format": format });
+    Ok(())
+}
+
 /// Serialize a Responses API request body with `extra_body` merged in,
 /// via [`merge_extra_body`] — the same merge semantics as the chat path.
 ///
@@ -1717,6 +1761,29 @@ impl DefaultClient {
         )
     }
 
+    fn prepare_transcription_request(
+        &self,
+        req: &CreateTranscriptionRequest,
+        keep_body: bool,
+    ) -> Result<PreparedRequest> {
+        self.prepare_request_with(
+            req,
+            |p| p.audio_transcriptions_path(),
+            &req.model,
+            provider::Endpoint::Audio,
+            PrepareMode {
+                stream: None,
+                keep_body,
+            },
+            |provider, body| {
+                if provider.name() == "openrouter" {
+                    prepare_openrouter_transcription(body)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
     /// [`Self::prepare_request`] with a request step for one endpoint.
     ///
     /// The provider's own body transform is `transform_embedding_request` for the embedding
@@ -2496,13 +2563,7 @@ impl LlmClient for DefaultClient {
             return managed.transcribe(req);
         }
         Box::pin(async move {
-            let prepared = self.prepare_request(
-                &req,
-                |p| p.audio_transcriptions_path(),
-                &req.model,
-                provider::Endpoint::Audio,
-                None,
-            )?;
+            let prepared = self.prepare_transcription_request(&req, false)?;
 
             let (auth_header, credential) = self
                 .resolve_auth_header_for_provider(prepared.provider.as_ref())
@@ -2861,13 +2922,7 @@ impl LlmClientRaw for DefaultClient {
         req: CreateTranscriptionRequest,
     ) -> BoxFuture<'_, Result<RawExchange<TranscriptionResponse>>> {
         Box::pin(async move {
-            let prepared = self.prepare_request_raw(
-                &req,
-                |p| p.audio_transcriptions_path(),
-                &req.model,
-                provider::Endpoint::Audio,
-                None,
-            )?;
+            let prepared = self.prepare_transcription_request(&req, true)?;
             let raw_request = prepared.raw_body.clone().unwrap_or_default();
 
             let (auth_header, credential) = self

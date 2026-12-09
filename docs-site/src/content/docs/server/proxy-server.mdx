@@ -84,7 +84,7 @@ The proxy exposes 23 API routes with 26 endpoints (verb+path combinations). All 
 | GET    | `/v1/models`               | n/a                     | Lists configured `[[models]]` and aliases.  |
 | POST   | `/v1/images/generations`   | `CreateImageRequest`    |                                             |
 | POST   | `/v1/audio/speech`         | `CreateSpeechRequest`   | Returns audio bytes.                        |
-| POST   | `/v1/audio/transcriptions` | multipart               | Speech to text.                             |
+| POST   | `/v1/audio/transcriptions` | multipart or JSON       | Speech to text.                             |
 | POST   | `/v1/moderations`          | `ModerationRequest`     |                                             |
 | POST   | `/v1/rerank`               | `RerankRequest`         | Extended endpoint, not in OpenAI API.       |
 | POST   | `/v1/search`               | `SearchRequest`         | Extended endpoint.                          |

@@ -127,7 +127,7 @@ Liter-llm supports **174 providers** out of the box. Route requests to any provi
 | OpenAI-like | `openai_like/` | -- | :white_check_mark: | -- | -- | -- |
 | OpenCode Go | `opencode-go/` | :white_check_mark: | -- | -- | -- | -- |
 | OpenCode Zen | `opencode/` | :white_check_mark: | -- | -- | -- | -- |
-| OpenRouter | `openrouter/` | :white_check_mark: | :white_check_mark: | -- | -- | -- |
+| OpenRouter | `openrouter/` | :white_check_mark: | :white_check_mark: | -- | :white_check_mark: | -- |
 | OVHCloud AI Endpoints | `ovhcloud/` | :white_check_mark: | :white_check_mark: | -- | :white_check_mark: | -- |
 | Parallel AI | `parallel_ai/` | -- | -- | -- | -- | -- |
 | Parasail | `parasail/` | :white_check_mark: | -- | -- | -- | -- |
