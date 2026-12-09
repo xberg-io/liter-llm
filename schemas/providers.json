@@ -2593,7 +2593,7 @@
         "type": "bearer",
         "env_var": "OPENROUTER_API_KEY"
       },
-      "endpoints": ["chat", "embedding"],
+      "endpoints": ["audio", "chat", "embedding"],
       "model_prefixes": [
         "openrouter/",
         "openrouter/anthropic/claude-",
