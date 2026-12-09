@@ -129,16 +129,16 @@ impl Provider for CohereProvider {
 
         if let Some(obj) = body.as_object_mut() {
             obj.remove("stream_options");
-            if let Some(top_p) = obj.remove("top_p") {
+            if let Some(top_p) = super::take_renamed_field(obj, "top_p") {
                 obj.insert("p".to_owned(), top_p);
             }
             // Cohere v2 names this `max_tokens`. An explicit `max_tokens` is kept.
-            if let Some(v) = obj.remove("max_completion_tokens") {
+            if let Some(v) = super::take_renamed_field(obj, "max_completion_tokens") {
                 obj.entry("max_tokens").or_insert(v);
             }
             // Cohere's v2 `/chat` names the stop parameter `stop_sequences` (an array);
             // a verbatim `stop` is not a recognised field and is silently ignored.
-            if let Some(stop) = obj.remove("stop") {
+            if let Some(stop) = super::take_renamed_field(obj, "stop") {
                 let sequences = match stop {
                     Value::String(s) => Value::Array(vec![Value::String(s)]),
                     arr @ Value::Array(_) => arr,
@@ -938,6 +938,24 @@ mod tests {
         provider.transform_request(&mut body).expect("transform should succeed");
         assert_eq!(body["stop_sequences"], json!(["a", "b"]));
         assert!(body.get("stop").is_none());
+    }
+
+    #[test]
+    fn transform_request_lets_extra_body_override_a_renamed_field() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "command-r-plus",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stop": "END",
+            "top_p": 0.5,
+            "extra_body": {"stop": "FINISH", "top_p": 0.8}
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["stop_sequences"], json!(["FINISH"]));
+        assert_eq!(body["p"], 0.8);
+        assert!(body.get("stop").is_none());
+        assert!(body["extra_body"].get("stop").is_none());
+        assert!(body["extra_body"].get("top_p").is_none());
     }
 
     #[test]

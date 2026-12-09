@@ -67,10 +67,10 @@ impl Provider for MistralProvider {
 
             // Mistral names these `max_tokens` and `random_seed`. An explicit `max_tokens`
             // is kept over `max_completion_tokens`.
-            if let Some(v) = obj.remove("max_completion_tokens") {
+            if let Some(v) = super::take_renamed_field(obj, "max_completion_tokens") {
                 obj.entry("max_tokens").or_insert(v);
             }
-            if let Some(v) = obj.remove("seed") {
+            if let Some(v) = super::take_renamed_field(obj, "seed") {
                 obj.entry("random_seed").or_insert(v);
             }
         }
@@ -168,6 +168,25 @@ mod tests {
         provider.transform_request(&mut body).expect("transform should succeed");
         assert_eq!(body["max_tokens"], 5);
         assert!(body.get("max_completion_tokens").is_none());
+    }
+
+    #[test]
+    fn transform_request_lets_extra_body_override_renamed_fields() {
+        let provider = MistralProvider;
+        let mut body = json!({
+            "model": "mistral-large-latest",
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_completion_tokens": 64,
+            "seed": 7,
+            "extra_body": {"max_completion_tokens": 9, "seed": 42}
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["max_tokens"], 9);
+        assert_eq!(body["random_seed"], 42);
+        assert!(body.get("max_completion_tokens").is_none());
+        assert!(body.get("seed").is_none());
+        assert!(body["extra_body"].get("max_completion_tokens").is_none());
+        assert!(body["extra_body"].get("seed").is_none());
     }
 
     /// Revert line: drop the `ensure_text_only_tool_results` call from
