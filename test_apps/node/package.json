@@ -14,5 +14,5 @@
     "@xberg-io/liter-llm": "3.0.0",
     "vitest": "^5.0.4"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.25.1"
 }
