@@ -725,7 +725,7 @@ fn converse_finish_reason(stop_reason: &str) -> &'static str {
     match stop_reason {
         "end_turn" => "stop",
         "tool_use" => "tool_calls",
-        "max_tokens" => "length",
+        "max_tokens" | "model_context_window_exceeded" => "length",
         "stop_sequence" => "stop",
         "content_filtered" | "guardrail_intervened" => "content_filter",
         _ => "stop",
