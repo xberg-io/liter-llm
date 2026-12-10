@@ -1057,7 +1057,10 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "param_mappings": {
+        "max_completion_tokens": "max_tokens"
+      }
     },
     {
       "name": "docker_model_runner",
