@@ -262,6 +262,48 @@ fn transform_request_reasoning_effort_high() {
 
 #[test]
 #[serial(bedrock_env)]
+fn transform_request_reasoning_effort_minimal() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "Think minimally."}],
+        "reasoning_effort": "minimal"
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["additionalModelRequestFields"]["thinking"]["budget_tokens"], 1024);
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_reasoning_effort_xhigh() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "Think very hard."}],
+        "reasoning_effort": "xhigh"
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["additionalModelRequestFields"]["thinking"]["budget_tokens"], 24576);
+}
+
+#[test]
+#[serial(bedrock_env)]
+fn transform_request_reasoning_effort_max() {
+    let p = provider();
+    let mut body = json!({
+        "messages": [{"role": "user", "content": "Think maximally."}],
+        "reasoning_effort": "max"
+    });
+    p.transform_request(&mut body)
+        .expect("transform_request should not fail");
+
+    assert_eq!(body["additionalModelRequestFields"]["thinking"]["budget_tokens"], 32768);
+}
+
+#[test]
+#[serial(bedrock_env)]
 fn transform_request_reasoning_effort_none_disables_thinking() {
     let p = provider();
     let mut body = json!({
@@ -665,9 +707,12 @@ fn apply_cross_region_prefix_unset() {
 
 #[test]
 fn reasoning_effort_budget_tokens() {
+    assert_eq!(super::reasoning_effort_to_budget_tokens("minimal"), 1024);
     assert_eq!(super::reasoning_effort_to_budget_tokens("low"), 1024);
     assert_eq!(super::reasoning_effort_to_budget_tokens("medium"), 4096);
     assert_eq!(super::reasoning_effort_to_budget_tokens("high"), 16384);
+    assert_eq!(super::reasoning_effort_to_budget_tokens("xhigh"), 24576);
+    assert_eq!(super::reasoning_effort_to_budget_tokens("max"), 32768);
     assert_eq!(super::reasoning_effort_to_budget_tokens("unknown"), 4096);
 }
 
