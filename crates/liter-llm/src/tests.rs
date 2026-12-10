@@ -1420,6 +1420,20 @@ mod provider_tests {
     }
 
     #[test]
+    fn deepseek_maps_max_completion_tokens_to_max_tokens() {
+        let p = detect_provider("deepseek/deepseek-chat").expect("provider should be detected");
+        let mut body = serde_json::json!({
+            "model": "deepseek-chat",
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_completion_tokens": 256
+        });
+        p.transform_request(&mut body)
+            .expect("transform_request should not fail");
+        assert_eq!(body["max_tokens"], 256);
+        assert!(body.get("max_completion_tokens").is_none());
+    }
+
+    #[test]
     fn dashscope_family_rerank_uses_the_compatible_api_route() {
         for (model, url) in [
             (
