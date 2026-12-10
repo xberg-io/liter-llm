@@ -897,7 +897,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1814,9 +1814,9 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "3.0.2"
+version = "3.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acc58a4fca998a0089ebdf2982ba24d9c62067b866ae935595f4272df098ebe8"
+checksum = "d024ec1830de90cc6dfa98f6924f34b4552b8a56e3bd6bd19a54a194ac109e64"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "liter_llm-e2e-rust"
-version = "3.0.2"
+version = "3.0.3"
 dependencies = [
  "axum",
  "brotli",
