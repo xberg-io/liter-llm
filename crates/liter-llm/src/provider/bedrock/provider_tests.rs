@@ -990,3 +990,23 @@ fn converse_replays_signed_and_redacted_reasoning_in_order() {
     provider.transform_request(&mut request).unwrap();
     assert_eq!(request["messages"][1]["content"], blocks);
 }
+
+#[test]
+#[serial(bedrock_env)]
+fn converse_response_surfaces_reasoning_content() {
+    let mut response = json!({"output": {"message": {"content": [
+        {"reasoningContent": {"reasoningText": {"text": "First. ", "signature": "sig"}}},
+        {"reasoningContent": {"redactedContent": "YQ=="}},
+        {"text": "Answer"},
+        {"reasoningContent": {"reasoningText": {"text": "Second.", "signature": "sig-2"}}}
+    ]}}, "stopReason": "end_turn"});
+    provider().transform_response(&mut response).unwrap();
+    assert_eq!(response["choices"][0]["message"]["reasoning_content"], "First. Second.");
+
+    let mut response = json!({"output": {"message": {"content": [
+        {"reasoningContent": {"redactedContent": "YQ=="}},
+        {"text": "Answer"}
+    ]}}, "stopReason": "end_turn"});
+    provider().transform_response(&mut response).unwrap();
+    assert!(response["choices"][0]["message"].get("reasoning_content").is_none());
+}
