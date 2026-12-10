@@ -22,9 +22,12 @@ const DEFAULT_REGION: &str = "us-east-1";
 /// Map reasoning effort levels to budget_tokens for Claude-on-Bedrock extended thinking.
 fn reasoning_effort_to_budget_tokens(effort: &str) -> u64 {
     match effort {
+        "minimal" => 1024,
         "low" => 1024,
         "medium" => 4096,
         "high" => 16384,
+        "xhigh" => 24576,
+        "max" => 32768,
         _ => 4096,
     }
 }
