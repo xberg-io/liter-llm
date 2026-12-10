@@ -6,7 +6,7 @@ name: liter-llm-using-the-mcp-server
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:ab92ebe15765009393b64fd82ddade8fef15a699d925fda1449dc8685db371d6
-Source-Hash: blake3:34df938298e5466c207e4a5822ea0ca6bba1be91a7ab8ce83b341fa38c413684
+Source-Hash: blake3:d61d67c391d4fe20d6c9515f0a551bc1a2f6ce8550bc64eb9bee853f0a6180c1
 Schema-Version: v1
 -->
 
