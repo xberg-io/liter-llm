@@ -2119,7 +2119,7 @@ extension BatchListResponseRef {
         RustString(ptr: __swift_bridge__$BatchListResponse$object(ptr))
     }
 
-    public func __alef_owned_vec_data() -> RustVec<RustString> {
+    public func __alef_owned_vec_data() -> RustVec<BatchObject> {
         RustVec(ptr: __swift_bridge__$BatchListResponse$data(ptr))
     }
 
@@ -3172,7 +3172,7 @@ extension ChatCompletionChunkRef {
         RustString(ptr: __swift_bridge__$ChatCompletionChunk$model(ptr))
     }
 
-    public func __alef_owned_vec_choices() -> RustVec<RustString> {
+    public func __alef_owned_vec_choices() -> RustVec<StreamChoice> {
         RustVec(ptr: __swift_bridge__$ChatCompletionChunk$choices(ptr))
     }
 
@@ -3481,7 +3481,7 @@ extension ChatCompletionResponseRef {
         RustString(ptr: __swift_bridge__$ChatCompletionResponse$model(ptr))
     }
 
-    public func __alef_owned_vec_choices() -> RustVec<RustString> {
+    public func __alef_owned_vec_choices() -> RustVec<Choice> {
         RustVec(ptr: __swift_bridge__$ChatCompletionResponse$choices(ptr))
     }
 
@@ -5393,7 +5393,7 @@ extension EmbeddingResponseRef {
         RustString(ptr: __swift_bridge__$EmbeddingResponse$object(ptr))
     }
 
-    public func __alef_owned_vec_data() -> RustVec<RustString> {
+    public func __alef_owned_vec_data() -> RustVec<EmbeddingObject> {
         RustVec(ptr: __swift_bridge__$EmbeddingResponse$data(ptr))
     }
 
@@ -5583,7 +5583,7 @@ extension FileListResponseRef {
         RustString(ptr: __swift_bridge__$FileListResponse$object(ptr))
     }
 
-    public func __alef_owned_vec_data() -> RustVec<RustString> {
+    public func __alef_owned_vec_data() -> RustVec<FileObject> {
         RustVec(ptr: __swift_bridge__$FileListResponse$data(ptr))
     }
 
@@ -6143,7 +6143,7 @@ extension ImagesResponseRef {
         __swift_bridge__$ImagesResponse$created(ptr)
     }
 
-    public func __alef_owned_vec_data() -> RustVec<RustString> {
+    public func __alef_owned_vec_data() -> RustVec<Image> {
         RustVec(ptr: __swift_bridge__$ImagesResponse$data(ptr))
     }
 }
@@ -7205,7 +7205,7 @@ extension ModelInfoRef {
         __swift_bridge__$ModelInfo$supports_prompt_caching(ptr).intoSwiftRepr()
     }
 
-    public func __alef_owned_vec_tiers() -> RustVec<RustString> {
+    public func __alef_owned_vec_tiers() -> RustVec<ModelTier> {
         RustVec(ptr: __swift_bridge__$ModelInfo$tiers(ptr))
     }
 }
@@ -7504,7 +7504,7 @@ extension ModelsListResponseRef {
         RustString(ptr: __swift_bridge__$ModelsListResponse$object(ptr))
     }
 
-    public func __alef_owned_vec_data() -> RustVec<RustString> {
+    public func __alef_owned_vec_data() -> RustVec<ModelObject> {
         RustVec(ptr: __swift_bridge__$ModelsListResponse$data(ptr))
     }
 }
@@ -7935,7 +7935,7 @@ extension ModerationResponseRef {
         RustString(ptr: __swift_bridge__$ModerationResponse$model(ptr))
     }
 
-    public func __alef_owned_vec_results() -> RustVec<RustString> {
+    public func __alef_owned_vec_results() -> RustVec<ModerationResult> {
         RustVec(ptr: __swift_bridge__$ModerationResponse$results(ptr))
     }
 }
@@ -8375,7 +8375,7 @@ public class OcrResponseRef {
     }
 }
 extension OcrResponseRef {
-    public func __alef_owned_vec_pages() -> RustVec<RustString> {
+    public func __alef_owned_vec_pages() -> RustVec<OcrPage> {
         RustVec(ptr: __swift_bridge__$OcrResponse$pages(ptr))
     }
 
@@ -9060,7 +9060,7 @@ extension RerankResponseRef {
         { let val = __swift_bridge__$RerankResponse$id(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
 
-    public func __alef_owned_vec_results() -> RustVec<RustString> {
+    public func __alef_owned_vec_results() -> RustVec<RerankResult> {
         RustVec(ptr: __swift_bridge__$RerankResponse$results(ptr))
     }
 
@@ -9337,7 +9337,7 @@ extension ResponseObjectRef {
         RustString(ptr: __swift_bridge__$ResponseObject$status(ptr))
     }
 
-    public func __alef_owned_vec_output() -> RustVec<RustString> {
+    public func __alef_owned_vec_output() -> RustVec<ResponseOutputItem> {
         RustVec(ptr: __swift_bridge__$ResponseObject$output(ptr))
     }
 
@@ -9796,7 +9796,7 @@ public class SearchResponseRef {
     }
 }
 extension SearchResponseRef {
-    public func __alef_owned_vec_results() -> RustVec<RustString> {
+    public func __alef_owned_vec_results() -> RustVec<SearchResult> {
         RustVec(ptr: __swift_bridge__$SearchResponse$results(ptr))
     }
 
