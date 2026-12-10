@@ -1032,6 +1032,24 @@ char *literllm_assistant_message_name(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_tool_calls(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `tool_calls` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_assistant_message_tool_calls_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `tool_calls` list as an owned `ToolCall` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_tool_call_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_assistant_message_tool_calls_get(LITERLLMAlefHandle handle,
+                                                             uintptr_t index);
+
+/**
  * Get the `refusal` field from a `AssistantMessage`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -1059,6 +1077,24 @@ char *literllm_assistant_message_reasoning_content(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_thinking_blocks(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `thinking_blocks` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_assistant_message_thinking_blocks_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `thinking_blocks` list as an owned `ThinkingBlock` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_thinking_block_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_assistant_message_thinking_blocks_get(LITERLLMAlefHandle handle,
+                                                                  uintptr_t index);
+
+/**
  * Get the `thought_signatures` field from a `AssistantMessage`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -1077,6 +1113,24 @@ char *literllm_assistant_message_thought_signatures(LITERLLMAlefHandle handle);
 char *literllm_assistant_message_server_tool_blocks(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `server_tool_blocks` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_assistant_message_server_tool_blocks_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `server_tool_blocks` list as an owned `ServerToolBlock` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_server_tool_block_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_assistant_message_server_tool_blocks_get(LITERLLMAlefHandle handle,
+                                                                     uintptr_t index);
+
+/**
  * Get the `citations` field from a `AssistantMessage`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -1084,6 +1138,24 @@ char *literllm_assistant_message_server_tool_blocks(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_assistant_message_citations(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `citations` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_assistant_message_citations_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `citations` list as an owned `CitationEntry` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_citation_entry_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_assistant_message_citations_get(LITERLLMAlefHandle handle,
+                                                            uintptr_t index);
 
 /**
  * Return the assistant's textual response, concatenating all `Text` parts
@@ -1309,10 +1381,17 @@ char *literllm_batch_list_response_object(LITERLLMAlefHandle handle);
 char *literllm_batch_list_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `data` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_batch_list_response_data_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `data` list as an owned `BatchObject` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_batch_object_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_batch_object_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -2315,10 +2394,17 @@ char *literllm_chat_completion_chunk_model(LITERLLMAlefHandle handle);
 char *literllm_chat_completion_chunk_choices(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `choices` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_chat_completion_chunk_choices_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `choices` list as an owned `StreamChoice` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_stream_choice_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_stream_choice_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -2568,6 +2654,24 @@ char *literllm_chat_completion_request_user(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_chat_completion_request_tools(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `tools` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_chat_completion_request_tools_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `tools` list as an owned `ChatCompletionTool` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_chat_completion_tool_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_chat_completion_request_tools_get(LITERLLMAlefHandle handle,
+                                                              uintptr_t index);
 
 /**
  * Get the `tool_choice` field from a `ChatCompletionRequest`.
@@ -2855,10 +2959,17 @@ char *literllm_chat_completion_response_model(LITERLLMAlefHandle handle);
 char *literllm_chat_completion_response_choices(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `choices` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_chat_completion_response_choices_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `choices` list as an owned `Choice` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_choice_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_choice_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -3523,6 +3634,24 @@ char *literllm_create_response_request_instructions(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_create_response_request_tools(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `tools` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_create_response_request_tools_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `tools` list as an owned `ResponseTool` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_response_tool_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_create_response_request_tools_get(LITERLLMAlefHandle handle,
+                                                              uintptr_t index);
 
 /**
  * Get the `temperature` field from a `CreateResponseRequest`.
@@ -4839,10 +4968,17 @@ char *literllm_embedding_response_object(LITERLLMAlefHandle handle);
 char *literllm_embedding_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `data` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_embedding_response_data_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `data` list as an owned `EmbeddingObject` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_embedding_object_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_embedding_object_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -4970,10 +5106,17 @@ char *literllm_file_list_response_object(LITERLLMAlefHandle handle);
 char *literllm_file_list_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `data` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_file_list_response_data_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `data` list as an owned `FileObject` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_file_object_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_file_object_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -5324,10 +5467,17 @@ uint64_t literllm_images_response_created(LITERLLMAlefHandle handle);
 char *literllm_images_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `data` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_images_response_data_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `data` list as an owned `Image` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_image_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_image_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -5866,6 +6016,24 @@ char *literllm_llm_config_headers(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_llm_config_providers(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `providers` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_llm_config_providers_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `providers` list as an owned `LlmProviderConfig` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_llm_provider_config_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_llm_config_providers_get(LITERLLMAlefHandle handle,
+                                                     uintptr_t index);
 
 /**
  * Get the `cache` field from a `LlmConfig`.
@@ -6556,10 +6724,17 @@ int32_t literllm_model_info_has_supports_prompt_caching(LITERLLMAlefHandle handl
 char *literllm_model_info_tiers(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `tiers` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_model_info_tiers_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `tiers` list as an owned `ModelTier` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_model_tier_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_model_tier_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -6809,10 +6984,17 @@ char *literllm_models_list_response_object(LITERLLMAlefHandle handle);
 char *literllm_models_list_response_data(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `data` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_models_list_response_data_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `data` list as an owned `ModelObject` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_model_object_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_model_object_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -7120,10 +7302,17 @@ char *literllm_moderation_response_model(LITERLLMAlefHandle handle);
 char *literllm_moderation_response_results(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `results` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_moderation_response_results_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `results` list as an owned `ModerationResult` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_moderation_result_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_moderation_result_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -7268,6 +7457,24 @@ char *literllm_ocr_page_markdown(LITERLLMAlefHandle handle);
 char *literllm_ocr_page_images(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `images` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_ocr_page_images_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `images` list as an owned `OcrImage` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_ocr_image_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_ocr_page_images_get(LITERLLMAlefHandle handle,
+                                                uintptr_t index);
+
+/**
  * Get the `dimensions` field from a `OcrPage`.
  * A non-null returned handle is owned by the caller.
  * It must be freed with `literllm_page_dimensions_free`.
@@ -7388,10 +7595,17 @@ void literllm_ocr_response_free(LITERLLMAlefHandle handle);
 char *literllm_ocr_response_pages(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `pages` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_ocr_response_pages_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `pages` list as an owned `OcrPage` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_ocr_page_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_ocr_page_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -7890,10 +8104,17 @@ char *literllm_rerank_response_id(LITERLLMAlefHandle handle);
 char *literllm_rerank_response_results(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `results` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_rerank_response_results_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `results` list as an owned `RerankResult` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_rerank_result_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_rerank_result_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -8063,10 +8284,17 @@ char *literllm_response_object_status(LITERLLMAlefHandle handle);
 char *literllm_response_object_output(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `output` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_response_object_output_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `output` list as an owned `ResponseOutputItem` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_response_output_item_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_response_output_item_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -8338,10 +8566,17 @@ void literllm_search_response_free(LITERLLMAlefHandle handle);
 char *literllm_search_response_results(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `results` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_search_response_results_len(LITERLLMAlefHandle handle);
+
+/**
  * Get one element of the `results` list as an owned `SearchResult` handle.
  *
- * Returns 0 when `index` is out of range or `handle` is invalid. The returned handle must be
- * freed with `literllm_search_result_free`.
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_search_result_free`.
  * # Safety
  * `handle` must be a valid handle returned by this library.
  */
@@ -8698,6 +8933,24 @@ char *literllm_stream_delta_content(LITERLLMAlefHandle handle);
 char *literllm_stream_delta_tool_calls(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `tool_calls` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_stream_delta_tool_calls_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `tool_calls` list as an owned `StreamToolCall` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_stream_tool_call_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_stream_delta_tool_calls_get(LITERLLMAlefHandle handle,
+                                                        uintptr_t index);
+
+/**
  * Get the `refusal` field from a `StreamDelta`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -8725,6 +8978,24 @@ char *literllm_stream_delta_reasoning_content(LITERLLMAlefHandle handle);
 char *literllm_stream_delta_thinking_blocks(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `thinking_blocks` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_stream_delta_thinking_blocks_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `thinking_blocks` list as an owned `ThinkingBlock` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_thinking_block_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_stream_delta_thinking_blocks_get(LITERLLMAlefHandle handle,
+                                                             uintptr_t index);
+
+/**
  * Get the `server_tool_blocks` field from a `StreamDelta`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -8734,6 +9005,24 @@ char *literllm_stream_delta_thinking_blocks(LITERLLMAlefHandle handle);
 char *literllm_stream_delta_server_tool_blocks(LITERLLMAlefHandle handle);
 
 /**
+ * Number of elements in the `server_tool_blocks` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_stream_delta_server_tool_blocks_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `server_tool_blocks` list as an owned `ServerToolBlock` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_server_tool_block_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_stream_delta_server_tool_blocks_get(LITERLLMAlefHandle handle,
+                                                                uintptr_t index);
+
+/**
  * Get the `citations` field from a `StreamDelta`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `literllm_free_string`.
@@ -8741,6 +9030,24 @@ char *literllm_stream_delta_server_tool_blocks(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_stream_delta_citations(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `citations` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_stream_delta_citations_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `citations` list as an owned `CitationEntry` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_citation_entry_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_stream_delta_citations_get(LITERLLMAlefHandle handle,
+                                                       uintptr_t index);
 
 /**
  * Create a `StreamFunctionCall` from a JSON string. Returns null on failure.
@@ -9241,6 +9548,24 @@ int32_t literllm_transcription_response_has_duration(LITERLLMAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *literllm_transcription_response_segments(LITERLLMAlefHandle handle);
+
+/**
+ * Number of elements in the `segments` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t literllm_transcription_response_segments_len(LITERLLMAlefHandle handle);
+
+/**
+ * Get one element of the `segments` list as an owned `TranscriptionSegment` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `literllm_transcription_segment_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+LITERLLMAlefHandle literllm_transcription_response_segments_get(LITERLLMAlefHandle handle,
+                                                                uintptr_t index);
 
 /**
  * Create a `TranscriptionSegment` from a JSON string. Returns null on failure.

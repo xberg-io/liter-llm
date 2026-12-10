@@ -1,4 +1,4 @@
-baseline = "v1.26.0"
+baseline = "v1.27.3"
 task_sets = [
   "alef",
   "alef-publish",
@@ -18,7 +18,3 @@ task_sets = [
 [task_overrides]
 "alef:snippets" = "stages the Java dependencies and the Kotlin build before alef snippets check"
 "plugin:test" = "also runs scripts/verify_pi_package.py"
-
-[overrides."github:xberg-io/alef"]
-version = "0.135.3"
-reason = "alef.toml pins alef_version 0.135.3 and the committed bindings are generated with it; alef moves with a regeneration, not with the baseline"
