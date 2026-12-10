@@ -1556,6 +1556,7 @@ fn transform_response_finish_reason_mapping() {
         ("tool_use", "tool_calls"),
         ("max_tokens", "length"),
         ("stop_sequence", "stop"),
+        ("model_context_window_exceeded", "length"),
         ("content_filtered", "content_filter"),
         ("guardrail_intervened", "content_filter"),
         ("unknown_future_reason", "stop"),
