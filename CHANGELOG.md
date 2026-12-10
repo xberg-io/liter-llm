@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Amazon Bedrock: `stopReason` `model_context_window_exceeded` maps to `finish_reason` `length`, matching the
   Anthropic provider, instead of reporting the truncated reply as `stop`.
+- Amazon Bedrock: non-streaming responses now set `message.reasoning_content` from the model's reasoning text, as
+  streaming responses and the Anthropic provider already do.
 
 ## [3.0.4] - 2026-12-11
 

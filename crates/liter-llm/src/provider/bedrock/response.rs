@@ -59,6 +59,11 @@ pub(super) fn transform_converse_response(body: &mut Value) -> Result<()> {
     }
 
     let thinking = thinking_blocks(&content_blocks);
+    // ~keep `redacted_thinking` blocks carry no text, so they only appear in `thinking_blocks`.
+    let reasoning_content: String = thinking.iter().filter_map(|b| b["thinking"].as_str()).collect();
+    if !reasoning_content.is_empty() {
+        message["reasoning_content"] = json!(reasoning_content);
+    }
     if !thinking.is_empty() {
         message["thinking_blocks"] = json!(thinking);
     }
