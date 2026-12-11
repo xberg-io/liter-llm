@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Tokio no longer enables `parking_lot` anywhere in the workspace: the core crate and the FFI and PHP binding crates
-  list their features explicitly instead of `full`. Its global wait queue survives `fork()` pointing at the parent's
-  threads, so a forked child's runtime could lose a wakeup and hang on Linux.
+- Tokio no longer enables `parking_lot` in the core crate: it lists its features explicitly instead of `full`. Its
+  global wait queue survives `fork()` pointing at the parent's threads, so a forked child's runtime could lose a
+  wakeup and hang on Linux. The FFI and PHP crates still request `full`; alef generates their manifests and offers no
+  per-crate dependency override yet.
 
 ### Fixed
 
