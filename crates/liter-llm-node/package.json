@@ -1,6 +1,6 @@
 {
   "name": "@xberg-io/liter-llm",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "Universal LLM API client with Rust-powered polyglot bindings.",
   "license": "MIT",
   "repository": {
@@ -50,11 +50,11 @@
     "*.node"
   ],
   "optionalDependencies": {
-    "@xberg-io/liter-llm-darwin-arm64": "3.0.4",
-    "@xberg-io/liter-llm-linux-arm64-gnu": "3.0.4",
-    "@xberg-io/liter-llm-linux-x64-gnu": "3.0.4",
-    "@xberg-io/liter-llm-win32-arm64-msvc": "3.0.4",
-    "@xberg-io/liter-llm-win32-x64-msvc": "3.0.4"
+    "@xberg-io/liter-llm-darwin-arm64": "3.0.5",
+    "@xberg-io/liter-llm-linux-arm64-gnu": "3.0.5",
+    "@xberg-io/liter-llm-linux-x64-gnu": "3.0.5",
+    "@xberg-io/liter-llm-win32-arm64-msvc": "3.0.5",
+    "@xberg-io/liter-llm-win32-x64-msvc": "3.0.5"
   },
   "napi": {
     "packageName": "@xberg-io/liter-llm",

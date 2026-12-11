@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="XbergIo.LiterLlm" Version="3.0.4" />
+    <PackageReference Include="XbergIo.LiterLlm" Version="3.0.5" />
   </ItemGroup>
 
   <ItemGroup>

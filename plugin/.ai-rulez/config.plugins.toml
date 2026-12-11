@@ -1,6 +1,6 @@
 [plugin]
 name = "liter-llm"
-version = "3.0.4"
+version = "3.0.5"
 runtimes = [
   "claude",
   "cursor",

@@ -1,6 +1,6 @@
 # AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-# Content-Hash: blake3:c1786c504ff9d7adf6d1e11e21df62a79f9e923c66dcb3f16559e165d80be345
-# Source-Hash: blake3:2549c9bede630335d6c6106a2ea400cac446638a850d3e98d6d495364ca786f6
+# Content-Hash: blake3:5d09043a70af76d133f58f52141db6e00721f6e8d47796172847a644df01b83a
+# Source-Hash: blake3:3d5bf7e44a3de4067763409906e8f375c7d9bc348f135ed8b43d896a635e6002
 # Schema-Version: v1
 
 """Hermes Agent plugin package."""
@@ -8,5 +8,5 @@
 from . import hermes
 from .hermes import register
 
-__version__ = "3.0.4"
+__version__ = "3.0.5"
 __all__ = ["hermes", "register"]

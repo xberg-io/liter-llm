@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.5] - 2026-12-11
+
+### Changed
+
+- Tokio no longer enables `parking_lot` anywhere in the workspace: the core crate and the FFI and PHP binding crates
+  list their features explicitly instead of `full`. Its global wait queue survives `fork()` pointing at the parent's
+  threads, so a forked child's runtime could lose a wakeup and hang on Linux.
+
 ### Fixed
 
 - Amazon Bedrock: `stopReason` `model_context_window_exceeded` maps to `finish_reason` `length`, matching the
