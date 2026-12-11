@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.4] - 2026-12-11
+
+### Changed
+
+- Re-release 3.0.3 so every target ships it. The 3.0.3 tag's tree predates the `mise.lock` update the toolchains
+  v1.27.3 sync needed, so CI's locked install could resolve no pinned tool and only crates.io received 3.0.3. No
+  library code changed.
+
 ## [3.0.3] - 2026-12-10
 
 ### Changed
