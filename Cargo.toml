@@ -122,7 +122,21 @@ tempfile = "3"
 thiserror = "2"
 tikv-jemallocator = { version = "0.8" }
 tokenizers = { version = "0.23", default-features = false, features = ["http", "fancy-regex"] }
-tokio = { version = "1", features = ["full"] }
+# ~keep Not "full": it enables tokio's parking_lot feature, whose global wait queue survives fork()
+# ~keep pointing at the parent's dead threads and hangs a forked child's runtime on glibc.
+tokio = { version = "1", features = [
+  "fs",
+  "io-std",
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
 # ~keep Use `rustls-tls-native-roots` so tokio-tungstenite does not pull
 # ~keep native-tls -> openssl-sys, which breaks Linux brew bottles without
 # ~keep `openssl-dev` and would force OpenSSL on downstream liter-llm-proxy users.

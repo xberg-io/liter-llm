@@ -36,7 +36,10 @@ futures-util = "0.3"
 liter-llm = { version = "3.0.4", path = "../liter-llm", features = ["native-http", "full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["full"] }
+# ~keep Not "full": it enables tokio's parking_lot feature, whose global wait queue survives
+# ~keep fork() pointing at the parent's dead threads and hangs a forked child's runtime on glibc.
+# ~keep The runtime here calls `enable_all()`, so the IO and time drivers stay requested.
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
 
 # This crate deliberately does not use `[lints]` / `workspace = true`: its C-ABI /
 # PyO3 / napi / ext-php-rs / NIF boundary requires `unsafe` code. Local lint tables
