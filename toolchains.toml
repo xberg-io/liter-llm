@@ -1,4 +1,4 @@
-baseline = "v1.27.3"
+baseline = "v1.27.8"
 task_sets = [
   "alef",
   "alef-publish",

@@ -23,5 +23,5 @@
   "libc": ["glibc"],
   "engines": { "node": ">= 22" },
   "publishConfig": { "access": "public" },
-  "packageManager": "pnpm@12.28.0"
+  "packageManager": "pnpm@12.29.0"
 }
