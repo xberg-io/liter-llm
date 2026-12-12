@@ -172,8 +172,8 @@ importers:
   .:
     devDependencies:
       '@xberg-io/liter-llm-wasm':
-        specifier: file:../../crates/liter-llm-wasm/pkg/nodejs
-        version: file:../../crates/liter-llm-wasm/pkg/nodejs
+        specifier: link:../../crates/liter-llm-wasm/pkg/nodejs
+        version: link:../../crates/liter-llm-wasm/pkg/nodejs
       rollup:
         specifier: ^4.64.6
         version: 4.64.6
@@ -462,9 +462,6 @@ packages:
 
   '@vitest/spy@5.0.4':
     resolution: {integrity: sha512-MZKk/gSkm2q+ICobMxCpH1mA+cCAWm8WV7UhxlqGjq/sJ3AGc1BqFOs5CRVXxH78wQtme9q/NAAgBquj4AcyMw==}
-
-  '@xberg-io/liter-llm-wasm@file:../../crates/liter-llm-wasm/pkg/nodejs':
-    resolution: {directory: ../../crates/liter-llm-wasm/pkg/nodejs, type: directory}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -874,8 +871,6 @@ snapshots:
       vite: 8.3.5
 
   '@vitest/spy@5.0.4': {}
-
-  '@xberg-io/liter-llm-wasm@file:../../crates/liter-llm-wasm/pkg/nodejs': {}
 
   assertion-error@2.0.1: {}
 

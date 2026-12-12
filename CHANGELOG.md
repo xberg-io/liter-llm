@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.6] - 2026-12-12
+
+### Changed
+
+- Regenerate every binding on alef 0.135.21. The FFI and PHP binding crates request explicit tokio features
+  (`rt-multi-thread`, `time`, `net`) instead of `full`, so `parking_lot` leaves the build graph for those crates too;
+  its global wait queue survives `fork()` pointing at the parent's dead threads.
+
+### Fixed
+
+- Swift: re-materialize the swift-bridge output from the current Rust externs. The committed copy predated the
+  `Vec<Dto>` externs, so every owned-vector accessor asserted `RustVec<RustString>` against a DTO array and
+  `packages/swift` did not compile.
+- Elixir: an async method's DTO parameter accepts a serialized request again while keeping the native map or
+  `%Struct{}` first. Generated e2e calls configured with `json_object` were rejected with
+  `expected a map or struct, got Binary`.
+
 ## [3.0.5] - 2026-12-12
 
 ### Changed

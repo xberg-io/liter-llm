@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "0.135.19"
+alef_version = "0.135.21"
 languages = [
   "python",
   "node",
@@ -568,6 +568,10 @@ composer_package = "xberg-io/liter-llm"
 # ext-php-rs's `#[php_impl]` macro can't resolve `Self::ensure_crypto_provider`
 exclude_functions = ["ensure_crypto_provider"]
 
+# ~keep Explicit tokio features, same reason as the FFI crate above.
+[crates.php.extra_dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
+
 [crates.elixir]
 app_name = "liter_llm"
 
@@ -602,6 +606,11 @@ header_name = "liter_llm.h"
 lib_name = "liter_llm_ffi"
 # `wasm-http` is referenced in FFI `#[cfg(any(feature = "native-http", feature =
 extra_features = ["wasm-http"]
+
+# ~keep Explicit tokio features: `full` enables parking_lot, whose global wait
+# ~keep queue survives fork() pointing at the parent's dead threads.
+[crates.ffi.extra_dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
 
 [crates.go]
 module = "github.com/xberg-io/liter-llm/packages/go/v3"
@@ -2460,7 +2469,7 @@ name = "liter_llm_ffi"
 name = "LiterLlm"
 
 [crates.e2e.registry.packages.zig]
-version = "3.0.5"
+version = "3.0.6"
 
 [crates.e2e.registry.packages.homebrew]
 tap = "xberg-io/homebrew-tap"

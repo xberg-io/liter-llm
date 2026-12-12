@@ -5,7 +5,7 @@ description: Stream responses with liter-llm
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:aade12ea079f7659ca4d5976f09836820f645def49f3ded510aed0f4159e38b6
-Source-Hash: blake3:3d5bf7e44a3de4067763409906e8f375c7d9bc348f135ed8b43d896a635e6002
+Source-Hash: blake3:e4ee5b8bc3232e63f09006dc4cbda3ee03dd606ae08fa4c132e810498ba4a88b
 Schema-Version: v1
 -->
 
