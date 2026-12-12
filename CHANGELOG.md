@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.0.5] - 2026-12-11
+## [3.0.5] - 2026-12-12
 
 ### Changed
 
+- Regenerate every binding on alef 0.135.19: a PyO3 cached getter guards `None` for an optional list or map, a
+  Python `bytes` field accepts a list or any buffer, the Elixir decoder and constructor seed absent fields from the
+  core default, the kotlin-android e2e stub returns the nullable write-back document, Ruby e2e passes a top-level
+  `bytes` argument as a binary String, and Elixir e2e renders unit-enum fields as atoms.
 - Tokio no longer enables `parking_lot` in the core crate: it lists its features explicitly instead of `full`. Its
   global wait queue survives `fork()` pointing at the parent's threads, so a forked child's runtime could lose a
   wakeup and hang on Linux. The FFI and PHP crates still request `full`; alef generates their manifests and offers no
