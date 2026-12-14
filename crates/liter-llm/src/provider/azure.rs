@@ -165,7 +165,7 @@ impl Provider for AzureProvider {
     /// Transform the request body for Azure OpenAI.
     ///
     /// - Removes `model` from the body (Azure routes via URL deployment name).
-    /// - Handles reasoning models (o1, o3, o4, gpt-5): removes `temperature`, `top_p`,
+    /// - Handles reasoning models (o1, o3, o4, gpt-5, gpt-6): removes `temperature`, `top_p`,
     ///   and `stream` (for o1) since Azure rejects them for reasoning models.
     /// - Maps `reasoning_effort` for reasoning models.
     /// - A `tool` result may carry text parts; an image, document or audio part is a
@@ -275,7 +275,10 @@ pub(crate) fn deployment_serves_reasoning_model(model: &str, configured: Option<
 /// before this module made the decision, so a deployment named `o3prod` or `o1preview` keeps
 /// it. Treating those names as reasoning for stripping too keeps one decision for both.
 fn is_reasoning_model_name(model: &str) -> bool {
-    is_o_series_model(model) || is_loose_o_series_name(model) || model.starts_with("gpt-5")
+    is_o_series_model(model)
+        || is_loose_o_series_name(model)
+        || model.starts_with("gpt-5")
+        || model.starts_with("gpt-6")
 }
 
 /// Return `true` when `model` starts with `o` followed by a digit, the shape the client's
@@ -497,6 +500,9 @@ mod tests {
     fn deployment_serves_reasoning_model_detection() {
         assert!(super::deployment_serves_reasoning_model("gpt-5", None));
         assert!(super::deployment_serves_reasoning_model("gpt-5-mini", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6-astra", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6.1-sol", None));
         assert!(super::deployment_serves_reasoning_model("o1-preview", None));
         assert!(super::deployment_serves_reasoning_model("o3-mini", None));
         assert!(super::deployment_serves_reasoning_model("o4-mini", None));
@@ -551,6 +557,24 @@ mod tests {
             "temperature should be removed for gpt-5"
         );
         assert!(body.get("top_p").is_none(), "top_p should be removed for gpt-5");
+    }
+
+    #[test]
+    fn transform_request_gpt6_removes_temperature_and_top_p() {
+        let provider = make_provider("https://myresource.openai.azure.com", "2024-10-21");
+        let mut body = json!({
+            "model": "gpt-6-astra",
+            "messages": [{"role": "user", "content": "hello"}],
+            "temperature": 0.7,
+            "top_p": 0.9
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature should be removed for gpt-6"
+        );
+        assert!(body.get("top_p").is_none(), "top_p should be removed for gpt-6");
     }
 
     #[test]
