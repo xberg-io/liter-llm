@@ -2,7 +2,16 @@
 
 use std::collections::HashSet;
 
-use crate::types::{ChatCompletionChunk, ServerToolBlock, StreamDelta};
+use crate::types::{
+    ChatCompletionChunk, ServerToolBlock, StreamChoice, StreamDelta, StreamFunctionCall, StreamToolCall,
+};
+
+#[derive(Debug, Clone, Copy)]
+struct ToolCallBlock {
+    block_index: u32,
+    has_arguments: bool,
+    closed: bool,
+}
 
 /// Gives the tool calls of one stream their OpenAI numbers.
 ///
@@ -18,7 +27,7 @@ use crate::types::{ChatCompletionChunk, ServerToolBlock, StreamDelta};
 /// so they are moved there (#535).
 #[derive(Debug, Default)]
 pub(crate) struct ToolCallNumbering {
-    blocks: Vec<u32>,
+    blocks: Vec<ToolCallBlock>,
     server_blocks: HashSet<u32>,
 }
 
@@ -32,18 +41,86 @@ impl ToolCallNumbering {
             self.record_server_blocks(&mut choice.delta);
             for call in choice.delta.tool_calls.iter_mut().flatten() {
                 let block = call.index;
+                let has_args = call
+                    .function
+                    .as_ref()
+                    .and_then(|function| function.arguments.as_deref())
+                    .is_some_and(|args| !args.is_empty());
                 let started = if call.id.is_some() {
                     None
                 } else {
-                    self.blocks.iter().rposition(|started| *started == block)
+                    self.blocks.iter().rposition(|started| started.block_index == block)
                 };
-                let position = started.unwrap_or_else(|| {
-                    self.blocks.push(block);
-                    self.blocks.len() - 1
-                });
+                let position = match started {
+                    Some(position) => {
+                        if has_args {
+                            self.blocks[position].has_arguments = true;
+                        }
+                        position
+                    }
+                    None => {
+                        self.blocks.push(ToolCallBlock {
+                            block_index: block,
+                            has_arguments: has_args,
+                            closed: false,
+                        });
+                        self.blocks.len() - 1
+                    }
+                };
                 call.index = u32::try_from(position).unwrap_or(u32::MAX);
             }
         }
+    }
+
+    /// Close a content block. If it was a client tool call that received no non-empty
+    /// argument deltas, emit a `"{}"` arguments delta so downstream JSON parsers do not
+    /// fail on an empty string.
+    pub(crate) fn finish_block(&mut self, block_index: u32) -> Option<ChatCompletionChunk> {
+        if self.server_blocks.contains(&block_index) {
+            return None;
+        }
+        let position = self
+            .blocks
+            .iter()
+            .rposition(|started| started.block_index == block_index && !started.closed)?;
+        self.blocks[position].closed = true;
+        if self.blocks[position].has_arguments {
+            return None;
+        }
+        self.blocks[position].has_arguments = true;
+        let tool_index = u32::try_from(position).unwrap_or(u32::MAX);
+        Some(ChatCompletionChunk {
+            id: String::new(),
+            object: "chat.completion.chunk".to_owned(),
+            created: crate::provider::unix_timestamp_secs(),
+            model: String::new(),
+            choices: vec![StreamChoice {
+                index: 0,
+                delta: StreamDelta {
+                    role: None,
+                    content: None,
+                    tool_calls: Some(vec![StreamToolCall {
+                        index: tool_index,
+                        id: None,
+                        call_type: None,
+                        function: Some(StreamFunctionCall {
+                            name: None,
+                            arguments: Some("{}".to_owned()),
+                        }),
+                        thought_signature: None,
+                    }]),
+                    refusal: None,
+                    reasoning_content: None,
+                    thinking_blocks: None,
+                    server_tool_blocks: None,
+                    citations: None,
+                },
+                finish_reason: None,
+            }],
+            usage: None,
+            system_fingerprint: None,
+            service_tier: None,
+        })
     }
 
     /// Keep the hosted tool blocks of this chunk, and move the argument deltas of their
