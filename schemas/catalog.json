@@ -1,8 +1,8 @@
 {
   "$provenance": {
     "source": "models.dev/api.json",
-    "source_sha256": "cf59d14a25de7cecffb584364d982af0ce1d8f2445898b03de64d08aad3e34c0",
-    "fetched": "2026-12-14",
+    "source_sha256": "eb016a97d0a68e3d73800a7f165d0af796916b8aaeedf1389876e660c47a294f",
+    "fetched": "2026-12-15",
     "library_version": "3.0.6"
   },
   "$schema_version": 1,
@@ -10144,6 +10144,38 @@
           "family": "minimax-m",
           "release_date": "2026-03-18",
           "last_updated": "2026-03-18"
+        },
+        "command-a-03-2025": {
+          "id": "command-a-03-2025",
+          "name": "Command A",
+          "pricing": {
+            "input_cost_per_token": 0.0000025,
+            "output_cost_per_token": 0.00001
+          },
+          "limit": {
+            "context": 256000,
+            "output": 8000
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "command-a",
+          "knowledge": "2024-06-01",
+          "release_date": "2025-03-13",
+          "last_updated": "2025-03-13"
         },
         "deepseek-v4-flash-0731": {
           "id": "deepseek-v4-flash-0731",
@@ -22461,7 +22493,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -45832,7 +45864,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 262144
+            "output": 384000
           },
           "modalities": {
             "input": ["text"],
@@ -50470,6 +50502,39 @@
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
         },
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE": {
+          "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
+          "name": "DeepSeek V4.1 Flash 1214 TEE",
+          "pricing": {
+            "input_cost_per_token": 0.00000035,
+            "output_cost_per_token": 0.0000014,
+            "cache_read_input_token_cost": 0.000000049
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "google/gemma-4-26B-A4B-it-TEE": {
           "id": "google/gemma-4-26B-A4B-it-TEE",
           "name": "Gemma 4 26B A4B IT TEE",
@@ -52012,9 +52077,19 @@
           "id": "alibaba/qwen3.7-plus",
           "name": "Qwen3.7 Plus",
           "pricing": {
-            "input_cost_per_token": 0.00000032,
-            "output_cost_per_token": 0.00000128,
-            "cache_read_input_token_cost": 0.000000064
+            "input_cost_per_token": 0.0000004,
+            "output_cost_per_token": 0.0000016,
+            "cache_read_input_token_cost": 0.00000008,
+            "cache_creation_input_token_cost": 0.0000005,
+            "tiers": [
+              {
+                "min_context_tokens": 256000,
+                "input_cost_per_token": 0.0000012,
+                "output_cost_per_token": 0.0000048,
+                "cache_read_input_token_cost": 0.00000024,
+                "cache_creation_input_token_cost": 0.0000015
+              }
+            ]
           },
           "limit": {
             "context": 1000000,
@@ -52966,10 +53041,10 @@
           "id": "google/gemini-3.6-flash",
           "name": "Gemini 3.6 Flash",
           "pricing": {
-            "input_cost_per_token": 0.0000015,
-            "output_cost_per_token": 0.0000075,
-            "cache_read_input_token_cost": 0.00000015,
-            "cache_creation_input_token_cost": 0.0000015
+            "input_cost_per_token": 0.00000075,
+            "output_cost_per_token": 0.00000375,
+            "cache_read_input_token_cost": 0.000000075,
+            "cache_creation_input_token_cost": 0.000000041667
           },
           "limit": {
             "context": 1048576,
@@ -53465,7 +53540,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -53744,105 +53819,6 @@
           "knowledge": "2023-10",
           "release_date": "2024-07-18",
           "last_updated": "2024-07-18"
-        },
-        "openai/gpt-5": {
-          "id": "openai/gpt-5",
-          "name": "GPT-5",
-          "pricing": {
-            "input_cost_per_token": 0.00000125,
-            "output_cost_per_token": 0.00001,
-            "cache_read_input_token_cost": 0.000000125
-          },
-          "limit": {
-            "context": 128000,
-            "output": 128000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "gpt",
-          "knowledge": "2024-09-30",
-          "release_date": "2025-08-07",
-          "last_updated": "2025-08-07"
-        },
-        "openai/gpt-5-mini": {
-          "id": "openai/gpt-5-mini",
-          "name": "GPT-5 Mini",
-          "pricing": {
-            "input_cost_per_token": 0.00000025,
-            "output_cost_per_token": 0.000002,
-            "cache_read_input_token_cost": 0.000000025
-          },
-          "limit": {
-            "context": 128000,
-            "output": 128000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "gpt-mini",
-          "knowledge": "2024-05-31",
-          "release_date": "2025-08-07",
-          "last_updated": "2025-08-07"
-        },
-        "openai/gpt-5-nano": {
-          "id": "openai/gpt-5-nano",
-          "name": "GPT-5 Nano",
-          "pricing": {
-            "input_cost_per_token": 0.00000005,
-            "output_cost_per_token": 0.0000004,
-            "cache_read_input_token_cost": 0.000000005
-          },
-          "limit": {
-            "context": 128000,
-            "output": 128000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "gpt-nano",
-          "knowledge": "2024-05-31",
-          "release_date": "2025-08-07",
-          "last_updated": "2025-08-07"
         },
         "openai/gpt-5.1": {
           "id": "openai/gpt-5.1",
@@ -54560,39 +54536,6 @@
           "release_date": "2026-12-11",
           "last_updated": "2026-12-11"
         },
-        "openai/o3": {
-          "id": "openai/o3",
-          "name": "o3",
-          "pricing": {
-            "input_cost_per_token": 0.000002,
-            "output_cost_per_token": 0.000008,
-            "cache_read_input_token_cost": 0.0000005
-          },
-          "limit": {
-            "context": 200000,
-            "output": 100000
-          },
-          "modalities": {
-            "input": ["text", "image", "pdf"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "o",
-          "knowledge": "2024-06",
-          "release_date": "2025-04-16",
-          "last_updated": "2025-04-16"
-        },
         "openai/o3-mini": {
           "id": "openai/o3-mini",
           "name": "o3-mini",
@@ -54728,9 +54671,17 @@
           "id": "xai/grok-4.20-0309-non-reasoning",
           "name": "Grok 4.20 (Non-Reasoning)",
           "pricing": {
-            "input_cost_per_token": 0.000002,
-            "output_cost_per_token": 0.000006,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.00000125,
+            "output_cost_per_token": 0.0000025,
+            "cache_read_input_token_cost": 0.0000002,
+            "tiers": [
+              {
+                "min_context_tokens": 200000,
+                "input_cost_per_token": 0.0000025,
+                "output_cost_per_token": 0.000005,
+                "cache_read_input_token_cost": 0.0000004
+              }
+            ]
           },
           "limit": {
             "context": 2000000,
@@ -54760,9 +54711,17 @@
           "id": "xai/grok-4.20-0309-reasoning",
           "name": "Grok 4.20 (Reasoning)",
           "pricing": {
-            "input_cost_per_token": 0.000002,
-            "output_cost_per_token": 0.000006,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.00000125,
+            "output_cost_per_token": 0.0000025,
+            "cache_read_input_token_cost": 0.0000002,
+            "tiers": [
+              {
+                "min_context_tokens": 200000,
+                "input_cost_per_token": 0.0000025,
+                "output_cost_per_token": 0.000005,
+                "cache_read_input_token_cost": 0.0000004
+              }
+            ]
           },
           "limit": {
             "context": 2000000,
@@ -54794,7 +54753,15 @@
           "pricing": {
             "input_cost_per_token": 0.00000125,
             "output_cost_per_token": 0.0000025,
-            "cache_read_input_token_cost": 0.0000002
+            "cache_read_input_token_cost": 0.0000002,
+            "tiers": [
+              {
+                "min_context_tokens": 200000,
+                "input_cost_per_token": 0.0000025,
+                "output_cost_per_token": 0.000005,
+                "cache_read_input_token_cost": 0.0000004
+              }
+            ]
           },
           "limit": {
             "context": 1000000,
@@ -60132,6 +60099,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek-v4-1-flash-1214": {
+          "id": "deepseek-v4-1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000003,
+            "output_cost_per_token": 0.0000012,
+            "cache_read_input_token_cost": 0.000000007
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek-v4-1-flash-fast": {
           "id": "deepseek-v4-1-flash-fast",
@@ -65734,39 +65734,6 @@
           "release_date": "2025-07-30",
           "last_updated": "2025-07-30"
         },
-        "deepseek-v3.2": {
-          "id": "deepseek-v3.2",
-          "name": "DeepSeek V3.2",
-          "pricing": {
-            "input_cost_per_token": 0.0000005,
-            "output_cost_per_token": 0.000001499,
-            "cache_read_input_token_cost": 0.00000015
-          },
-          "limit": {
-            "context": 163840,
-            "output": 65536
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "deepseek",
-          "knowledge": "2024-07",
-          "release_date": "2025-12-01",
-          "last_updated": "2025-12-01"
-        },
         "deepseek-v4-flash-0731": {
           "id": "deepseek-v4-flash-0731",
           "name": "DeepSeek V4 Flash 0731",
@@ -65902,8 +65869,8 @@
           "id": "deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash 1017",
           "pricing": {
-            "input_cost_per_token": 0.000000102,
-            "output_cost_per_token": 0.000000613,
+            "input_cost_per_token": 0.000000203,
+            "output_cost_per_token": 0.000000609,
             "cache_read_input_token_cost": 0.000000006
           },
           "limit": {
@@ -66498,9 +66465,9 @@
           "id": "glm-5.2",
           "name": "GLM-5.2",
           "pricing": {
-            "input_cost_per_token": 0.0000013,
-            "output_cost_per_token": 0.0000042,
-            "cache_read_input_token_cost": 0.00000025
+            "input_cost_per_token": 0.000001483,
+            "output_cost_per_token": 0.000004448,
+            "cache_read_input_token_cost": 0.000000375
           },
           "limit": {
             "context": 1048576,
@@ -67471,12 +67438,12 @@
           "id": "kimi-k2.6",
           "name": "Kimi K2.6",
           "pricing": {
-            "input_cost_per_token": 0.000000475,
-            "output_cost_per_token": 0.00000297,
-            "cache_read_input_token_cost": 0.0000001
+            "input_cost_per_token": 0.000001018,
+            "output_cost_per_token": 0.000003574,
+            "cache_read_input_token_cost": 0.000000164
           },
           "limit": {
-            "context": 256000,
+            "context": 262144,
             "output": 256000
           },
           "modalities": {
@@ -67504,12 +67471,12 @@
           "id": "kimi-k2.7-code",
           "name": "Kimi K2.7 Code",
           "pricing": {
-            "input_cost_per_token": 0.000000656,
-            "output_cost_per_token": 0.0000033,
-            "cache_read_input_token_cost": 0.00000018
+            "input_cost_per_token": 0.000000643,
+            "output_cost_per_token": 0.000003574,
+            "cache_read_input_token_cost": 0.000000153
           },
           "limit": {
-            "context": 256000,
+            "context": 262144,
             "output": 256000
           },
           "modalities": {
@@ -70952,6 +70919,50 @@
           "knowledge": "2026-06-01",
           "release_date": "2026-11-17",
           "last_updated": "2026-11-17"
+        },
+        "openai/gpt-6.3-astra": {
+          "id": "openai/gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "pricing": {
+            "input_cost_per_token": 0.000008,
+            "output_cost_per_token": 0.00004,
+            "cache_read_input_token_cost": 0.0000004,
+            "cache_creation_input_token_cost": 0.00001,
+            "tiers": [
+              {
+                "min_context_tokens": 272000,
+                "input_cost_per_token": 0.000016,
+                "output_cost_per_token": 0.00006,
+                "cache_read_input_token_cost": 0.0000008,
+                "cache_creation_input_token_cost": 0.00002
+              }
+            ]
+          },
+          "limit": {
+            "context": 1050000,
+            "input": 922000,
+            "output": 128000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gpt-astra",
+          "knowledge": "2026-05-18",
+          "release_date": "2026-12-11",
+          "last_updated": "2026-12-11"
         },
         "qwen/qwen3.6-flash": {
           "id": "qwen/qwen3.6-flash",
@@ -77434,9 +77445,9 @@
           "id": "thinkingmachines/Inkling-2-Small",
           "name": "Inkling 2 Small",
           "pricing": {
-            "input_cost_per_token": 0.000000285,
-            "output_cost_per_token": 0.00000095,
-            "cache_read_input_token_cost": 0.0000000285
+            "input_cost_per_token": 0.00000024,
+            "output_cost_per_token": 0.0000008,
+            "cache_read_input_token_cost": 0.000000024
           },
           "limit": {
             "context": 1048576,
@@ -77670,7 +77681,7 @@
       "models": {
         "deepseek-flash": {
           "id": "deepseek-flash",
-          "name": "DeepSeek V4.1 Flash 1017",
+          "name": "DeepSeek V4.1 Flash 1214",
           "pricing": {
             "input_cost_per_token": 0.00000015,
             "output_cost_per_token": 0.0000006,
@@ -77699,8 +77710,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek-v4-flash": {
           "id": "deepseek-v4-flash",
@@ -77733,8 +77744,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek-v4-flash-vision-exp": {
           "id": "deepseek-v4-flash-vision-exp",
@@ -77767,8 +77778,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek-v4-pro": {
           "id": "deepseek-v4-pro",
@@ -87591,9 +87602,9 @@
           "id": "inkling-2-small",
           "name": "Inkling 2 Small",
           "pricing": {
-            "input_cost_per_token": 0.000000285,
-            "output_cost_per_token": 0.00000095,
-            "cache_read_input_token_cost": 0.0000000285
+            "input_cost_per_token": 0.00000024,
+            "output_cost_per_token": 0.0000008,
+            "cache_read_input_token_cost": 0.000000024
           },
           "limit": {
             "context": 1048576,
@@ -88550,6 +88561,38 @@
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
         },
+        "minimax-m4-highspeed": {
+          "id": "minimax-m4-highspeed",
+          "name": "MiniMax-M4-Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.0000016,
+            "output_cost_per_token": 0.0000062,
+            "cache_read_input_token_cost": 0.0000001
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": false,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": false,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "ministral-14b": {
           "id": "ministral-14b",
           "name": "Ministral 14B",
@@ -89456,9 +89499,9 @@
           "id": "nova-lite",
           "name": "Nova Lite",
           "pricing": {
-            "input_cost_per_token": 0.00000006,
-            "output_cost_per_token": 0.00000024,
-            "cache_read_input_token_cost": 0.000000015
+            "input_cost_per_token": 0.000000069,
+            "output_cost_per_token": 0.000000276,
+            "cache_read_input_token_cost": 0.00000001725
           },
           "limit": {
             "context": 300000,
@@ -89489,9 +89532,9 @@
           "id": "nova-micro",
           "name": "Nova Micro",
           "pricing": {
-            "input_cost_per_token": 0.000000035,
-            "output_cost_per_token": 0.00000014,
-            "cache_read_input_token_cost": 0.00000000875
+            "input_cost_per_token": 0.00000004,
+            "output_cost_per_token": 0.00000016,
+            "cache_read_input_token_cost": 0.00000001
           },
           "limit": {
             "context": 128000,
@@ -89522,9 +89565,9 @@
           "id": "nova-pro",
           "name": "Nova Pro",
           "pricing": {
-            "input_cost_per_token": 0.0000008,
-            "output_cost_per_token": 0.0000032,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.00000092,
+            "output_cost_per_token": 0.00000368,
+            "cache_read_input_token_cost": 0.00000023
           },
           "limit": {
             "context": 300000,
@@ -90736,8 +90779,8 @@
           "id": "voxtral-small-24b-2507",
           "name": "Voxtral Small 24B 2507",
           "pricing": {
-            "input_cost_per_token": 0.0000001,
-            "output_cost_per_token": 0.0000003
+            "input_cost_per_token": 0.00000012,
+            "output_cost_per_token": 0.00000035
           },
           "limit": {
             "context": 32768,
@@ -91532,6 +91575,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek-v4-1-flash-1214": {
+          "id": "deepseek-v4-1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000001125,
+            "output_cost_per_token": 0.00000045,
+            "cache_read_input_token_cost": 0.00000000225
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek-v4-flash-0731": {
           "id": "deepseek-v4-flash-0731",
@@ -92474,6 +92550,38 @@
           "family": "minimax-m",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
+        },
+        "minimax-m4-highspeed": {
+          "id": "minimax-m4-highspeed",
+          "name": "MiniMax M4 Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.000002,
+            "output_cost_per_token": 0.00000775,
+            "cache_read_input_token_cost": 0.000000125
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "mistral-small-4": {
           "id": "mistral-small-4",
@@ -114757,9 +114865,9 @@
           "id": "Amazon-FMR/Ergo",
           "name": "Ergo 1.0",
           "pricing": {
-            "input_cost_per_token": 0.0000008,
-            "output_cost_per_token": 0.0000024,
-            "cache_read_input_token_cost": 0.00000002504
+            "input_cost_per_token": 0.00000075,
+            "output_cost_per_token": 0.0000023,
+            "cache_read_input_token_cost": 0.000000027
           },
           "limit": {
             "context": 1048576,
@@ -114817,6 +114925,102 @@
           "family": "ui-tars",
           "release_date": "2025-04-16",
           "last_updated": "2025-04-16"
+        },
+        "CohereLabs/c4ai-command-a-03-2025": {
+          "id": "CohereLabs/c4ai-command-a-03-2025",
+          "name": "Command A",
+          "pricing": {
+            "input_cost_per_token": 0.0000025,
+            "output_cost_per_token": 0.00001
+          },
+          "limit": {
+            "context": 256000,
+            "output": 8192
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "command-a",
+          "knowledge": "2024-08-31",
+          "release_date": "2025-03-13",
+          "last_updated": "2025-03-13"
+        },
+        "CohereLabs/c4ai-command-r-plus-08-2024": {
+          "id": "CohereLabs/c4ai-command-r-plus-08-2024",
+          "name": "Command R+",
+          "pricing": {
+            "input_cost_per_token": 0.0000025,
+            "output_cost_per_token": 0.00001
+          },
+          "limit": {
+            "context": 128000,
+            "output": 4000
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "command-r-plus",
+          "knowledge": "2024-06-01",
+          "release_date": "2024-08-30",
+          "last_updated": "2024-08-30"
+        },
+        "CohereLabs/c4ai-command-r7b-12-2024": {
+          "id": "CohereLabs/c4ai-command-r7b-12-2024",
+          "name": "Command R7B",
+          "pricing": {
+            "input_cost_per_token": 0.0000000375,
+            "output_cost_per_token": 0.00000015
+          },
+          "limit": {
+            "context": 128000,
+            "output": 4000
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "command-r",
+          "knowledge": "2024-06-01",
+          "release_date": "2024-12-13",
+          "last_updated": "2024-12-13"
         },
         "CohereLabs/command-a-plus-05-2026-bf16": {
           "id": "CohereLabs/command-a-plus-05-2026-bf16",
@@ -115739,9 +115943,9 @@
           "id": "Qwen/Qwen3.5-9B",
           "name": "Qwen3.5 9B",
           "pricing": {
-            "input_cost_per_token": 0.000000085,
-            "output_cost_per_token": 0.000000125,
-            "cache_read_input_token_cost": 0.0000000765
+            "input_cost_per_token": 0.00000008,
+            "output_cost_per_token": 0.000000117,
+            "cache_read_input_token_cost": 0.000000072
           },
           "limit": {
             "context": 262144,
@@ -115930,8 +116134,9 @@
           "id": "Qwen/Qwen4-35B-A3B",
           "name": "Qwen4 35B-A3B",
           "pricing": {
-            "input_cost_per_token": 0.00000004,
-            "output_cost_per_token": 0.0000003
+            "input_cost_per_token": 0.000000048,
+            "output_cost_per_token": 0.000000288,
+            "cache_read_input_token_cost": 0.0000000024
           },
           "limit": {
             "context": 1048576,
@@ -115949,7 +116154,7 @@
             "structured_output": true,
             "audio_input": false,
             "audio_output": false,
-            "prompt_caching": false,
+            "prompt_caching": true,
             "attachment": true,
             "open_weights": true
           },
@@ -116411,9 +116616,9 @@
           "id": "deepseek-ai/DeepSeek-V4-Pro",
           "name": "DeepSeek V4 Pro",
           "pricing": {
-            "input_cost_per_token": 0.00000089,
-            "output_cost_per_token": 0.0000015069,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.00000075038,
+            "output_cost_per_token": 0.0000015625,
+            "cache_read_input_token_cost": 0.00000029
           },
           "limit": {
             "context": 1048576,
@@ -116537,6 +116742,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+          "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.00000039,
+            "cache_read_input_token_cost": 0.000000002
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "dphn/Dolphin-Mistral-24B-Venice-Edition": {
           "id": "dphn/Dolphin-Mistral-24B-Venice-Edition",
@@ -116703,9 +116941,9 @@
           "id": "google/gemma-4-26B-A4B-it",
           "name": "Gemma 4 26B A4B IT",
           "pricing": {
-            "input_cost_per_token": 0.0000000675,
-            "output_cost_per_token": 0.0000002025,
-            "cache_read_input_token_cost": 0.00000003375
+            "input_cost_per_token": 0.0000000765,
+            "output_cost_per_token": 0.0000002295,
+            "cache_read_input_token_cost": 0.00000003825
           },
           "limit": {
             "context": 262144,
@@ -117348,9 +117586,9 @@
           "id": "moonshotai/Kimi-K3",
           "name": "Kimi K3",
           "pricing": {
-            "input_cost_per_token": 0.00000045,
-            "output_cost_per_token": 0.0000035,
-            "cache_read_input_token_cost": 0.0000003
+            "input_cost_per_token": 0.0000015,
+            "output_cost_per_token": 0.0000075,
+            "cache_read_input_token_cost": 0.00000015
           },
           "limit": {
             "context": 1048576,
@@ -117510,8 +117748,8 @@
           "id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
           "name": "Nemotron 3.5 Lightning 30B A3B",
           "pricing": {
-            "input_cost_per_token": 0.00000002,
-            "output_cost_per_token": 0.00000009,
+            "input_cost_per_token": 0.000000025,
+            "output_cost_per_token": 0.0000001,
             "cache_read_input_token_cost": 0.000000005
           },
           "limit": {
@@ -121516,7 +121754,7 @@
           "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
           "name": "DeepSeek V4.1 Flash 1017",
           "pricing": {
-            "input_cost_per_token": 0.00000018,
+            "input_cost_per_token": 0.000000175,
             "output_cost_per_token": 0.0000008,
             "cache_read_input_token_cost": 0.000000006,
             "cache_creation_input_token_cost": 0.0
@@ -121551,7 +121789,7 @@
           "name": "Kimi K2.6",
           "pricing": {
             "input_cost_per_token": 0.0000009975,
-            "output_cost_per_token": 0.0000042,
+            "output_cost_per_token": 0.0000035,
             "cache_read_input_token_cost": 0.00000016,
             "cache_creation_input_token_cost": 0.0
           },
@@ -121619,8 +121857,8 @@
           "name": "GLM 5.3",
           "pricing": {
             "input_cost_per_token": 0.0000008,
-            "output_cost_per_token": 0.000002535,
-            "cache_read_input_token_cost": 0.0000000926,
+            "output_cost_per_token": 0.000002665,
+            "cache_read_input_token_cost": 0.0000000974,
             "cache_creation_input_token_cost": 0.0
           },
           "limit": {
@@ -121651,9 +121889,9 @@
           "id": "zai-org/GLM-5.3-Flash",
           "name": "GLM 5.3 Flash",
           "pricing": {
-            "input_cost_per_token": 0.00000012,
+            "input_cost_per_token": 0.00000013,
             "output_cost_per_token": 0.0000005,
-            "cache_read_input_token_cost": 0.000000035,
+            "cache_read_input_token_cost": 0.00000003,
             "cache_creation_input_token_cost": 0.0
           },
           "limit": {
@@ -127915,6 +128153,39 @@
       "api": "https://api.keln.ai/v1",
       "npm": "@ai-sdk/openai-compatible",
       "models": {
+        "amazon-fmr/ergo": {
+          "id": "amazon-fmr/ergo",
+          "name": "Ergo 1.0",
+          "pricing": {
+            "input_cost_per_token": 0.000001,
+            "output_cost_per_token": 0.000003,
+            "cache_read_input_token_cost": 0.000000036
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "ergo",
+          "knowledge": "2026-05",
+          "release_date": "2026-12-01",
+          "last_updated": "2026-12-01"
+        },
         "deepseek-ai/deepseek-v4-pro-0813": {
           "id": "deepseek-ai/deepseek-v4-pro-0813",
           "name": "DeepSeek V4 Pro 0813",
@@ -128207,6 +128478,38 @@
           "family": "qwen",
           "release_date": "2026-08-14",
           "last_updated": "2026-08-14"
+        },
+        "qwen/qwen4-35b-a3b": {
+          "id": "qwen/qwen4-35b-a3b",
+          "name": "Qwen4 35B-A3B",
+          "pricing": {
+            "input_cost_per_token": 0.00000006,
+            "output_cost_per_token": 0.00000036,
+            "cache_read_input_token_cost": 0.0000000036
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "qwen",
+          "release_date": "2026-12-04",
+          "last_updated": "2026-12-04"
         },
         "zai-org/glm-5.2": {
           "id": "zai-org/glm-5.2",
@@ -128651,9 +128954,9 @@
           "release_date": "2026-09-28",
           "last_updated": "2026-09-28"
         },
-        "deepseek-v4-1-flash": {
-          "id": "deepseek-v4-1-flash",
-          "name": "DeepSeek V4.1 Flash",
+        "deepseek-v4-1-flash-1017": {
+          "id": "deepseek-v4-1-flash-1017",
+          "name": "DeepSeek V4.1 Flash 1017",
           "pricing": {
             "input_cost_per_token": 0.0000001806,
             "output_cost_per_token": 0.0000003333,
@@ -128681,12 +128984,12 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-09-10",
-          "last_updated": "2026-09-10"
+          "release_date": "2026-10-17",
+          "last_updated": "2026-10-17"
         },
-        "deepseek-v4-flash": {
-          "id": "deepseek-v4-flash",
-          "name": "DeepSeek V4 Flash",
+        "deepseek-v4-flash-0731": {
+          "id": "deepseek-v4-flash-0731",
+          "name": "DeepSeek V4 Flash 0731",
           "pricing": {
             "input_cost_per_token": 0.0000001806,
             "output_cost_per_token": 0.0000003333,
@@ -128714,8 +129017,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-04-24",
-          "last_updated": "2026-04-24"
+          "release_date": "2026-07-31",
+          "last_updated": "2026-07-31"
         },
         "deepseek-v4-pro": {
           "id": "deepseek-v4-pro",
@@ -128764,7 +129067,7 @@
             "output": 65536
           },
           "modalities": {
-            "input": ["text", "image", "video", "audio", "pdf"],
+            "input": ["image", "pdf", "text", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -128773,7 +129076,7 @@
             "function_calling": true,
             "reasoning": true,
             "structured_output": false,
-            "audio_input": true,
+            "audio_input": false,
             "audio_output": false,
             "prompt_caching": true,
             "attachment": true,
@@ -129040,28 +129343,28 @@
           "id": "glm-5-4",
           "name": "GLM-5.4",
           "pricing": {
-            "input_cost_per_token": 0.0000002857,
-            "output_cost_per_token": 0.00000343,
-            "cache_read_input_token_cost": 0.0000000429
+            "input_cost_per_token": 0.0000002778,
+            "output_cost_per_token": 0.00000333,
+            "cache_read_input_token_cost": 0.0000000417
           },
           "limit": {
             "context": 1000000,
             "output": 131072
           },
           "modalities": {
-            "input": ["text"],
+            "input": ["image", "text", "video"],
             "output": ["text"]
           },
           "mode": "chat",
           "capabilities": {
-            "vision": false,
+            "vision": true,
             "function_calling": true,
             "reasoning": true,
             "structured_output": true,
             "audio_input": false,
             "audio_output": false,
             "prompt_caching": true,
-            "attachment": false,
+            "attachment": true,
             "open_weights": false
           },
           "family": "glm",
@@ -130191,7 +130494,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["image", "text"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -130717,9 +131020,9 @@
           "id": "qwen4-35b-a3b-uncensored",
           "name": "Qwen4 35B A3B Uncensored",
           "pricing": {
-            "input_cost_per_token": 0.0000000917,
-            "output_cost_per_token": 0.0000004722,
-            "cache_read_input_token_cost": 0.0000000186
+            "input_cost_per_token": 0.0000001833,
+            "output_cost_per_token": 0.0000009444,
+            "cache_read_input_token_cost": 0.0000000372
           },
           "limit": {
             "context": 1048576,
@@ -130776,40 +131079,6 @@
           "knowledge": "2026-08",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
-        },
-        "step-3-7-flash": {
-          "id": "step-3-7-flash",
-          "name": "Step 3.7 Flash",
-          "pricing": {
-            "input_cost_per_token": 0.0000002333,
-            "output_cost_per_token": 0.00000133,
-            "cache_read_input_token_cost": 0.0000000467
-          },
-          "limit": {
-            "context": 256000,
-            "input": 256000,
-            "output": 256000
-          },
-          "modalities": {
-            "input": ["text", "image", "video"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "step-flash",
-          "knowledge": "2026-03-01",
-          "release_date": "2026-05-29",
-          "last_updated": "2026-05-29"
         },
         "whisper-large-v3-turbo": {
           "id": "whisper-large-v3-turbo",
@@ -132926,9 +133195,9 @@
           "id": "deepseek/deepseek-v4-pro",
           "name": "DeepSeek V4 Pro",
           "pricing": {
-            "input_cost_per_token": 0.00000089,
-            "output_cost_per_token": 0.0000015069,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.000000728456,
+            "output_cost_per_token": 0.0000015777,
+            "cache_read_input_token_cost": 0.00000029
           },
           "limit": {
             "context": 1048576,
@@ -132991,13 +133260,13 @@
           "id": "deepseek/deepseek-v4.1-flash",
           "name": "DeepSeek V4.1 Flash",
           "pricing": {
-            "input_cost_per_token": 0.0000000498,
-            "output_cost_per_token": 0.0000001992,
-            "cache_read_input_token_cost": 0.000000000996
+            "input_cost_per_token": 0.00000005,
+            "output_cost_per_token": 0.00000048,
+            "cache_read_input_token_cost": 0.000000018
           },
           "limit": {
             "context": 1048576,
-            "output": 393216
+            "output": 384000
           },
           "modalities": {
             "input": ["text", "image"],
@@ -133030,7 +133299,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 393216
+            "output": 384000
           },
           "modalities": {
             "input": ["text", "image"],
@@ -133152,6 +133421,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek: DeepSeek V4.1 Flash 1214 (new)",
+          "pricing": {
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.0000004,
+            "cache_read_input_token_cost": 0.000000002
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek/deepseek-v4.1-flash-fast": {
           "id": "deepseek/deepseek-v4.1-flash-fast",
@@ -137439,8 +137741,8 @@
           "name": "Nemotron 3.5 Lightning 30B A3B",
           "pricing": {
             "input_cost_per_token": 0.00000002,
-            "output_cost_per_token": 0.00000009,
-            "cache_read_input_token_cost": 0.000000005
+            "output_cost_per_token": 0.000000096,
+            "cache_read_input_token_cost": 0.00000001
           },
           "limit": {
             "context": 1048576,
@@ -142131,7 +142433,7 @@
             "cache_read_input_token_cost": 0.0000000175
           },
           "limit": {
-            "context": 1000000,
+            "context": 262144,
             "output": 131072
           },
           "modalities": {
@@ -143777,7 +144079,7 @@
             "vision": false,
             "function_calling": false,
             "reasoning": true,
-            "structured_output": false,
+            "structured_output": true,
             "audio_input": false,
             "audio_output": false,
             "prompt_caching": true,
@@ -143817,8 +144119,44 @@
             "open_weights": false
           },
           "family": "solar-mini",
-          "release_date": "2026-11-24",
-          "last_updated": "2026-11-24"
+          "knowledge": "2026-08",
+          "release_date": "2026-12-03",
+          "last_updated": "2026-12-03"
+        },
+        "upstage/solar-mini-4-5-free": {
+          "id": "upstage/solar-mini-4-5-free",
+          "name": "Upstage: Solar Mini 4.5 (free)",
+          "pricing": {
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0,
+            "cache_read_input_token_cost": 0.0,
+            "cache_creation_input_token_cost": 0.0,
+            "output_cost_per_reasoning_token": 0.0
+          },
+          "limit": {
+            "context": 524288,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": false,
+            "open_weights": false
+          },
+          "family": "solar-mini",
+          "knowledge": "2026-08",
+          "release_date": "2026-12-03",
+          "last_updated": "2026-12-03"
         },
         "upstage/solar-pro-4-contributor": {
           "id": "upstage/solar-pro-4-contributor",
@@ -144327,7 +144665,7 @@
             "vision": true,
             "function_calling": true,
             "reasoning": true,
-            "structured_output": false,
+            "structured_output": true,
             "audio_input": true,
             "audio_output": false,
             "prompt_caching": true,
@@ -144734,9 +145072,9 @@
           "id": "z-ai/glm-5.1",
           "name": "GLM-5.1",
           "pricing": {
-            "input_cost_per_token": 0.0000009394,
-            "output_cost_per_token": 0.0000029524,
-            "cache_read_input_token_cost": 0.00000017446
+            "input_cost_per_token": 0.0000014,
+            "output_cost_per_token": 0.0000044,
+            "cache_read_input_token_cost": 0.00000026
           },
           "limit": {
             "context": 202752,
@@ -145084,6 +145422,37 @@
           "release_date": "2026-09-23",
           "last_updated": "2026-09-23"
         },
+        "z-ai/glm-5.3:free": {
+          "id": "z-ai/glm-5.3:free",
+          "name": "Z.ai: GLM 5.3 (free)",
+          "pricing": {
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "glm",
+          "release_date": "2026-08-14",
+          "last_updated": "2026-08-14"
+        },
         "z-ai/glm-5.4": {
           "id": "z-ai/glm-5.4",
           "name": "Z.ai: GLM 5.4",
@@ -145291,7 +145660,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 384000
+            "output": 943718
           },
           "modalities": {
             "input": ["text", "image"],
@@ -145387,7 +145756,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 943718
+            "output": 384000
           },
           "modalities": {
             "input": ["text"],
@@ -145523,7 +145892,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 65536
+            "output": 943718
           },
           "modalities": {
             "input": ["audio", "pdf", "image", "text", "video"],
@@ -145852,7 +146221,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 131072
+            "output": 943718
           },
           "modalities": {
             "input": ["text", "image", "video"],
@@ -145932,6 +146301,38 @@
             "audio_output": false,
             "prompt_caching": true,
             "attachment": true,
+            "open_weights": false
+          },
+          "family": "glm",
+          "release_date": "2026-08-19",
+          "last_updated": "2026-08-19"
+        },
+        "~z-ai/glm-latest:free": {
+          "id": "~z-ai/glm-latest:free",
+          "name": "Z.ai: GLM Latest (free)",
+          "pricing": {
+            "input_cost_per_token": 0.0000014,
+            "output_cost_per_token": 0.0000044,
+            "cache_read_input_token_cost": 0.00000026
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 943718
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": false,
             "open_weights": false
           },
           "family": "glm",
@@ -150641,6 +151042,39 @@
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
         },
+        "deepseek-v4.1-flash-1214": {
+          "id": "deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "deepseek-v4.1-flash-abliterated": {
           "id": "deepseek-v4.1-flash-abliterated",
           "name": "DeepSeek V4.1 Flash Abliterated",
@@ -150805,8 +151239,8 @@
           "id": "ergo-1.0",
           "name": "Ergo 1.0",
           "pricing": {
-            "input_cost_per_token": 0.0000008245,
-            "output_cost_per_token": 0.0000025705,
+            "input_cost_per_token": 0.0000007566,
+            "output_cost_per_token": 0.0000022698,
             "cache_read_input_token_cost": 0.0000000291,
             "cache_creation_input_token_cost": 0.00000125
           },
@@ -152127,7 +152561,7 @@
         },
         "glm-5.3-flashx": {
           "id": "glm-5.3-flashx",
-          "name": "GLM-5.3 FlashX",
+          "name": "GLM-5.3-FlashX",
           "pricing": {
             "input_cost_per_token": 0.00000037,
             "output_cost_per_token": 0.00000125,
@@ -152135,7 +152569,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 1000000
+            "output": 131072
           },
           "modalities": {
             "input": ["text", "image"],
@@ -152151,9 +152585,9 @@
             "audio_output": false,
             "prompt_caching": true,
             "attachment": true,
-            "open_weights": false
+            "open_weights": true
           },
-          "family": "glm",
+          "family": "glm-flash",
           "release_date": "2026-09-18",
           "last_updated": "2026-09-18"
         },
@@ -154555,7 +154989,7 @@
             "audio_output": false,
             "prompt_caching": true,
             "attachment": true,
-            "open_weights": false
+            "open_weights": true
           },
           "family": "kimi-pro",
           "release_date": "2026-10-23",
@@ -154657,38 +155091,6 @@
           "family": "ling-flash",
           "release_date": "2026-07-23",
           "last_updated": "2026-07-23"
-        },
-        "ling-3.0-flash-vl": {
-          "id": "ling-3.0-flash-vl",
-          "name": "Ling 3.0 Flash VL",
-          "pricing": {
-            "input_cost_per_token": 0.00000006,
-            "output_cost_per_token": 0.00000018,
-            "cache_read_input_token_cost": 0.000000012
-          },
-          "limit": {
-            "context": 131072,
-            "output": 131072
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "ling-flash",
-          "release_date": "2026-09-10",
-          "last_updated": "2026-09-10"
         },
         "ling-3.1-flash": {
           "id": "ling-3.1-flash",
@@ -155962,14 +156364,15 @@
           "capabilities": {
             "vision": false,
             "function_calling": true,
-            "reasoning": false,
+            "reasoning": true,
             "structured_output": true,
             "audio_input": false,
             "audio_output": false,
             "prompt_caching": false,
             "attachment": false,
-            "open_weights": false
+            "open_weights": true
           },
+          "family": "qwen",
           "release_date": "2025-04-28",
           "last_updated": "2025-04-28"
         },
@@ -156726,7 +157129,7 @@
           "pricing": {
             "input_cost_per_token": 0.0000000388,
             "output_cost_per_token": 0.000000291,
-            "cache_read_input_token_cost": 0.00000000485
+            "cache_read_input_token_cost": 0.000000003589
           },
           "limit": {
             "context": 1048576,
@@ -163249,9 +163652,9 @@
           "id": "corvex-ai/deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash 1017 (corvex-ai)",
           "pricing": {
-            "input_cost_per_token": 0.0000001425,
-            "output_cost_per_token": 0.00000057,
-            "cache_read_input_token_cost": 0.00000000285
+            "input_cost_per_token": 0.000000076,
+            "output_cost_per_token": 0.000000285,
+            "cache_read_input_token_cost": 0.000000001425
           },
           "limit": {
             "context": 1048576,
@@ -163282,9 +163685,9 @@
           "id": "corvex-ai/deepseek-v4.1-flash-latest",
           "name": "DeepSeek V4.1 Flash Latest (corvex-ai)",
           "pricing": {
-            "input_cost_per_token": 0.0000001425,
-            "output_cost_per_token": 0.00000057,
-            "cache_read_input_token_cost": 0.00000000285
+            "input_cost_per_token": 0.000000076,
+            "output_cost_per_token": 0.000000285,
+            "cache_read_input_token_cost": 0.000000001425
           },
           "limit": {
             "context": 1048576,
@@ -163798,70 +164201,6 @@
           "release_date": "2026-11-05",
           "last_updated": "2026-11-12"
         },
-        "deepinfra/ling-3.0-flash": {
-          "id": "deepinfra/ling-3.0-flash",
-          "name": "InclusionAI Ling 3.0 Flash (DeepInfra)",
-          "pricing": {
-            "input_cost_per_token": 0.00000006,
-            "output_cost_per_token": 0.00000018,
-            "cache_read_input_token_cost": 0.000000012
-          },
-          "limit": {
-            "context": 262144,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "ling-flash",
-          "release_date": "2026-07-23",
-          "last_updated": "2026-07-23"
-        },
-        "deepinfra/ling-3.0-flash-vl": {
-          "id": "deepinfra/ling-3.0-flash-vl",
-          "name": "Ling 3.0 Flash VL (DeepInfra)",
-          "pricing": {
-            "input_cost_per_token": 0.00000006,
-            "output_cost_per_token": 0.00000018,
-            "cache_read_input_token_cost": 0.000000012
-          },
-          "limit": {
-            "context": 131072,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text", "image", "video"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "ling-flash",
-          "release_date": "2026-09-10",
-          "last_updated": "2026-09-10"
-        },
         "deepinfra/ling-3.2-flash": {
           "id": "deepinfra/ling-3.2-flash",
           "name": "Ling 3.2 Flash (DeepInfra)",
@@ -164246,6 +164585,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214 (DeepSeek)",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek/deepseek-v4.1-flash-latest": {
           "id": "deepseek/deepseek-v4.1-flash-latest",
@@ -164995,8 +165367,8 @@
           "id": "flexai/ergo-1.0",
           "name": "Ergo 1.0 (flexai)",
           "pricing": {
-            "input_cost_per_token": 0.0000008245,
-            "output_cost_per_token": 0.0000025705,
+            "input_cost_per_token": 0.0000007566,
+            "output_cost_per_token": 0.0000022698,
             "cache_read_input_token_cost": 0.0000000291
           },
           "limit": {
@@ -165092,9 +165464,9 @@
           "id": "flexai/glm-5.3-flash",
           "name": "GLM-5.3 Flash (flexai)",
           "pricing": {
-            "input_cost_per_token": 0.000000097,
+            "input_cost_per_token": 0.00000007275,
             "output_cost_per_token": 0.0000002425,
-            "cache_read_input_token_cost": 0.00000001455
+            "cache_read_input_token_cost": 0.000000010864
           },
           "limit": {
             "context": 1048576,
@@ -165255,7 +165627,7 @@
           "pricing": {
             "input_cost_per_token": 0.0000000388,
             "output_cost_per_token": 0.000000291,
-            "cache_read_input_token_cost": 0.00000000485
+            "cache_read_input_token_cost": 0.000000003589
           },
           "limit": {
             "context": 1048576,
@@ -176165,6 +176537,310 @@
           "release_date": "2026-09-28",
           "last_updated": "2026-09-28"
         },
+        "auto/google/gemini-2.5-flash-lite": {
+          "id": "auto/google/gemini-2.5-flash-lite",
+          "name": "Gemini 2.5 Flash-Lite",
+          "pricing": {
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.0000004,
+            "cache_read_input_token_cost": 0.00000001
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "audio", "video", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-flash-lite",
+          "knowledge": "2025-01",
+          "release_date": "2025-07-22",
+          "last_updated": "2025-07-22"
+        },
+        "auto/google/gemini-3-flash-preview": {
+          "id": "auto/google/gemini-3-flash-preview",
+          "name": "Gemini 3 Flash Preview",
+          "pricing": {
+            "input_cost_per_token": 0.0000005,
+            "output_cost_per_token": 0.000003,
+            "cache_read_input_token_cost": 0.00000005
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-flash",
+          "knowledge": "2025-01",
+          "release_date": "2025-12-17",
+          "last_updated": "2025-12-17"
+        },
+        "auto/google/gemini-3.1-pro-preview": {
+          "id": "auto/google/gemini-3.1-pro-preview",
+          "name": "Gemini 3.1 Pro Preview",
+          "pricing": {
+            "input_cost_per_token": 0.000002,
+            "output_cost_per_token": 0.000012,
+            "cache_read_input_token_cost": 0.0000002,
+            "tiers": [
+              {
+                "min_context_tokens": 200000,
+                "input_cost_per_token": 0.000004,
+                "output_cost_per_token": 0.000018,
+                "cache_read_input_token_cost": 0.0000004
+              }
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-pro",
+          "knowledge": "2025-01",
+          "release_date": "2026-02-19",
+          "last_updated": "2026-02-19"
+        },
+        "auto/google/gemini-3.5-flash-lite": {
+          "id": "auto/google/gemini-3.5-flash-lite",
+          "name": "Gemini 3.5 Flash Lite",
+          "pricing": {
+            "input_cost_per_token": 0.0000003,
+            "output_cost_per_token": 0.0000025,
+            "cache_read_input_token_cost": 0.00000003
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-flash-lite",
+          "knowledge": "2026-03",
+          "release_date": "2026-07-21",
+          "last_updated": "2026-07-21"
+        },
+        "auto/google/gemini-3.6-flash": {
+          "id": "auto/google/gemini-3.6-flash",
+          "name": "Gemini 3.6 Flash",
+          "pricing": {
+            "input_cost_per_token": 0.00000075,
+            "output_cost_per_token": 0.00000375,
+            "cache_read_input_token_cost": 0.000000075
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-flash",
+          "knowledge": "2026-03",
+          "release_date": "2026-07-21",
+          "last_updated": "2026-07-21"
+        },
+        "auto/google/gemini-3.8-flash": {
+          "id": "auto/google/gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash",
+          "pricing": {
+            "input_cost_per_token": 0.00000075,
+            "output_cost_per_token": 0.00000375,
+            "cache_read_input_token_cost": 0.000000075
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini-flash",
+          "release_date": "2026-09-02",
+          "last_updated": "2026-09-02"
+        },
+        "auto/google/gemini-4-carbon": {
+          "id": "auto/google/gemini-4-carbon",
+          "name": "Gemini 4 Carbon",
+          "pricing": {
+            "input_cost_per_token": 0.000004,
+            "output_cost_per_token": 0.00002,
+            "cache_read_input_token_cost": 0.0000002
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini",
+          "knowledge": "2026-03",
+          "release_date": "2026-11-10",
+          "last_updated": "2026-11-10"
+        },
+        "auto/google/gemini-4-hydrogen": {
+          "id": "auto/google/gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "pricing": {
+            "input_cost_per_token": 0.0000015,
+            "output_cost_per_token": 0.0000075,
+            "cache_read_input_token_cost": 0.000000075
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini",
+          "knowledge": "2026-03",
+          "release_date": "2026-11-12",
+          "last_updated": "2026-11-12"
+        },
+        "auto/google/gemini-4-neon": {
+          "id": "auto/google/gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "pricing": {
+            "input_cost_per_token": 0.000003,
+            "output_cost_per_token": 0.000015,
+            "cache_read_input_token_cost": 0.00000015
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image", "video", "audio", "pdf"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": true,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "gemini",
+          "knowledge": "2026-03",
+          "release_date": "2026-11-18",
+          "last_updated": "2026-11-18"
+        },
         "auto/mistralai/codestral-2508": {
           "id": "auto/mistralai/codestral-2508",
           "name": "Codestral 25.08",
@@ -186441,6 +187117,39 @@
       "api": "https://api.minimax.io/anthropic/v1",
       "npm": "@ai-sdk/anthropic",
       "models": {
+        "DeepSeek-Flash": {
+          "id": "DeepSeek-Flash",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "MiniMax-M2": {
           "id": "MiniMax-M2",
           "name": "MiniMax-M2",
@@ -186722,7 +187431,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -186740,6 +187449,38 @@
           "family": "minimax-m",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
+        },
+        "MiniMax-M4-Highspeed": {
+          "id": "MiniMax-M4-Highspeed",
+          "name": "MiniMax-M4-Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.0000016,
+            "output_cost_per_token": 0.0000062,
+            "cache_read_input_token_cost": 0.0000001
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         }
       }
     },
@@ -186750,6 +187491,39 @@
       "api": "https://api.minimax.cn/anthropic/v1",
       "npm": "@ai-sdk/anthropic",
       "models": {
+        "DeepSeek-Flash": {
+          "id": "DeepSeek-Flash",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000001498,
+            "output_cost_per_token": 0.0000005993,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "MiniMax-M2": {
           "id": "MiniMax-M2",
           "name": "MiniMax-M2",
@@ -187033,7 +187807,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -187051,6 +187825,38 @@
           "family": "minimax-m",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
+        },
+        "MiniMax-M4-Highspeed": {
+          "id": "MiniMax-M4-Highspeed",
+          "name": "MiniMax-M4-Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.0000014981,
+            "output_cost_per_token": 0.0000059925,
+            "cache_read_input_token_cost": 0.0000000899
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         }
       }
     },
@@ -187370,7 +188176,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -187707,7 +188513,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -191293,6 +192099,39 @@
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
         },
+        "morph-dsv41flash-1214": {
+          "id": "morph-dsv41flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.00000012,
+            "output_cost_per_token": 0.0000008,
+            "cache_read_input_token_cost": 0.000000008
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "morph-dsv4flash": {
           "id": "morph-dsv4flash",
           "name": "DeepSeek V4 Flash 0731",
@@ -192360,39 +193199,6 @@
           "release_date": "2025-11-24",
           "last_updated": "2025-11-24"
         },
-        "EVA-UNIT-01/EVA-LLaMA-3.33-70B-v0.0": {
-          "id": "EVA-UNIT-01/EVA-LLaMA-3.33-70B-v0.0",
-          "name": "EVA Llama 3.33 70B",
-          "pricing": {
-            "input_cost_per_token": 0.000002006,
-            "output_cost_per_token": 0.000002006,
-            "cache_read_input_token_cost": 0.000001003
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 16384
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "llama",
-          "release_date": "2025-07-26",
-          "last_updated": "2025-07-26"
-        },
         "EVA-UNIT-01/EVA-LLaMA-3.33-70B-v0.1": {
           "id": "EVA-UNIT-01/EVA-LLaMA-3.33-70B-v0.1",
           "name": "EVA-LLaMA-3.33-70B-v0.1",
@@ -193351,74 +194157,6 @@
           "release_date": "2024-01-01",
           "last_updated": "2024-07-23"
         },
-        "Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted": {
-          "id": "Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted",
-          "name": "Qwen3.5 27B Claude 4.6 Opus Reasoning Distilled Derestricted",
-          "pricing": {
-            "input_cost_per_token": 0.000000306,
-            "output_cost_per_token": 0.000000306,
-            "cache_read_input_token_cost": 0.0000000306,
-            "cache_creation_input_token_cost": 0.0000003825
-          },
-          "limit": {
-            "context": 262144,
-            "input": 262144,
-            "output": 262144
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "qwen",
-          "release_date": "2026-05-15",
-          "last_updated": "2026-05-15"
-        },
-        "Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted-Lite": {
-          "id": "Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted-Lite",
-          "name": "Qwen3.5 27B Claude 4.6 Opus Reasoning Distilled Derestricted Lite",
-          "pricing": {
-            "input_cost_per_token": 0.000000306,
-            "output_cost_per_token": 0.000000306,
-            "cache_read_input_token_cost": 0.0000000306,
-            "cache_creation_input_token_cost": 0.0000003825
-          },
-          "limit": {
-            "context": 262144,
-            "input": 262144,
-            "output": 262144
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "qwen",
-          "release_date": "2026-05-15",
-          "last_updated": "2026-05-15"
-        },
         "ReadyArt/MS3.2-The-Omega-Directive-24B-Unslop-v2.0": {
           "id": "ReadyArt/MS3.2-The-Omega-Directive-24B-Unslop-v2.0",
           "name": "Omega Directive 24B Unslop v2.0",
@@ -193486,105 +194224,6 @@
           "release_date": "2024-12-18",
           "last_updated": "2024-12-18"
         },
-        "Steelskull/L3.3-Cu-Mai-R1-70b": {
-          "id": "Steelskull/L3.3-Cu-Mai-R1-70b",
-          "name": "Llama 3.3 70B Cu Mai",
-          "pricing": {
-            "input_cost_per_token": 0.000000493,
-            "output_cost_per_token": 0.000000493,
-            "cache_read_input_token_cost": 0.0000002465
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 16384
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "llama",
-          "release_date": "2024-01-01",
-          "last_updated": "2024-12-06"
-        },
-        "Steelskull/L3.3-Electra-R1-70b": {
-          "id": "Steelskull/L3.3-Electra-R1-70b",
-          "name": "Steelskull Electra R1 70b",
-          "pricing": {
-            "input_cost_per_token": 0.00000069989,
-            "output_cost_per_token": 0.00000069989,
-            "cache_read_input_token_cost": 0.000000349945
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 16384
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "llama",
-          "release_date": "2024-01-01",
-          "last_updated": "2024-12-06"
-        },
-        "Steelskull/L3.3-MS-Nevoria-70b": {
-          "id": "Steelskull/L3.3-MS-Nevoria-70b",
-          "name": "Steelskull Nevoria 70b",
-          "pricing": {
-            "input_cost_per_token": 0.000000493,
-            "output_cost_per_token": 0.000000493,
-            "cache_read_input_token_cost": 0.0000002465
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 16384
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "llama",
-          "release_date": "2024-01-01",
-          "last_updated": "2024-12-06"
-        },
         "Steelskull/L3.3-Nevoria-R1-70b": {
           "id": "Steelskull/L3.3-Nevoria-R1-70b",
           "name": "Steelskull Nevoria R1 70b",
@@ -193651,40 +194290,6 @@
           "knowledge": "2025-05",
           "release_date": "2026-09-10",
           "last_updated": "2026-09-10"
-        },
-        "TEE/deepseek-v4.1-flash-1017": {
-          "id": "TEE/deepseek-v4.1-flash-1017",
-          "name": "DeepSeek V4.1 Flash 1017 TEE",
-          "pricing": {
-            "input_cost_per_token": 0.00000025,
-            "output_cost_per_token": 0.00000107,
-            "cache_read_input_token_cost": 0.000000025
-          },
-          "limit": {
-            "context": 1048576,
-            "input": 1048576,
-            "output": 393216
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "deepseek-flash",
-          "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
         },
         "TEE/deepseek-v4.1-flash-1017-uncensored": {
           "id": "TEE/deepseek-v4.1-flash-1017-uncensored",
@@ -194415,39 +195020,6 @@
           },
           "release_date": "2026-11-06",
           "last_updated": "2026-11-06"
-        },
-        "abacusai/Dracarys-72B-Instruct": {
-          "id": "abacusai/Dracarys-72B-Instruct",
-          "name": "Llama 3.1 70B Dracarys 2",
-          "pricing": {
-            "input_cost_per_token": 0.000000493,
-            "output_cost_per_token": 0.000000493,
-            "cache_read_input_token_cost": 0.0000002465
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 8192
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "llama",
-          "release_date": "2025-08-02",
-          "last_updated": "2025-08-02"
         },
         "abliteration-ai/abliterated-model": {
           "id": "abliteration-ai/abliterated-model",
@@ -195441,41 +196013,6 @@
           "family": "claude-haiku",
           "release_date": "2026-03-29",
           "last_updated": "2026-03-29"
-        },
-        "anthropic/claude-opus-4.1": {
-          "id": "anthropic/claude-opus-4.1",
-          "name": "Claude 4.1 Opus",
-          "pricing": {
-            "input_cost_per_token": 0.000015,
-            "output_cost_per_token": 0.000075,
-            "cache_read_input_token_cost": 0.0000015,
-            "cache_creation_input_token_cost": 0.00001875
-          },
-          "limit": {
-            "context": 200000,
-            "input": 200000,
-            "output": 32000
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": false,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "claude-opus",
-          "knowledge": "2025-03-31",
-          "release_date": "2025-08-05",
-          "last_updated": "2025-08-05"
         },
         "anthropic/claude-opus-4.5": {
           "id": "anthropic/claude-opus-4.5",
@@ -198039,6 +198576,107 @@
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
         },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
+        "deepseek/deepseek-v4.1-flash-1214-abliterated": {
+          "id": "deepseek/deepseek-v4.1-flash-1214-abliterated",
+          "name": "DeepSeek V4.1 Flash 1214 Abliterated",
+          "pricing": {
+            "input_cost_per_token": 0.0000003,
+            "output_cost_per_token": 0.00000125,
+            "cache_read_input_token_cost": 0.000000055
+          },
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "deepseek",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
+        "deepseek/deepseek-v4.1-flash-1214:thinking": {
+          "id": "deepseek/deepseek-v4.1-flash-1214:thinking",
+          "name": "DeepSeek V4.1 Flash 1214 (Thinking)",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.000000003
+          },
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "deepseek/deepseek-v4.1-flash-abliterated": {
           "id": "deepseek/deepseek-v4.1-flash-abliterated",
           "name": "DeepSeek V4.1 Flash Abliterated",
@@ -198400,39 +199038,6 @@
           },
           "release_date": "2025-12-23",
           "last_updated": "2024-01-01"
-        },
-        "featherless-ai/Qwerky-72B": {
-          "id": "featherless-ai/Qwerky-72B",
-          "name": "Qwerky 72B",
-          "pricing": {
-            "input_cost_per_token": 0.0000005,
-            "output_cost_per_token": 0.0000005,
-            "cache_read_input_token_cost": 0.00000025
-          },
-          "limit": {
-            "context": 32000,
-            "input": 32000,
-            "output": 8192
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "qwerky",
-          "release_date": "2024-01-01",
-          "last_updated": "2025-03-20"
         },
         "fireworks/ember-1": {
           "id": "fireworks/ember-1",
@@ -199993,9 +200598,9 @@
           "id": "google/gemma-4-26b-a4b-it:thinking",
           "name": "Gemma 4 26B A4B Thinking",
           "pricing": {
-            "input_cost_per_token": 0.0000000675,
-            "output_cost_per_token": 0.0000002025,
-            "cache_read_input_token_cost": 0.00000003375
+            "input_cost_per_token": 0.0000000765,
+            "output_cost_per_token": 0.0000002295,
+            "cache_read_input_token_cost": 0.00000003825
           },
           "limit": {
             "context": 262144,
@@ -200187,6 +200792,38 @@
           "family": "qwen",
           "release_date": "2026-10-16",
           "last_updated": "2026-10-16"
+        },
+        "heabsy/qwen4-35b-a3b-unc-fast": {
+          "id": "heabsy/qwen4-35b-a3b-unc-fast",
+          "name": "Qwen4 35B A3B Uncensored Fast by Heabsy",
+          "pricing": {
+            "input_cost_per_token": 0.000000181,
+            "output_cost_per_token": 0.0000010952,
+            "cache_read_input_token_cost": 0.0000000181
+          },
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "release_date": "2026-12-07",
+          "last_updated": "2026-12-07"
         },
         "hemmingway/hemmingway-1": {
           "id": "hemmingway/hemmingway-1",
@@ -201072,70 +201709,6 @@
           "family": "deepseek",
           "release_date": "2026-11-18",
           "last_updated": "2026-11-18"
-        },
-        "kitani/clover-2": {
-          "id": "kitani/clover-2",
-          "name": "Clover 2",
-          "pricing": {
-            "input_cost_per_token": 0.00000075,
-            "output_cost_per_token": 0.0000015,
-            "cache_read_input_token_cost": 0.0000001
-          },
-          "limit": {
-            "context": 200000,
-            "input": 200000,
-            "output": 8192
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": false
-          },
-          "release_date": "2026-11-17",
-          "last_updated": "2026-11-17"
-        },
-        "kitani/clover-2:thinking": {
-          "id": "kitani/clover-2:thinking",
-          "name": "Clover 2 Thinking",
-          "pricing": {
-            "input_cost_per_token": 0.00000075,
-            "output_cost_per_token": 0.0000015,
-            "cache_read_input_token_cost": 0.0000001
-          },
-          "limit": {
-            "context": 200000,
-            "input": 200000,
-            "output": 8192
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": false
-          },
-          "release_date": "2026-11-17",
-          "last_updated": "2026-11-17"
         },
         "lightonai/LightOnOCR-2-1B": {
           "id": "lightonai/LightOnOCR-2-1B",
@@ -202197,39 +202770,6 @@
           "release_date": "2024-04-15",
           "last_updated": "2024-04-15"
         },
-        "minimax/minimax-01": {
-          "id": "minimax/minimax-01",
-          "name": "MiniMax 01",
-          "pricing": {
-            "input_cost_per_token": 0.0000001394,
-            "output_cost_per_token": 0.000001122,
-            "cache_read_input_token_cost": 0.0000000697
-          },
-          "limit": {
-            "context": 1000192,
-            "input": 1000192,
-            "output": 16384
-          },
-          "modalities": {
-            "input": ["text", "pdf"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": false
-          },
-          "family": "minimax",
-          "release_date": "2024-01-01",
-          "last_updated": "2025-01-15"
-        },
         "minimax/minimax-latest": {
           "id": "minimax/minimax-latest",
           "name": "MiniMax Latest",
@@ -202493,6 +203033,39 @@
           "family": "minimax-m",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
+        },
+        "minimax/minimax-m4-highspeed": {
+          "id": "minimax/minimax-m4-highspeed",
+          "name": "MiniMax M4 Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.0000016,
+            "output_cost_per_token": 0.0000062,
+            "cache_read_input_token_cost": 0.0000001
+          },
+          "limit": {
+            "context": 1000000,
+            "input": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "mistral-code-agent-latest": {
           "id": "mistral-code-agent-latest",
@@ -203231,9 +203804,9 @@
           "id": "moonshotai/kimi-k2.6",
           "name": "Kimi K2.6",
           "pricing": {
-            "input_cost_per_token": 0.000000662,
-            "output_cost_per_token": 0.000002786,
-            "cache_read_input_token_cost": 0.000000133
+            "input_cost_per_token": 0.0000008,
+            "output_cost_per_token": 0.0000037,
+            "cache_read_input_token_cost": 0.00000016
           },
           "limit": {
             "context": 256000,
@@ -203265,9 +203838,9 @@
           "id": "moonshotai/kimi-k2.6:thinking",
           "name": "Kimi K2.6 Thinking",
           "pricing": {
-            "input_cost_per_token": 0.000000662,
-            "output_cost_per_token": 0.000002786,
-            "cache_read_input_token_cost": 0.000000133
+            "input_cost_per_token": 0.0000008,
+            "output_cost_per_token": 0.0000037,
+            "cache_read_input_token_cost": 0.00000016
           },
           "limit": {
             "context": 256000,
@@ -205910,6 +206483,38 @@
           "release_date": "2026-11-09",
           "last_updated": "2026-11-09"
         },
+        "orca/orcacyber-flash-1214": {
+          "id": "orca/orcacyber-flash-1214",
+          "name": "OrcaCyber Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000016,
+            "output_cost_per_token": 0.0000032,
+            "cache_read_input_token_cost": 0.0000003
+          },
+          "limit": {
+            "context": 1048064,
+            "input": 1048064,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "orca/orcacyber-glm-5.3": {
           "id": "orca/orcacyber-glm-5.3",
           "name": "OrcaCyber GLM 5.3",
@@ -206396,105 +207001,6 @@
           "release_date": "2026-10-30",
           "last_updated": "2026-10-30"
         },
-        "ornith-ai/ornith-1.5-122b": {
-          "id": "ornith-ai/ornith-1.5-122b",
-          "name": "Ornith 1.5 122B",
-          "pricing": {
-            "input_cost_per_token": 0.00000026,
-            "output_cost_per_token": 0.00000208,
-            "cache_read_input_token_cost": 0.00000007
-          },
-          "limit": {
-            "context": 262144,
-            "input": 262144,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "ornith",
-          "release_date": "2026-10-20",
-          "last_updated": "2026-10-20"
-        },
-        "ornith-ai/ornith-1.5-35b-a3b": {
-          "id": "ornith-ai/ornith-1.5-35b-a3b",
-          "name": "Ornith 1.5 35B",
-          "pricing": {
-            "input_cost_per_token": 0.0000001,
-            "output_cost_per_token": 0.0000004,
-            "cache_read_input_token_cost": 0.00000005
-          },
-          "limit": {
-            "context": 262144,
-            "input": 262144,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "ornith",
-          "release_date": "2026-07-29",
-          "last_updated": "2026-08-20"
-        },
-        "ornith-ai/ornith-1.5-35b-a3b:thinking": {
-          "id": "ornith-ai/ornith-1.5-35b-a3b:thinking",
-          "name": "Ornith 1.5 35B Thinking",
-          "pricing": {
-            "input_cost_per_token": 0.0000001,
-            "output_cost_per_token": 0.0000004,
-            "cache_read_input_token_cost": 0.00000005
-          },
-          "limit": {
-            "context": 262144,
-            "input": 262144,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "ornith",
-          "release_date": "2026-07-29",
-          "last_updated": "2026-08-20"
-        },
         "paperinstruments/ultramarine-1-flash": {
           "id": "paperinstruments/ultramarine-1-flash",
           "name": "Ultramarine 1 Flash",
@@ -206958,40 +207464,6 @@
           "knowledge": "2024-04",
           "release_date": "2024-01-25",
           "last_updated": "2025-09-11"
-        },
-        "qwen/qwen-turbo": {
-          "id": "qwen/qwen-turbo",
-          "name": "Qwen Turbo",
-          "pricing": {
-            "input_cost_per_token": 0.00000004998,
-            "output_cost_per_token": 0.0000002006,
-            "cache_read_input_token_cost": 0.00000002499
-          },
-          "limit": {
-            "context": 1000000,
-            "input": 1000000,
-            "output": 8192
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": false
-          },
-          "family": "qwen-turbo",
-          "knowledge": "2024-04",
-          "release_date": "2024-11-01",
-          "last_updated": "2025-04-28"
         },
         "qwen/qwen2.5-coder-32b-instruct": {
           "id": "qwen/qwen2.5-coder-32b-instruct",
@@ -208416,9 +208888,9 @@
           "id": "qwen/qwen3.8-27b",
           "name": "Qwen3.8 27B",
           "pricing": {
-            "input_cost_per_token": 0.0000002,
-            "output_cost_per_token": 0.0000014,
-            "cache_read_input_token_cost": 0.00000002
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000007,
+            "cache_read_input_token_cost": 0.00000004
           },
           "limit": {
             "context": 1048576,
@@ -208878,9 +209350,9 @@
           "id": "qwen/qwen3.8-27b:thinking",
           "name": "Qwen3.8 27B Thinking",
           "pricing": {
-            "input_cost_per_token": 0.0000002,
-            "output_cost_per_token": 0.0000014,
-            "cache_read_input_token_cost": 0.00000002
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000007,
+            "cache_read_input_token_cost": 0.00000004
           },
           "limit": {
             "context": 1048576,
@@ -209927,38 +210399,6 @@
           },
           "release_date": "2026-11-03",
           "last_updated": "2026-11-03"
-        },
-        "soob3123/GrayLine-Qwen3-8B": {
-          "id": "soob3123/GrayLine-Qwen3-8B",
-          "name": "Grayline Qwen3 8B",
-          "pricing": {
-            "input_cost_per_token": 0.0000003,
-            "output_cost_per_token": 0.0000003,
-            "cache_read_input_token_cost": 0.00000015
-          },
-          "limit": {
-            "context": 32768,
-            "input": 32768,
-            "output": 32768
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": false,
-            "reasoning": false,
-            "structured_output": false,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "release_date": "2025-09-25",
-          "last_updated": "2025-09-25"
         },
         "soob3123/Veiled-Calla-12B": {
           "id": "soob3123/Veiled-Calla-12B",
@@ -211059,76 +211499,6 @@
           "family": "grok",
           "release_date": "2026-05-03",
           "last_updated": "2026-05-03"
-        },
-        "xiaomi/mimo-v2.5": {
-          "id": "xiaomi/mimo-v2.5",
-          "name": "MiMo V2.5",
-          "pricing": {
-            "input_cost_per_token": 0.000000422,
-            "output_cost_per_token": 0.00000211,
-            "cache_read_input_token_cost": 0.0000000844,
-            "cache_creation_input_token_cost": 0.0
-          },
-          "limit": {
-            "context": 1048576,
-            "input": 1048576,
-            "output": 131072
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "mimo",
-          "knowledge": "2024-12",
-          "release_date": "2026-04-22",
-          "last_updated": "2026-04-22"
-        },
-        "xiaomi/mimo-v2.5:thinking": {
-          "id": "xiaomi/mimo-v2.5:thinking",
-          "name": "MiMo V2.5 Thinking",
-          "pricing": {
-            "input_cost_per_token": 0.000000422,
-            "output_cost_per_token": 0.00000211,
-            "cache_read_input_token_cost": 0.0000000844,
-            "cache_creation_input_token_cost": 0.0
-          },
-          "limit": {
-            "context": 1048576,
-            "input": 1048576,
-            "output": 131072
-          },
-          "modalities": {
-            "input": ["text", "image"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": true,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": true,
-            "open_weights": true
-          },
-          "family": "mimo",
-          "knowledge": "2024-12",
-          "release_date": "2026-04-22",
-          "last_updated": "2026-04-22"
         },
         "xiaomi/mimo-v2.6-flash": {
           "id": "xiaomi/mimo-v2.6-flash",
@@ -219214,6 +219584,39 @@
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
         },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000003,
+            "output_cost_per_token": 0.0000012,
+            "cache_read_input_token_cost": 0.000000006
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "google/gemma-3-12b-it": {
           "id": "google/gemma-3-12b-it",
           "name": "Gemma 3 12B IT",
@@ -222900,9 +223303,9 @@
           "id": "qwen/qwen3.8-27b",
           "name": "Qwen3.8 27B",
           "pricing": {
-            "input_cost_per_token": 0.000000234,
-            "output_cost_per_token": 0.000001638,
-            "cache_read_input_token_cost": 0.0000000234
+            "input_cost_per_token": 0.0000001755,
+            "output_cost_per_token": 0.000000819,
+            "cache_read_input_token_cost": 0.0000000468
           },
           "limit": {
             "context": 262144,
@@ -224853,7 +225256,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -230583,7 +230986,7 @@
         },
         "deepseek-v4.1-flash": {
           "id": "deepseek-v4.1-flash",
-          "name": "DeepSeek V4.1 Flash 1017",
+          "name": "DeepSeek V4.1 Flash",
           "pricing": {
             "input_cost_per_token": 0.00000012,
             "output_cost_per_token": 0.00000048,
@@ -230613,6 +231016,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek-v4.1-flash-fast": {
+          "id": "deepseek-v4.1-flash-fast",
+          "name": "DeepSeek V4.1 Flash Fast",
+          "pricing": {
+            "input_cost_per_token": 0.0000006,
+            "output_cost_per_token": 0.0000024,
+            "cache_read_input_token_cost": 0.000000012
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-15",
+          "last_updated": "2026-12-15"
         },
         "deepseek-v4.1-flash-free": {
           "id": "deepseek-v4.1-flash-free",
@@ -235135,7 +235571,7 @@
         },
         "deepseek-v4.1-flash": {
           "id": "deepseek-v4.1-flash",
-          "name": "DeepSeek V4.1 Flash 1017",
+          "name": "DeepSeek V4.1 Flash 1214",
           "pricing": {
             "input_cost_per_token": 0.00000015,
             "output_cost_per_token": 0.0000006,
@@ -235163,8 +235599,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "gemini-4-argon": {
           "id": "gemini-4-argon",
@@ -236163,7 +236599,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -237337,16 +237773,7 @@
             "input_cost_per_token": 0.000005,
             "output_cost_per_token": 0.000025,
             "cache_read_input_token_cost": 0.0000005,
-            "cache_creation_input_token_cost": 0.00000625,
-            "tiers": [
-              {
-                "min_context_tokens": 200000,
-                "input_cost_per_token": 0.00001,
-                "output_cost_per_token": 0.0000375,
-                "cache_read_input_token_cost": 0.000001,
-                "cache_creation_input_token_cost": 0.0000125
-              }
-            ]
+            "cache_creation_input_token_cost": 0.00000625
           },
           "limit": {
             "context": 1000000,
@@ -237380,16 +237807,7 @@
             "input_cost_per_token": 0.000005,
             "output_cost_per_token": 0.000025,
             "cache_read_input_token_cost": 0.0000005,
-            "cache_creation_input_token_cost": 0.00000625,
-            "tiers": [
-              {
-                "min_context_tokens": 200000,
-                "input_cost_per_token": 0.00001,
-                "output_cost_per_token": 0.0000375,
-                "cache_read_input_token_cost": 0.000001,
-                "cache_creation_input_token_cost": 0.0000125
-              }
-            ]
+            "cache_creation_input_token_cost": 0.00000625
           },
           "limit": {
             "context": 1000000,
@@ -237568,16 +237986,7 @@
             "input_cost_per_token": 0.000003,
             "output_cost_per_token": 0.000015,
             "cache_read_input_token_cost": 0.0000003,
-            "cache_creation_input_token_cost": 0.00000375,
-            "tiers": [
-              {
-                "min_context_tokens": 200000,
-                "input_cost_per_token": 0.000006,
-                "output_cost_per_token": 0.0000225,
-                "cache_read_input_token_cost": 0.0000006,
-                "cache_creation_input_token_cost": 0.0000075
-              }
-            ]
+            "cache_creation_input_token_cost": 0.00000375
           },
           "limit": {
             "context": 1000000,
@@ -238396,9 +238805,9 @@
           "id": "deepseek/deepseek-v4-pro",
           "name": "DeepSeek V4 Pro",
           "pricing": {
-            "input_cost_per_token": 0.00000089,
-            "output_cost_per_token": 0.0000015069,
-            "cache_read_input_token_cost": 0.0000002
+            "input_cost_per_token": 0.000000728456,
+            "output_cost_per_token": 0.0000015777,
+            "cache_read_input_token_cost": 0.00000029
           },
           "limit": {
             "context": 1048576,
@@ -238461,13 +238870,13 @@
           "id": "deepseek/deepseek-v4.1-flash",
           "name": "DeepSeek V4.1 Flash",
           "pricing": {
-            "input_cost_per_token": 0.0000000498,
-            "output_cost_per_token": 0.0000001992,
-            "cache_read_input_token_cost": 0.000000000996
+            "input_cost_per_token": 0.00000005,
+            "output_cost_per_token": 0.00000048,
+            "cache_read_input_token_cost": 0.000000018
           },
           "limit": {
             "context": 1048576,
-            "output": 393216
+            "output": 384000
           },
           "modalities": {
             "input": ["text", "image"],
@@ -238494,13 +238903,13 @@
           "id": "deepseek/deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash 1017",
           "pricing": {
-            "input_cost_per_token": 0.00000015,
-            "output_cost_per_token": 0.0000006,
-            "cache_read_input_token_cost": 0.000000003
+            "input_cost_per_token": 0.000000036,
+            "output_cost_per_token": 0.0000005,
+            "cache_read_input_token_cost": 0.00000001
           },
           "limit": {
             "context": 1048576,
-            "output": 393216
+            "output": 384000
           },
           "modalities": {
             "input": ["text", "image"],
@@ -238555,6 +238964,39 @@
           "knowledge": "2025-05",
           "release_date": "2026-10-17",
           "last_updated": "2026-10-17"
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.0000004,
+            "cache_read_input_token_cost": 0.000000002
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "elorian/glimpse": {
           "id": "elorian/glimpse",
@@ -239678,9 +240120,9 @@
           "id": "google/gemma-4-26b-a4b-it",
           "name": "Gemma 4 26B A4B IT",
           "pricing": {
-            "input_cost_per_token": 0.0000000675,
-            "output_cost_per_token": 0.0000002025,
-            "cache_read_input_token_cost": 0.00000003375
+            "input_cost_per_token": 0.0000000765,
+            "output_cost_per_token": 0.0000002295,
+            "cache_read_input_token_cost": 0.00000003825
           },
           "limit": {
             "context": 262144,
@@ -241695,7 +242137,7 @@
           "id": "moonshotai/kimi-k3.1-pro",
           "name": "Kimi K3.1 Pro",
           "pricing": {
-            "input_cost_per_token": 0.000000253,
+            "input_cost_per_token": 0.00000021,
             "output_cost_per_token": 0.0000081,
             "cache_read_input_token_cost": 0.00000018
           },
@@ -242015,9 +242457,9 @@
           "id": "nvidia/nemotron-3.5-lightning",
           "name": "Nemotron 3.5 Lightning 30B A3B",
           "pricing": {
-            "input_cost_per_token": 0.00000002,
-            "output_cost_per_token": 0.00000009,
-            "cache_read_input_token_cost": 0.000000005
+            "input_cost_per_token": 0.00000003,
+            "output_cost_per_token": 0.00000015,
+            "cache_read_input_token_cost": 0.000000006
           },
           "limit": {
             "context": 1048576,
@@ -245544,9 +245986,9 @@
           "id": "qwen/qwen3.6-35b-a3b",
           "name": "Qwen3.6 35B-A3B",
           "pricing": {
-            "input_cost_per_token": 0.000000117,
-            "output_cost_per_token": 0.000000878,
-            "cache_read_input_token_cost": 0.000000105
+            "input_cost_per_token": 0.00000012,
+            "output_cost_per_token": 0.0000009,
+            "cache_read_input_token_cost": 0.000000108
           },
           "limit": {
             "context": 262144,
@@ -245739,17 +246181,17 @@
           "id": "qwen/qwen3.7-plus",
           "name": "Qwen3.7 Plus",
           "pricing": {
-            "input_cost_per_token": 0.0000002208,
-            "output_cost_per_token": 0.0000008808,
-            "cache_read_input_token_cost": 0.0000000448,
-            "cache_creation_input_token_cost": 0.0000002752,
+            "input_cost_per_token": 0.00000032,
+            "output_cost_per_token": 0.00000128,
+            "cache_read_input_token_cost": 0.000000064,
+            "cache_creation_input_token_cost": 0.0000004,
             "tiers": [
               {
                 "min_context_tokens": 256000,
-                "input_cost_per_token": 0.0000006608,
-                "output_cost_per_token": 0.0000026408,
-                "cache_read_input_token_cost": 0.0000001328,
-                "cache_creation_input_token_cost": 0.0000008256
+                "input_cost_per_token": 0.00000096,
+                "output_cost_per_token": 0.00000384,
+                "cache_read_input_token_cost": 0.000000192,
+                "cache_creation_input_token_cost": 0.0000012
               }
             ]
           },
@@ -245813,9 +246255,9 @@
           "id": "qwen/qwen3.8-27b",
           "name": "Qwen3.8 27B",
           "pricing": {
-            "input_cost_per_token": 0.00000045,
-            "output_cost_per_token": 0.000003,
-            "cache_read_input_token_cost": 0.0000001
+            "input_cost_per_token": 0.000000035,
+            "output_cost_per_token": 0.0000015,
+            "cache_read_input_token_cost": 0.0000000175
           },
           "limit": {
             "context": 1024000,
@@ -246168,9 +246610,9 @@
           "id": "reflection/beam-1.0-501b-a23b",
           "name": "Beam 1.0 501B A23B",
           "pricing": {
-            "input_cost_per_token": 0.00000025,
+            "input_cost_per_token": 0.0000003,
             "output_cost_per_token": 0.000001,
-            "cache_read_input_token_cost": 0.00000005
+            "cache_read_input_token_cost": 0.00000004
           },
           "limit": {
             "context": 1048576,
@@ -247130,7 +247572,7 @@
             "vision": false,
             "function_calling": false,
             "reasoning": true,
-            "structured_output": false,
+            "structured_output": true,
             "audio_input": false,
             "audio_output": false,
             "prompt_caching": true,
@@ -247566,7 +248008,7 @@
             "vision": true,
             "function_calling": true,
             "reasoning": true,
-            "structured_output": false,
+            "structured_output": true,
             "audio_input": true,
             "audio_output": false,
             "prompt_caching": true,
@@ -247939,9 +248381,9 @@
           "id": "z-ai/glm-5.1",
           "name": "GLM-5.1",
           "pricing": {
-            "input_cost_per_token": 0.0000009394,
-            "output_cost_per_token": 0.0000029524,
-            "cache_read_input_token_cost": 0.00000017446
+            "input_cost_per_token": 0.0000014,
+            "output_cost_per_token": 0.0000044,
+            "cache_read_input_token_cost": 0.00000026
           },
           "limit": {
             "context": 204800,
@@ -248067,9 +248509,9 @@
           "id": "z-ai/glm-5.3-flash",
           "name": "GLM-5.3-Flash",
           "pricing": {
-            "input_cost_per_token": 0.000000074,
-            "output_cost_per_token": 0.00000024,
-            "cache_read_input_token_cost": 0.00000002
+            "input_cost_per_token": 0.000000042,
+            "output_cost_per_token": 0.000000184,
+            "cache_read_input_token_cost": 0.000000041
           },
           "limit": {
             "context": 1048576,
@@ -248222,6 +248664,37 @@
           "family": "glm",
           "release_date": "2026-09-23",
           "last_updated": "2026-09-23"
+        },
+        "z-ai/glm-5.3:free": {
+          "id": "z-ai/glm-5.3:free",
+          "name": "GLM 5.3 (free)",
+          "pricing": {
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          },
+          "family": "glm",
+          "release_date": "2026-08-14",
+          "last_updated": "2026-08-14"
         },
         "z-ai/glm-5.4": {
           "id": "z-ai/glm-5.4",
@@ -248433,13 +248906,13 @@
           "id": "~deepseek/deepseek-flash-latest",
           "name": "DeepSeek Flash Latest",
           "pricing": {
-            "input_cost_per_token": 0.000000026,
-            "output_cost_per_token": 0.00000026,
-            "cache_read_input_token_cost": 0.0000000013
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.0000004,
+            "cache_read_input_token_cost": 0.000000002
           },
           "limit": {
             "context": 1048576,
-            "output": 384000
+            "output": 943718
           },
           "modalities": {
             "input": ["text", "image"],
@@ -248497,9 +248970,9 @@
           "id": "~deepseek/deepseek-pro-latest",
           "name": "DeepSeek Pro Latest",
           "pricing": {
-            "input_cost_per_token": 0.00000054912,
-            "output_cost_per_token": 0.00000164736,
-            "cache_read_input_token_cost": 0.000000017472
+            "input_cost_per_token": 0.00000055,
+            "output_cost_per_token": 0.000002,
+            "cache_read_input_token_cost": 0.0000003
           },
           "limit": {
             "context": 1048576,
@@ -248529,13 +249002,13 @@
           "id": "~deepseek/deepseek-v4-flash-latest",
           "name": "DeepSeek V4 Flash Latest",
           "pricing": {
-            "input_cost_per_token": 0.0000000458,
-            "output_cost_per_token": 0.00000027,
-            "cache_read_input_token_cost": 0.000000035
+            "input_cost_per_token": 0.00000006,
+            "output_cost_per_token": 0.00000018,
+            "cache_read_input_token_cost": 0.000000015
           },
           "limit": {
             "context": 1048576,
-            "output": 943718
+            "output": 384000
           },
           "modalities": {
             "input": ["text"],
@@ -248676,7 +249149,7 @@
           },
           "limit": {
             "context": 1048576,
-            "output": 65536
+            "output": 943718
           },
           "modalities": {
             "input": ["audio", "pdf", "image", "text", "video"],
@@ -248707,15 +249180,7 @@
             "cache_read_input_token_cost": 0.0000002,
             "cache_creation_input_token_cost": 0.000000375,
             "input_cost_per_audio_token": 0.000004,
-            "output_cost_per_reasoning_token": 0.00002,
-            "tiers": [
-              {
-                "min_context_tokens": 200000,
-                "input_cost_per_token": 0.000004,
-                "output_cost_per_token": 0.000018,
-                "cache_read_input_token_cost": 0.0000004
-              }
-            ]
+            "output_cost_per_reasoning_token": 0.00002
           },
           "limit": {
             "context": 1048576,
@@ -248746,9 +249211,9 @@
           "id": "~moonshotai/kimi-latest",
           "name": "Kimi Latest",
           "pricing": {
-            "input_cost_per_token": 0.000000192,
-            "output_cost_per_token": 0.0000159,
-            "cache_read_input_token_cost": 0.000000182
+            "input_cost_per_token": 0.0000015,
+            "output_cost_per_token": 0.0000075,
+            "cache_read_input_token_cost": 0.00000015
           },
           "limit": {
             "context": 1048576,
@@ -248778,7 +249243,7 @@
           "id": "~moonshotai/kimi-pro-latest",
           "name": "Kimi Pro Latest",
           "pricing": {
-            "input_cost_per_token": 0.000000253,
+            "input_cost_per_token": 0.00000021,
             "output_cost_per_token": 0.0000081,
             "cache_read_input_token_cost": 0.00000018
           },
@@ -249017,14 +249482,12 @@
             "input_cost_per_token": 0.000002,
             "output_cost_per_token": 0.000006,
             "cache_read_input_token_cost": 0.0000005,
-            "cache_creation_input_token_cost": 0.0,
             "tiers": [
               {
                 "min_context_tokens": 200000,
                 "input_cost_per_token": 0.000004,
                 "output_cost_per_token": 0.000012,
-                "cache_read_input_token_cost": 0.000001,
-                "cache_creation_input_token_cost": 0.0
+                "cache_read_input_token_cost": 0.000001
               }
             ]
           },
@@ -249056,13 +249519,13 @@
           "id": "~z-ai/glm-flash-latest",
           "name": "GLM Flash Latest",
           "pricing": {
-            "input_cost_per_token": 0.0000000356,
-            "output_cost_per_token": 0.0000000815,
-            "cache_read_input_token_cost": 0.00000003
+            "input_cost_per_token": 0.000000042,
+            "output_cost_per_token": 0.000000184,
+            "cache_read_input_token_cost": 0.000000041
           },
           "limit": {
             "context": 1048576,
-            "output": 131072
+            "output": 943718
           },
           "modalities": {
             "input": ["text", "image", "video"],
@@ -249120,9 +249583,9 @@
           "id": "~z-ai/glm-latest",
           "name": "GLM Latest",
           "pricing": {
-            "input_cost_per_token": 0.0000012,
-            "output_cost_per_token": 0.000004,
-            "cache_read_input_token_cost": 0.00000022
+            "input_cost_per_token": 0.0000014,
+            "output_cost_per_token": 0.0000044,
+            "cache_read_input_token_cost": 0.00000026
           },
           "limit": {
             "context": 1048576,
@@ -253069,7 +253532,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -265278,6 +265741,38 @@
           "family": "qwen",
           "release_date": "2026-08-14",
           "last_updated": "2026-08-14"
+        },
+        "qwen4-35b-a3b": {
+          "id": "qwen4-35b-a3b",
+          "name": "Qwen4 35B-A3B",
+          "pricing": {
+            "input_cost_per_token": 0.00000005686254,
+            "output_cost_per_token": 0.00000034697754,
+            "cache_read_input_token_cost": 0.00000000348138
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "qwen",
+          "release_date": "2026-12-04",
+          "last_updated": "2026-12-04"
         }
       }
     },
@@ -278915,8 +279410,8 @@
           "id": "deepseek-v4-pro",
           "name": "DeepSeek V4 Pro",
           "pricing": {
-            "input_cost_per_token": 0.00000089,
-            "output_cost_per_token": 0.0000015069
+            "input_cost_per_token": 0.00000075038,
+            "output_cost_per_token": 0.0000015625
           },
           "limit": {
             "context": 1000000,
@@ -279055,9 +279550,7 @@
           "name": "Gemini 3.8 Flash",
           "pricing": {
             "input_cost_per_token": 0.00000075,
-            "output_cost_per_token": 0.00000375,
-            "cache_read_input_token_cost": 0.000000075,
-            "input_cost_per_audio_token": 0.00000075
+            "output_cost_per_token": 0.00000375
           },
           "limit": {
             "context": 1048576,
@@ -279075,7 +279568,7 @@
             "structured_output": true,
             "audio_input": true,
             "audio_output": false,
-            "prompt_caching": true,
+            "prompt_caching": false,
             "attachment": true,
             "open_weights": false
           },
@@ -279411,8 +279904,8 @@
           "id": "kimi-k3",
           "name": "Kimi K3",
           "pricing": {
-            "input_cost_per_token": 0.0000015,
-            "output_cost_per_token": 0.0000075
+            "input_cost_per_token": 0.00000185,
+            "output_cost_per_token": 0.0000095
           },
           "limit": {
             "context": 1048576,
@@ -283813,10 +284306,10 @@
           "id": "gemini-4-carbon",
           "name": "Gemini 4 Carbon",
           "pricing": {
-            "input_cost_per_token": 0.00000309,
-            "output_cost_per_token": 0.00001545,
-            "cache_read_input_token_cost": 0.0000001545,
-            "input_cost_per_audio_token": 0.00000309
+            "input_cost_per_token": 0.000003296,
+            "output_cost_per_token": 0.00001648,
+            "cache_read_input_token_cost": 0.0000001648,
+            "input_cost_per_audio_token": 0.000003296
           },
           "limit": {
             "context": 1048576,
@@ -284107,9 +284600,9 @@
           "id": "glm-5.3-flash",
           "name": "GLM-5.3-Flash",
           "pricing": {
-            "input_cost_per_token": 0.00000015,
-            "output_cost_per_token": 0.0000005,
-            "cache_read_input_token_cost": 0.00000003
+            "input_cost_per_token": 0.000000149865,
+            "output_cost_per_token": 0.00000049955,
+            "cache_read_input_token_cost": 0.000000029973
           },
           "limit": {
             "context": 1000000,
@@ -284139,9 +284632,9 @@
           "id": "glm-5.3-flash-tee",
           "name": "GLM-5.3-Flash TEE",
           "pricing": {
-            "input_cost_per_token": 0.00000015,
-            "output_cost_per_token": 0.0000005,
-            "cache_read_input_token_cost": 0.00000003
+            "input_cost_per_token": 0.000000146775,
+            "output_cost_per_token": 0.00000048925,
+            "cache_read_input_token_cost": 0.000000029355
           },
           "limit": {
             "context": 1000000,
@@ -284323,13 +284816,13 @@
           "id": "gpt-5.5-pro",
           "name": "GPT-5.5 Pro",
           "pricing": {
-            "input_cost_per_token": 0.000025956,
-            "output_cost_per_token": 0.000155736,
+            "input_cost_per_token": 0.00001545,
+            "output_cost_per_token": 0.0000927,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.000051912,
-                "output_cost_per_token": 0.000233604
+                "input_cost_per_token": 0.0000309,
+                "output_cost_per_token": 0.00013905
               }
             ]
           },
@@ -284407,17 +284900,17 @@
           "id": "gpt-5.6-sol",
           "name": "GPT-5.6 Sol",
           "pricing": {
-            "input_cost_per_token": 0.000004326,
-            "output_cost_per_token": 0.000025956,
-            "cache_read_input_token_cost": 0.0000004326,
-            "cache_creation_input_token_cost": 0.0000054075,
+            "input_cost_per_token": 0.000002575,
+            "output_cost_per_token": 0.00001545,
+            "cache_read_input_token_cost": 0.0000002575,
+            "cache_creation_input_token_cost": 0.00000321875,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.000008652,
-                "output_cost_per_token": 0.000038934,
-                "cache_read_input_token_cost": 0.0000008652,
-                "cache_creation_input_token_cost": 0.000010815
+                "input_cost_per_token": 0.00000515,
+                "output_cost_per_token": 0.000023175,
+                "cache_read_input_token_cost": 0.000000515,
+                "cache_creation_input_token_cost": 0.0000064375
               }
             ]
           },
@@ -284451,17 +284944,17 @@
           "id": "gpt-5.6-terra",
           "name": "GPT-5.6 Terra",
           "pricing": {
-            "input_cost_per_token": 0.0000017304,
-            "output_cost_per_token": 0.0000103824,
-            "cache_read_input_token_cost": 0.00000017304,
-            "cache_creation_input_token_cost": 0.000002163,
+            "input_cost_per_token": 0.00000103,
+            "output_cost_per_token": 0.00000618,
+            "cache_read_input_token_cost": 0.000000103,
+            "cache_creation_input_token_cost": 0.0000012875,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.0000034608,
-                "output_cost_per_token": 0.0000155736,
-                "cache_read_input_token_cost": 0.00000034608,
-                "cache_creation_input_token_cost": 0.000004326
+                "input_cost_per_token": 0.00000206,
+                "output_cost_per_token": 0.00000927,
+                "cache_read_input_token_cost": 0.000000206,
+                "cache_creation_input_token_cost": 0.000002575
               }
             ]
           },
@@ -284495,17 +284988,17 @@
           "id": "gpt-6-astra",
           "name": "GPT-6 Astra",
           "pricing": {
-            "input_cost_per_token": 0.000008652,
-            "output_cost_per_token": 0.00004326,
-            "cache_read_input_token_cost": 0.0000008652,
-            "cache_creation_input_token_cost": 0.000010815,
+            "input_cost_per_token": 0.00000515,
+            "output_cost_per_token": 0.00002575,
+            "cache_read_input_token_cost": 0.000000515,
+            "cache_creation_input_token_cost": 0.0000064375,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.000017304,
-                "output_cost_per_token": 0.00006489,
-                "cache_read_input_token_cost": 0.0000017304,
-                "cache_creation_input_token_cost": 0.00002163
+                "input_cost_per_token": 0.0000103,
+                "output_cost_per_token": 0.000038625,
+                "cache_read_input_token_cost": 0.00000103,
+                "cache_creation_input_token_cost": 0.000012875
               }
             ]
           },
@@ -284539,17 +285032,17 @@
           "id": "gpt-6-luna",
           "name": "GPT-6 Luna",
           "pricing": {
-            "input_cost_per_token": 0.00000008652,
-            "output_cost_per_token": 0.0000004326,
-            "cache_read_input_token_cost": 0.000000008652,
-            "cache_creation_input_token_cost": 0.00000010815,
+            "input_cost_per_token": 0.0000000515,
+            "output_cost_per_token": 0.0000002575,
+            "cache_read_input_token_cost": 0.00000000515,
+            "cache_creation_input_token_cost": 0.000000064375,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.00000017304,
-                "output_cost_per_token": 0.0000006489,
-                "cache_read_input_token_cost": 0.000000017304,
-                "cache_creation_input_token_cost": 0.0000002163
+                "input_cost_per_token": 0.000000103,
+                "output_cost_per_token": 0.00000038625,
+                "cache_read_input_token_cost": 0.0000000103,
+                "cache_creation_input_token_cost": 0.00000012875
               }
             ]
           },
@@ -284583,17 +285076,17 @@
           "id": "gpt-6-sol",
           "name": "GPT-6 Sol",
           "pricing": {
-            "input_cost_per_token": 0.0000017304,
-            "output_cost_per_token": 0.000008652,
-            "cache_read_input_token_cost": 0.00000017304,
-            "cache_creation_input_token_cost": 0.000002163,
+            "input_cost_per_token": 0.00000103,
+            "output_cost_per_token": 0.00000515,
+            "cache_read_input_token_cost": 0.000000103,
+            "cache_creation_input_token_cost": 0.0000012875,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.0000034608,
-                "output_cost_per_token": 0.000012978,
-                "cache_read_input_token_cost": 0.00000034608,
-                "cache_creation_input_token_cost": 0.000004326
+                "input_cost_per_token": 0.00000206,
+                "output_cost_per_token": 0.000007725,
+                "cache_read_input_token_cost": 0.000000206,
+                "cache_creation_input_token_cost": 0.000002575
               }
             ]
           },
@@ -284627,17 +285120,17 @@
           "id": "gpt-6.1-sol",
           "name": "GPT-6.1 Sol",
           "pricing": {
-            "input_cost_per_token": 0.0000017304,
-            "output_cost_per_token": 0.000008652,
-            "cache_read_input_token_cost": 0.00000008652,
-            "cache_creation_input_token_cost": 0.000002163,
+            "input_cost_per_token": 0.00000103,
+            "output_cost_per_token": 0.00000515,
+            "cache_read_input_token_cost": 0.0000000515,
+            "cache_creation_input_token_cost": 0.0000012875,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.0000034608,
-                "output_cost_per_token": 0.000012978,
-                "cache_read_input_token_cost": 0.00000017304,
-                "cache_creation_input_token_cost": 0.000004326
+                "input_cost_per_token": 0.00000206,
+                "output_cost_per_token": 0.000007725,
+                "cache_read_input_token_cost": 0.000000103,
+                "cache_creation_input_token_cost": 0.000002575
               }
             ]
           },
@@ -284759,17 +285252,17 @@
           "id": "gpt-6.2-sol",
           "name": "GPT-6.2 Sol",
           "pricing": {
-            "input_cost_per_token": 0.0000017304,
-            "output_cost_per_token": 0.000008652,
-            "cache_read_input_token_cost": 0.00000008652,
-            "cache_creation_input_token_cost": 0.000002163,
+            "input_cost_per_token": 0.00000103,
+            "output_cost_per_token": 0.00000515,
+            "cache_read_input_token_cost": 0.0000000515,
+            "cache_creation_input_token_cost": 0.0000012875,
             "tiers": [
               {
                 "min_context_tokens": 272000,
-                "input_cost_per_token": 0.0000034608,
-                "output_cost_per_token": 0.000012978,
-                "cache_read_input_token_cost": 0.00000017304,
-                "cache_creation_input_token_cost": 0.000004326
+                "input_cost_per_token": 0.00000206,
+                "output_cost_per_token": 0.000007725,
+                "cache_read_input_token_cost": 0.000000103,
+                "cache_creation_input_token_cost": 0.000002575
               }
             ]
           },
@@ -285137,9 +285630,9 @@
           "id": "qwen3.8-27b-tee",
           "name": "Qwen3.8 27B TEE",
           "pricing": {
-            "input_cost_per_token": 0.000000199408,
-            "output_cost_per_token": 0.00000149556,
-            "cache_read_input_token_cost": 0.0000000199408
+            "input_cost_per_token": 0.00000031724,
+            "output_cost_per_token": 0.0000023793,
+            "cache_read_input_token_cost": 0.000000031724
           },
           "limit": {
             "context": 262144,
@@ -297620,7 +298113,7 @@
         },
         "deepseek/deepseek-flash": {
           "id": "deepseek/deepseek-flash",
-          "name": "DeepSeek V4.1 Flash 1017",
+          "name": "DeepSeek V4.1 Flash 1214",
           "pricing": {
             "input_cost_per_token": 0.00000015013085,
             "output_cost_per_token": 0.00000060052342,
@@ -297648,8 +298141,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "glm-5-2": {
           "id": "glm-5-2",
@@ -298216,7 +298709,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -298807,7 +299300,7 @@
         },
         "deepseek/deepseek-flash": {
           "id": "deepseek/deepseek-flash",
-          "name": "DeepSeek V4.1 Flash 1017",
+          "name": "DeepSeek V4.1 Flash 1214",
           "pricing": {
             "input_cost_per_token": 0.00000015,
             "output_cost_per_token": 0.0000006,
@@ -298835,8 +299328,8 @@
           },
           "family": "deepseek-flash",
           "knowledge": "2025-05",
-          "release_date": "2026-10-17",
-          "last_updated": "2026-10-17"
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek/deepseek-v4-pro": {
           "id": "deepseek/deepseek-v4-pro",
@@ -299455,39 +299948,6 @@
           "release_date": "2026-10-23",
           "last_updated": "2026-10-23"
         },
-        "mimo-v2.5-pro": {
-          "id": "mimo-v2.5-pro",
-          "name": "MiMo-V2.5-Pro",
-          "pricing": {
-            "input_cost_per_token": 0.000000435,
-            "output_cost_per_token": 0.00000087,
-            "cache_read_input_token_cost": 0.0000000036
-          },
-          "limit": {
-            "context": 1048576,
-            "output": 131072
-          },
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "mode": "chat",
-          "capabilities": {
-            "vision": false,
-            "function_calling": true,
-            "reasoning": true,
-            "structured_output": true,
-            "audio_input": false,
-            "audio_output": false,
-            "prompt_caching": true,
-            "attachment": false,
-            "open_weights": true
-          },
-          "family": "mimo-pro",
-          "knowledge": "2024-12",
-          "release_date": "2026-04-22",
-          "last_updated": "2026-04-22"
-        },
         "mimo-v2.6-flash": {
           "id": "mimo-v2.6-flash",
           "name": "MiMo-V2.6-Flash",
@@ -299637,7 +300097,7 @@
             "output": 262144
           },
           "modalities": {
-            "input": ["text", "image"],
+            "input": ["text", "image", "video"],
             "output": ["text"]
           },
           "mode": "chat",
@@ -299655,6 +300115,38 @@
           "family": "minimax-m",
           "release_date": "2026-12-03",
           "last_updated": "2026-12-03"
+        },
+        "minimax-m4-highspeed": {
+          "id": "minimax-m4-highspeed",
+          "name": "MiniMax-M4-Highspeed",
+          "pricing": {
+            "input_cost_per_token": 0.0000016,
+            "output_cost_per_token": 0.0000062,
+            "cache_read_input_token_cost": 0.0000001
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": false
+          },
+          "family": "minimax-m",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "step-5": {
           "id": "step-5",
@@ -311382,6 +311874,39 @@
           "release_date": "2026-10-27",
           "last_updated": "2026-10-27"
         },
+        "deepseek-v4-1-flash-1214": {
+          "id": "deepseek-v4-1-flash-1214",
+          "name": "DeepSeek V4.1 Flash (1214)",
+          "pricing": {
+            "input_cost_per_token": 0.00000015,
+            "output_cost_per_token": 0.0000006,
+            "cache_read_input_token_cost": 0.0000000075
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
+        },
         "deepseek-v4-1-flash-uncensored": {
           "id": "deepseek-v4-1-flash-uncensored",
           "name": "DeepSeek V4.1 Flash Uncensored",
@@ -312901,6 +313426,38 @@
           "knowledge": "2025-09",
           "release_date": "2026-06-04",
           "last_updated": "2026-06-04"
+        },
+        "obliteratus-kimi-k3-1-pro": {
+          "id": "obliteratus-kimi-k3-1-pro",
+          "name": "Obliteratus Kimi K3.1 Pro",
+          "pricing": {
+            "input_cost_per_token": 0.000002,
+            "output_cost_per_token": 0.00001,
+            "cache_read_input_token_cost": 0.0000002
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "kimi-pro",
+          "release_date": "2026-12-09",
+          "last_updated": "2026-12-14"
         },
         "olafangensan-glm-4.7-flash-heretic": {
           "id": "olafangensan-glm-4.7-flash-heretic",
@@ -318358,6 +318915,39 @@
           "family": "deepseek",
           "release_date": "2026-11-06",
           "last_updated": "2026-11-06"
+        },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "pricing": {
+            "input_cost_per_token": 0.0000001,
+            "output_cost_per_token": 0.0000004,
+            "cache_read_input_token_cost": 0.000000002
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 384000
+          },
+          "modalities": {
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": true,
+            "function_calling": true,
+            "reasoning": true,
+            "structured_output": true,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": true,
+            "attachment": true,
+            "open_weights": true
+          },
+          "family": "deepseek-flash",
+          "knowledge": "2025-05",
+          "release_date": "2026-12-14",
+          "last_updated": "2026-12-14"
         },
         "deepseek/deepseek-v4.1-flash-fast": {
           "id": "deepseek/deepseek-v4.1-flash-fast",
@@ -325894,16 +326484,17 @@
             "vision": false,
             "function_calling": true,
             "reasoning": true,
-            "structured_output": false,
+            "structured_output": true,
             "audio_input": false,
             "audio_output": false,
             "prompt_caching": false,
             "attachment": false,
-            "open_weights": false
+            "open_weights": true
           },
           "family": "beam",
-          "release_date": "2026-12-01",
-          "last_updated": "2026-12-01"
+          "knowledge": "2026-06-30",
+          "release_date": "2026-10-05",
+          "last_updated": "2026-10-16"
         },
         "sakana/fugu-max": {
           "id": "sakana/fugu-max",
