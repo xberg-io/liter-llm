@@ -2085,6 +2085,7 @@ fn model_uses_max_completion_tokens(provider: &dyn Provider, model: &str, reason
     }
     crate::cost::model_info(model).is_some_and(|info| info.supports_reasoning == Some(true))
         || model.starts_with("gpt-5")
+        || model.starts_with("gpt-6")
         || model
             .strip_prefix('o')
             .and_then(|suffix| suffix.chars().next())
@@ -6031,6 +6032,29 @@ mod build_provider_tests {
         assert!(
             body.get("top_p").is_none(),
             "top_p must be stripped for gpt-5, body = {body}"
+        );
+    }
+
+    #[test]
+    fn azure_gpt6_deployment_gets_rewrite_and_stripping() {
+        let client = azure_client("gpt-6-astra", None);
+        let body = prepared_azure_body(&client, "gpt-6-astra");
+
+        assert_eq!(
+            body["max_completion_tokens"], 512,
+            "a gpt-6 deployment must use max_completion_tokens, body = {body}"
+        );
+        assert!(
+            body.get("max_tokens").is_none(),
+            "max_tokens must be rewritten, body = {body}"
+        );
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature must be stripped for gpt-6, body = {body}"
+        );
+        assert!(
+            body.get("top_p").is_none(),
+            "top_p must be stripped for gpt-6, body = {body}"
         );
     }
 
