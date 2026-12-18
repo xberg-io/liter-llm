@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Cohere: translate `tool_choice` to `REQUIRED` / `NONE` (a named function narrows `tools` to it) and a
+  `json_schema` response format to `json_object` with `json_schema`, instead of forwarding the OpenAI shapes.
+
 ## [3.0.6] - 2026-12-12
 
 ### Changed

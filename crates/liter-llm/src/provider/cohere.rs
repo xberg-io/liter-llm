@@ -112,6 +112,11 @@ impl Provider for CohereProvider {
     /// file-document or audio block, so such a part is a `BadRequest` naming it
     /// rather than being forwarded.
     ///
+    /// Cohere's `tool_choice` takes only `REQUIRED` or `NONE`, and omitting it is `auto`. A
+    /// named function becomes `REQUIRED` with `tools` narrowed to that function; a name that
+    /// is not in `tools` is a `BadRequest`. A `json_schema` response format becomes Cohere's
+    /// `{"type": "json_object", "json_schema": <schema>}`.
+    ///
     /// `top_p` IS range-checked and renamed. Cohere's v2 `/chat` endpoint has no
     /// `top_p` field at all; its nucleus-sampling parameter is named `p` (default
     /// `0.75`, min `0.01`, max `0.99`, verified against Cohere's API reference) — so
@@ -146,6 +151,8 @@ impl Provider for CohereProvider {
                 };
                 obj.insert("stop_sequences".to_owned(), sequences);
             }
+            translate_tool_choice(obj)?;
+            translate_response_format(obj);
         }
         Ok(())
     }
@@ -354,6 +361,60 @@ const MODELS_PAGE_SIZE: u32 = 1000;
 /// indexing-side value, the same default as the Bedrock Cohere embed adapter. A caller
 /// changes it through `extra_body`, whose keys the client merges over the rebuilt body.
 const EMBED_DEFAULT_INPUT_TYPE: &str = "search_document";
+
+/// Translate the OpenAI `tool_choice` to Cohere's `REQUIRED` / `NONE`.
+fn translate_tool_choice(obj: &mut serde_json::Map<String, Value>) -> Result<()> {
+    let Some(choice) = obj.get("tool_choice") else {
+        return Ok(());
+    };
+    let translated = match choice.as_str() {
+        Some("auto") => None,
+        Some("required") => Some("REQUIRED"),
+        Some("none") => Some("NONE"),
+        Some(_) => return Ok(()),
+        None => {
+            let Some(name) = choice
+                .pointer("/function/name")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+            else {
+                return Ok(());
+            };
+            let tools = obj.get_mut("tools").and_then(Value::as_array_mut);
+            let Some(tools) = tools.filter(|tools| {
+                tools
+                    .iter()
+                    .any(|t| t.pointer("/function/name").and_then(Value::as_str) == Some(&name))
+            }) else {
+                return Err(LiterLlmError::BadRequest {
+                    message: format!("Cohere tool_choice names `{name}`, which is not in `tools`"),
+                    status: 400,
+                    upstream: None,
+                });
+            };
+            tools.retain(|t| t.pointer("/function/name").and_then(Value::as_str) == Some(&name));
+            Some("REQUIRED")
+        }
+    };
+    match translated {
+        Some(mode) => obj.insert("tool_choice".to_owned(), Value::String(mode.to_owned())),
+        None => obj.remove("tool_choice"),
+    };
+    Ok(())
+}
+
+/// Translate an OpenAI `json_schema` response format to Cohere's `json_object` with a schema.
+fn translate_response_format(obj: &mut serde_json::Map<String, Value>) {
+    let Some(format) = obj.get_mut("response_format") else {
+        return;
+    };
+    if format.get("type").and_then(Value::as_str) != Some("json_schema") {
+        return;
+    }
+    if let Some(schema) = format.pointer("/json_schema/schema").cloned() {
+        *format = serde_json::json!({"type": "json_object", "json_schema": schema});
+    }
+}
 
 /// Rebuild an OpenAI-style embedding body into Cohere's `POST /v2/embed` body.
 ///
@@ -1045,6 +1106,62 @@ mod tests {
         assert!(body.get("p").is_none());
         assert!(body.get("top_p").is_none());
         assert_eq!(body["model"], "command-r-plus");
+    }
+
+    #[test]
+    fn transform_request_translates_tool_choice_modes() {
+        let provider = CohereProvider;
+        for (given, expected) in [("required", Some("REQUIRED")), ("none", Some("NONE")), ("auto", None)] {
+            let mut body = json!({"model": "m", "messages": [], "tool_choice": given});
+            provider.transform_request(&mut body).expect("transform should succeed");
+            assert_eq!(body.get("tool_choice").and_then(|v| v.as_str()), expected, "{given}");
+        }
+    }
+
+    #[test]
+    fn transform_request_narrows_tools_for_a_named_tool_choice() {
+        let provider = CohereProvider;
+        let tool = |name: &str| json!({"type": "function", "function": {"name": name, "parameters": {}}});
+        let mut body = json!({
+            "model": "m",
+            "messages": [],
+            "tools": [tool("get_weather"), tool("get_time")],
+            "tool_choice": {"type": "function", "function": {"name": "get_time"}}
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["tool_choice"], "REQUIRED");
+        assert_eq!(body["tools"], json!([tool("get_time")]));
+    }
+
+    #[test]
+    fn transform_request_rejects_a_named_tool_choice_without_that_tool() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "m",
+            "messages": [],
+            "tools": [{"type": "function", "function": {"name": "get_weather"}}],
+            "tool_choice": {"type": "function", "function": {"name": "get_time"}}
+        });
+        let err = provider
+            .transform_request(&mut body)
+            .expect_err("unknown tool should be rejected");
+        assert!(matches!(err, crate::error::LiterLlmError::BadRequest { .. }));
+    }
+
+    #[test]
+    fn transform_request_translates_json_schema_response_format() {
+        let provider = CohereProvider;
+        let schema = json!({"type": "object", "properties": {"city": {"type": "string"}}});
+        let mut body = json!({
+            "model": "m",
+            "messages": [],
+            "response_format": {"type": "json_schema", "json_schema": {"name": "city", "schema": schema, "strict": true}}
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(
+            body["response_format"],
+            json!({"type": "json_object", "json_schema": schema})
+        );
     }
 
     /// Build a Cohere v2 `/chat` response body in the real shape (no `choices`
