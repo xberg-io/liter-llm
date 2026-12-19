@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, API version, project, location or region
+  environment variable now counts as unset, so the next variable or the default applies instead of producing an
+  invalid URL.
+
 ## [3.0.6] - 2026-12-12
 
 ### Changed
