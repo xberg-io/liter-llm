@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Token counting uses `tokenizers` 1.0, which downloads through `hf-hub` 1.0 with rustls.
+- Update dependencies in every language package and regenerate the bindings on alef 0.135.24.
 - Ollama: a client without a `base_url` now reads `OLLAMA_API_BASE`, then `OLLAMA_HOST`, before falling back to
   `http://localhost:11434`.
 - Gemini and Vertex AI: the `IMAGE_OTHER` and `NO_IMAGE` finish reasons now report `finish_reason` `other` instead of
@@ -18,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Cohere: translate `tool_choice` to `REQUIRED` / `NONE` (a named function narrows `tools` to it) and a
   `json_schema` response format to `json_object` with `json_schema`, instead of forwarding the OpenAI shapes.
-- Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, API version, project, location or region
-  environment variable now counts as unset, so the next variable or the default applies instead of producing an
+- Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, authority host, API version, project, location or
+  region environment variable now counts as unset, so the next variable or the default applies instead of producing an
   invalid URL.
 - Vertex AI: the `us` and `eu` multi-region locations now use `aiplatform.{location}.rep.googleapis.com` instead of
   `{location}-aiplatform.googleapis.com`.

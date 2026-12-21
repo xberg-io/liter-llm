@@ -22,7 +22,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
-use tokenizers::Tokenizer;
+use tokenizers::{EncodeOptions, Tokenizer};
 
 use crate::error::{LiterLlmError, Result};
 use crate::types::{AssistantContent, AssistantPart, ChatCompletionRequest, ContentPart, Message, UserContent};
@@ -136,7 +136,7 @@ fn load_tokenizer(tokenizer_id: &str) -> Result<Arc<Tokenizer>> {
         }
     }
 
-    Tokenizer::from_pretrained(tokenizer_id, None)
+    tokenizers::from_pretrained(tokenizer_id, None)
         .map(Arc::new)
         .map_err(|e| tokenizer_load_error(tokenizer_id, &e))
 }
@@ -162,12 +162,20 @@ fn tokenizer_load_error(tokenizer_id: &str, error: &dyn std::fmt::Display) -> Li
 /// [`LiterLlmError::BadRequest`] if the text cannot be tokenized.
 pub fn count_tokens(model: &str, text: &str) -> Result<usize> {
     let tokenizer = get_or_load_tokenizer(model)?;
-    let encoding = tokenizer.encode(text, false).map_err(|e| LiterLlmError::BadRequest {
-        message: format!("tokenization failed: {e}"),
-        status: 400,
-        upstream: None,
-    })?;
-    Ok(encoding.get_ids().len())
+    encoded_len(&tokenizer, text)
+}
+
+/// Number of tokens `text` encodes to, without the post-processor's special tokens.
+fn encoded_len(tokenizer: &Tokenizer, text: &str) -> Result<usize> {
+    let encodings = tokenizer
+        .encode(text, &EncodeOptions::no_specials())
+        .wait()
+        .map_err(|e| LiterLlmError::BadRequest {
+            message: format!("tokenization failed: {e}"),
+            status: 400,
+            upstream: None,
+        })?;
+    Ok(encodings.iter().map(|encoding| encoding.len()).sum())
 }
 
 /// Extract the text content from a single [`ContentPart`].
@@ -206,14 +214,7 @@ pub fn count_request_tokens(model: &str, req: &ChatCompletionRequest) -> Result<
     let tokenizer = get_or_load_tokenizer(model)?;
     let mut total = 0usize;
 
-    let encode = |t: &str| -> Result<usize> {
-        let encoding = tokenizer.encode(t, false).map_err(|e| LiterLlmError::BadRequest {
-            message: format!("tokenization failed: {e}"),
-            status: 400,
-            upstream: None,
-        })?;
-        Ok(encoding.get_ids().len())
-    };
+    let encode = |t: &str| encoded_len(&tokenizer, t);
 
     for msg in &req.messages {
         match msg {
@@ -277,7 +278,6 @@ fn assistant_content_token_count(content: &AssistantContent, encode: &impl Fn(&s
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Barrier, mpsc};
     use std::thread;
@@ -309,7 +309,7 @@ mod tests {
     /// Seed the cache for `model` with a deterministic one-token-per-word tokenizer, so tests
     /// run offline. Idempotent: re-seeding writes the same value under the same key.
     fn seed_tokenizer(model: &str) {
-        let tokenizer = Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).expect("tokenizer spec should parse");
+        let tokenizer = tokenizers::from_str(WORD_LEVEL_TOKENIZER_SPEC).expect("tokenizer spec should parse");
         let mut cache = TOKENIZER_CACHE
             .write()
             .expect("tokenizer cache lock should not be poisoned");
@@ -521,7 +521,7 @@ mod tests {
                 loader_entered.wait();
                 loader_release.wait();
             }
-            Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
+            tokenizers::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
         });
 
         let loading = thread::spawn(|| count_tokens("command-r-plus", "alpha beta"));
@@ -559,7 +559,7 @@ mod tests {
         let _loader = LoaderGuard::install(move |_| {
             loader_loads.fetch_add(1, Ordering::SeqCst);
             thread::sleep(Duration::from_millis(50));
-            Tokenizer::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
+            tokenizers::from_str(WORD_LEVEL_TOKENIZER_SPEC).map_err(|e| e.to_string())
         });
 
         let callers: Vec<_> = (0..8)

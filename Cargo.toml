@@ -75,7 +75,7 @@ http = "1"
 httpdate = "1"
 ipnet = "2.12"
 jiff = { version = "1", default-features = false, features = ["std"] }
-jsonschema = "0.65"
+jsonschema = "0.67"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 
 memchr = "2"
@@ -97,7 +97,7 @@ pin-project-lite = "0.2"
 regex = "1"
 # ~keep Async / HTTP: TLS-agnostic base only; each crate adds TLS features target-conditionally.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "multipart", "form"] }
-rmcp = { version = "3.12", default-features = false, features = [
+rmcp = { version = "3.16", default-features = false, features = [
     "base64",
     "server",
     "macros",
@@ -121,7 +121,7 @@ tempfile = "3"
 
 thiserror = "2"
 tikv-jemallocator = { version = "0.8" }
-tokenizers = { version = "0.23", default-features = false, features = ["http", "fancy-regex"] }
+tokenizers = { version = "1.0", features = ["http", "regex"] }
 # ~keep Not "full": it enables tokio's parking_lot feature, whose global wait queue survives fork()
 # ~keep pointing at the parent's dead threads and hangs a forked child's runtime on glibc.
 tokio = { version = "1", features = [
