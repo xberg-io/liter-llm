@@ -107,6 +107,17 @@ fn base_url_global_location_has_no_region_prefix() {
 }
 
 #[test]
+fn base_url_multi_region_locations_use_the_rep_host() {
+    for location in ["us", "eu"] {
+        let p = VertexAiProvider::new("my-proj", location);
+        assert_eq!(
+            p.base_url(),
+            format!("https://aiplatform.{location}.rep.googleapis.com/v1/projects/my-proj/locations/{location}")
+        );
+    }
+}
+
+#[test]
 fn build_url_claude_chat_uses_the_anthropic_publisher() {
     let p = provider();
     assert_eq!(

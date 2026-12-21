@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Vertex AI: the `us` and `eu` multi-region locations now use `aiplatform.{location}.rep.googleapis.com` instead of
+  `{location}-aiplatform.googleapis.com`.
 - Gemini and Vertex AI: the `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `MODEL_ARMOR` finish reasons map to
   `content_filter` instead of `stop`.
 
