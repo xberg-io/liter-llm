@@ -138,9 +138,7 @@ impl BedrockProvider {
     #[must_use]
     pub fn new(region: impl Into<String>) -> Self {
         let region = region.into();
-        let custom_base_url = std::env::var("BEDROCK_BASE_URL")
-            .ok()
-            .filter(|v| !v.is_empty())
+        let custom_base_url = super::non_blank_env("BEDROCK_BASE_URL")
             .map(|v| v.trim_end_matches('/').to_string());
         let base_url = custom_base_url
             .clone()
@@ -148,9 +146,7 @@ impl BedrockProvider {
         let cross_region_prefix = if custom_base_url.is_some() {
             None
         } else {
-            std::env::var("BEDROCK_CROSS_REGION")
-                .ok()
-                .filter(|v| !v.is_empty())
+            super::non_blank_env("BEDROCK_CROSS_REGION")
                 .map(|v| format!("{v}."))
         };
         Self {

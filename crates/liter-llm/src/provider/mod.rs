@@ -8,7 +8,7 @@ use web_time::{SystemTime, UNIX_EPOCH};
 use crate::error::{LiterLlmError, Result};
 
 /// Reads an environment variable, treating an empty or whitespace-only value as unset.
-fn non_blank_env(name: &str) -> Option<String> {
+pub(crate) fn non_blank_env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 

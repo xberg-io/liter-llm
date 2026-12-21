@@ -106,9 +106,9 @@ impl WebIdentityCredentialProvider {
 
         let session_name = std::env::var("AWS_ROLE_SESSION_NAME").unwrap_or_else(|_| DEFAULT_SESSION_NAME.to_owned());
 
-        let region = std::env::var("AWS_REGION")
-            .or_else(|_| std::env::var("AWS_DEFAULT_REGION"))
-            .unwrap_or_else(|_| DEFAULT_REGION.to_owned());
+        let region = crate::provider::non_blank_env("AWS_REGION")
+            .or_else(|| crate::provider::non_blank_env("AWS_DEFAULT_REGION"))
+            .unwrap_or_else(|| DEFAULT_REGION.to_owned());
 
         let mut provider = Self::new(role_arn, token_file, session_name, region);
         if let Some(seconds) = std::env::var("AWS_ROLE_DURATION_SECONDS")

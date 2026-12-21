@@ -191,12 +191,12 @@ impl AzureManagedIdentityCredentialProvider {
     /// set without `IDENTITY_HEADER`, or when the endpoint is not a valid
     /// absolute http(s) URL.
     pub fn from_env() -> Result<Self, LiterLlmError> {
-        let mut provider = match std::env::var("IDENTITY_ENDPOINT") {
-            Ok(endpoint) => {
+        let mut provider = match crate::provider::non_blank_env("IDENTITY_ENDPOINT") {
+            Some(endpoint) => {
                 let header = env_var_required("IDENTITY_HEADER")?;
                 Self::from_identity_endpoint(&endpoint, SecretString::from(header))?
             }
-            Err(_) => Self::new(),
+            None => Self::new(),
         };
         if let Ok(client_id) = std::env::var("AZURE_CLIENT_ID") {
             provider.client_id = Some(client_id);
@@ -446,7 +446,7 @@ impl AzureWorkloadIdentityCredentialProvider {
         let client_id = env_var_required("AZURE_CLIENT_ID")?;
         let token_file = env_var_required("AZURE_FEDERATED_TOKEN_FILE")?;
         let mut provider = Self::new(tenant_id, client_id, token_file);
-        if let Ok(authority_host) = std::env::var("AZURE_AUTHORITY_HOST") {
+        if let Some(authority_host) = crate::provider::non_blank_env("AZURE_AUTHORITY_HOST") {
             provider.authority_host = authority_host;
         }
         if let Ok(scope) = std::env::var("AZURE_AD_SCOPE") {

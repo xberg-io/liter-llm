@@ -131,7 +131,7 @@ impl AzureAdCredentialProvider {
 
         let mut provider = Self::new(tenant_id, client_id, client_secret);
 
-        if let Ok(authority_host) = std::env::var("AZURE_AUTHORITY_HOST") {
+        if let Some(authority_host) = crate::provider::non_blank_env("AZURE_AUTHORITY_HOST") {
             provider.authority_host = authority_host;
         }
         if let Ok(scope) = std::env::var("AZURE_AD_SCOPE") {
