@@ -136,9 +136,18 @@ fn load_tokenizer(tokenizer_id: &str) -> Result<Arc<Tokenizer>> {
         }
     }
 
-    tokenizers::from_pretrained(tokenizer_id, None)
+    download_tokenizer(tokenizer_id)
         .map(Arc::new)
         .map_err(|e| tokenizer_load_error(tokenizer_id, &e))
+}
+
+/// Fetch `tokenizer.json` from the Hub's `main` revision, or its local cache, and load it.
+///
+/// The endpoint, cache directory and token come from `HF_ENDPOINT`, `HF_HOME` and the token file.
+fn download_tokenizer(tokenizer_id: &str) -> std::result::Result<Tokenizer, Box<dyn std::error::Error + Send + Sync>> {
+    let api = hf_hub::api::sync::ApiBuilder::from_env().build()?;
+    let path = api.model(tokenizer_id.to_owned()).get("tokenizer.json")?;
+    tokenizers::from_file(path)
 }
 
 /// A Hub load failure is an environment problem, not a bad request, so callers may retry it.

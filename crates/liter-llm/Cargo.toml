@@ -100,7 +100,7 @@ bedrock-auth = ["native-http"]
 # ~keep part of `bedrock`.
 bedrock-credentials = ["native-http", "bedrock", "bedrock-auth", "tokio/process"]
 
-tokenizer = ["dep:tokenizers"]
+tokenizer = ["dep:hf-hub", "dep:tokenizers"]
 
 full = [
   "native-http",
@@ -161,6 +161,7 @@ futures-core = { workspace = true }
 futures-util = { workspace = true, optional = true }
 gcp_auth = { workspace = true, optional = true }
 hex.workspace = true
+hf-hub = { workspace = true, optional = true }
 http.workspace = true
 httpdate.workspace = true
 ipnet = { workspace = true, optional = true }

@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Token counting uses `tokenizers` 1.0, which downloads through `hf-hub` 1.0 with rustls.
+- Token counting uses `tokenizers` 1.0, downloading `tokenizer.json` through `hf-hub` 0.5.
 - Update dependencies in every language package and regenerate the bindings on alef 0.135.24.
 - Ollama: a client without a `base_url` now reads `OLLAMA_API_BASE`, then `OLLAMA_HOST`, before falling back to
   `http://localhost:11434`.

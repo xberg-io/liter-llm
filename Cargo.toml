@@ -71,6 +71,7 @@ futures-core = "0.3"
 futures-util = "0.3"
 gcp_auth = { version = "0.13", default-features = false, features = ["ring"] }
 hex = "0.4"
+hf-hub = { version = "0.5", default-features = false, features = ["ureq"] }
 http = "1"
 httpdate = "1"
 ipnet = "2.12"
@@ -121,7 +122,9 @@ tempfile = "3"
 
 thiserror = "2"
 tikv-jemallocator = { version = "0.8" }
-tokenizers = { version = "1.0", features = ["http", "regex"] }
+# ~keep No `http` feature: it downloads through hf-hub 1.x, whose hf-xet pulls in sysinfo, which does not
+# ~keep compile for iOS. The download is done with hf-hub 0.5 instead; do not raise it to 1.x until that builds.
+tokenizers = { version = "1.0", features = ["regex"] }
 # ~keep Not "full": it enables tokio's parking_lot feature, whose global wait queue survives fork()
 # ~keep pointing at the parent's dead threads and hangs a forked child's runtime on glibc.
 tokio = { version = "1", features = [
