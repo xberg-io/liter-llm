@@ -160,8 +160,8 @@ impl VertexAiProvider {
     /// [`validate`] will return an error.
     #[must_use]
     pub fn from_env() -> Self {
-        let project = std::env::var("VERTEXAI_PROJECT").unwrap_or_default();
-        let location = std::env::var("VERTEXAI_LOCATION").unwrap_or_else(|_| DEFAULT_LOCATION.to_owned());
+        let project = super::non_blank_env("VERTEXAI_PROJECT").unwrap_or_default();
+        let location = super::non_blank_env("VERTEXAI_LOCATION").unwrap_or_else(|| DEFAULT_LOCATION.to_owned());
         if project.is_empty() {
             return Self {
                 base_url: String::new(),

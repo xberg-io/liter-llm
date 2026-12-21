@@ -54,8 +54,8 @@ impl AzureProvider {
     ///   `2025-02-01-preview`).
     #[must_use]
     pub fn new() -> Self {
-        let base_url = std::env::var("AZURE_OPENAI_ENDPOINT")
-            .or_else(|_| std::env::var("AZURE_ENDPOINT"))
+        let base_url = super::non_blank_env("AZURE_OPENAI_ENDPOINT")
+            .or_else(|| super::non_blank_env("AZURE_ENDPOINT"))
             .unwrap_or_default()
             .trim_end_matches('/')
             .to_owned();
@@ -73,7 +73,7 @@ impl AzureProvider {
     #[must_use]
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_owned();
-        let api_version = std::env::var("AZURE_API_VERSION").unwrap_or_else(|_| "2025-02-01-preview".to_owned());
+        let api_version = super::non_blank_env("AZURE_API_VERSION").unwrap_or_else(|| "2025-02-01-preview".to_owned());
         Self { base_url, api_version }
     }
 }
@@ -787,5 +787,30 @@ mod tests {
             url.starts_with("https://resourceA.cognitiveservices.azure.com/openai/deployments/gpt-5-mini/chat/completions?api-version="),
             "url = {url}"
         );
+    }
+
+    #[test]
+    #[serial_test::serial(env)]
+    fn blank_env_values_count_as_unset() {
+        const VARS: [&str; 3] = ["AZURE_OPENAI_ENDPOINT", "AZURE_ENDPOINT", "AZURE_API_VERSION"];
+        let prior = VARS.map(std::env::var_os);
+        // ~keep SAFETY: env vars are process-global; `#[serial(env)]` keeps other env writers and the DNS test out.
+        unsafe {
+            std::env::set_var("AZURE_OPENAI_ENDPOINT", "");
+            std::env::set_var("AZURE_ENDPOINT", "https://fallback.openai.azure.com/");
+            std::env::set_var("AZURE_API_VERSION", "  ");
+        }
+        let provider = AzureProvider::new();
+        for (name, value) in VARS.into_iter().zip(prior) {
+            // ~keep SAFETY: see above.
+            unsafe {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+        assert_eq!(provider.base_url, "https://fallback.openai.azure.com");
+        assert_eq!(provider.api_version, "2025-02-01-preview");
     }
 }
