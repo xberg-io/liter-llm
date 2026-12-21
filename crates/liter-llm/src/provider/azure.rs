@@ -54,8 +54,8 @@ impl AzureProvider {
     ///   `2025-02-01-preview`).
     #[must_use]
     pub fn new() -> Self {
-        let base_url = std::env::var("AZURE_OPENAI_ENDPOINT")
-            .or_else(|_| std::env::var("AZURE_ENDPOINT"))
+        let base_url = super::non_blank_env("AZURE_OPENAI_ENDPOINT")
+            .or_else(|| super::non_blank_env("AZURE_ENDPOINT"))
             .unwrap_or_default()
             .trim_end_matches('/')
             .to_owned();
@@ -73,7 +73,7 @@ impl AzureProvider {
     #[must_use]
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_owned();
-        let api_version = std::env::var("AZURE_API_VERSION").unwrap_or_else(|_| "2025-02-01-preview".to_owned());
+        let api_version = super::non_blank_env("AZURE_API_VERSION").unwrap_or_else(|| "2025-02-01-preview".to_owned());
         Self { base_url, api_version }
     }
 }
@@ -165,7 +165,7 @@ impl Provider for AzureProvider {
     /// Transform the request body for Azure OpenAI.
     ///
     /// - Removes `model` from the body (Azure routes via URL deployment name).
-    /// - Handles reasoning models (o1, o3, o4, gpt-5): removes `temperature`, `top_p`,
+    /// - Handles reasoning models (o1, o3, o4, gpt-5, gpt-6): removes `temperature`, `top_p`,
     ///   and `stream` (for o1) since Azure rejects them for reasoning models.
     /// - Maps `reasoning_effort` for reasoning models.
     /// - A `tool` result may carry text parts; an image, document or audio part is a
@@ -275,7 +275,10 @@ pub(crate) fn deployment_serves_reasoning_model(model: &str, configured: Option<
 /// before this module made the decision, so a deployment named `o3prod` or `o1preview` keeps
 /// it. Treating those names as reasoning for stripping too keeps one decision for both.
 fn is_reasoning_model_name(model: &str) -> bool {
-    is_o_series_model(model) || is_loose_o_series_name(model) || model.starts_with("gpt-5")
+    is_o_series_model(model)
+        || is_loose_o_series_name(model)
+        || model.starts_with("gpt-5")
+        || model.starts_with("gpt-6")
 }
 
 /// Return `true` when `model` starts with `o` followed by a digit, the shape the client's
@@ -497,6 +500,9 @@ mod tests {
     fn deployment_serves_reasoning_model_detection() {
         assert!(super::deployment_serves_reasoning_model("gpt-5", None));
         assert!(super::deployment_serves_reasoning_model("gpt-5-mini", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6-astra", None));
+        assert!(super::deployment_serves_reasoning_model("gpt-6.1-sol", None));
         assert!(super::deployment_serves_reasoning_model("o1-preview", None));
         assert!(super::deployment_serves_reasoning_model("o3-mini", None));
         assert!(super::deployment_serves_reasoning_model("o4-mini", None));
@@ -551,6 +557,24 @@ mod tests {
             "temperature should be removed for gpt-5"
         );
         assert!(body.get("top_p").is_none(), "top_p should be removed for gpt-5");
+    }
+
+    #[test]
+    fn transform_request_gpt6_removes_temperature_and_top_p() {
+        let provider = make_provider("https://myresource.openai.azure.com", "2024-10-21");
+        let mut body = json!({
+            "model": "gpt-6-astra",
+            "messages": [{"role": "user", "content": "hello"}],
+            "temperature": 0.7,
+            "top_p": 0.9
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature should be removed for gpt-6"
+        );
+        assert!(body.get("top_p").is_none(), "top_p should be removed for gpt-6");
     }
 
     #[test]
@@ -763,5 +787,30 @@ mod tests {
             url.starts_with("https://resourceA.cognitiveservices.azure.com/openai/deployments/gpt-5-mini/chat/completions?api-version="),
             "url = {url}"
         );
+    }
+
+    #[test]
+    #[serial_test::serial(env)]
+    fn blank_env_values_count_as_unset() {
+        const VARS: [&str; 3] = ["AZURE_OPENAI_ENDPOINT", "AZURE_ENDPOINT", "AZURE_API_VERSION"];
+        let prior = VARS.map(std::env::var_os);
+        // ~keep SAFETY: env vars are process-global; `#[serial(env)]` keeps other env writers and the DNS test out.
+        unsafe {
+            std::env::set_var("AZURE_OPENAI_ENDPOINT", "");
+            std::env::set_var("AZURE_ENDPOINT", "https://fallback.openai.azure.com/");
+            std::env::set_var("AZURE_API_VERSION", "  ");
+        }
+        let provider = AzureProvider::new();
+        for (name, value) in VARS.into_iter().zip(prior) {
+            // ~keep SAFETY: see above.
+            unsafe {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+        assert_eq!(provider.base_url, "https://fallback.openai.azure.com");
+        assert_eq!(provider.api_version, "2025-02-01-preview");
     }
 }

@@ -1805,3 +1805,20 @@ fn transform_request_keeps_json_schema_tool_parameters() {
         schema
     );
 }
+
+#[test]
+#[serial(bedrock_env, env)]
+fn blank_env_region_falls_back_to_next_source() {
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env, env)]` keeps other env writers and the DNS test out.
+    unsafe { std::env::set_var("AWS_DEFAULT_REGION", "") };
+    unsafe { std::env::set_var("AWS_REGION", "eu-west-1") };
+    let from_env = BedrockProvider::from_env();
+    let from_config = BedrockProvider::from_config(None, None, None, None, None);
+    unsafe { std::env::set_var("AWS_REGION", "  ") };
+    let both_blank = BedrockProvider::from_env();
+    unsafe { std::env::remove_var("AWS_DEFAULT_REGION") };
+    unsafe { std::env::remove_var("AWS_REGION") };
+    assert_eq!(from_env.region(), "eu-west-1");
+    assert_eq!(from_config.region(), "eu-west-1");
+    assert_eq!(both_blank.region(), DEFAULT_REGION);
+}

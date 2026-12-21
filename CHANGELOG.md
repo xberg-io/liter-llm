@@ -7,10 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Ollama: a client without a `base_url` now reads `OLLAMA_API_BASE`, then `OLLAMA_HOST`, before falling back to
+  `http://localhost:11434`.
+- Gemini and Vertex AI: the `IMAGE_OTHER` and `NO_IMAGE` finish reasons now report `finish_reason` `other` instead of
+  `stop`, so a reply that produced no image no longer looks like a normal completion.
+
 ### Fixed
 
 - Cohere: translate `tool_choice` to `REQUIRED` / `NONE` (a named function narrows `tools` to it) and a
   `json_schema` response format to `json_object` with `json_schema`, instead of forwarding the OpenAI shapes.
+- Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, API version, project, location or region
+  environment variable now counts as unset, so the next variable or the default applies instead of producing an
+  invalid URL.
+- Vertex AI: the `us` and `eu` multi-region locations now use `aiplatform.{location}.rep.googleapis.com` instead of
+  `{location}-aiplatform.googleapis.com`.
+- Gemini and Vertex AI: the `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `MODEL_ARMOR` finish reasons map to
+  `content_filter` instead of `stop`.
 
 ## [3.0.6] - 2026-12-12
 

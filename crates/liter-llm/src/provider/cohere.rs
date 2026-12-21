@@ -363,7 +363,16 @@ const MODELS_PAGE_SIZE: u32 = 1000;
 const EMBED_DEFAULT_INPUT_TYPE: &str = "search_document";
 
 /// Translate the OpenAI `tool_choice` to Cohere's `REQUIRED` / `NONE`.
+///
+/// The client merges `extra_body` over the body afterwards, so a `tool_choice` there leaves the
+/// root one unused, and a `tools` there is the list a named function has to narrow.
 fn translate_tool_choice(obj: &mut serde_json::Map<String, Value>) -> Result<()> {
+    let overridden = |obj: &serde_json::Map<String, Value>, key: &str| {
+        obj.get("extra_body").is_some_and(|extra| extra.get(key).is_some())
+    };
+    if overridden(obj, "tool_choice") {
+        return Ok(());
+    }
     let Some(choice) = obj.get("tool_choice") else {
         return Ok(());
     };
@@ -380,7 +389,14 @@ fn translate_tool_choice(obj: &mut serde_json::Map<String, Value>) -> Result<()>
             else {
                 return Ok(());
             };
-            let tools = obj.get_mut("tools").and_then(Value::as_array_mut);
+            let holder = if overridden(obj, "tools") {
+                obj.get_mut("extra_body").and_then(Value::as_object_mut)
+            } else {
+                Some(&mut *obj)
+            };
+            let tools = holder
+                .and_then(|map| map.get_mut("tools"))
+                .and_then(Value::as_array_mut);
             let Some(tools) = tools.filter(|tools| {
                 tools
                     .iter()
@@ -1162,6 +1178,38 @@ mod tests {
             body["response_format"],
             json!({"type": "json_object", "json_schema": schema})
         );
+    }
+
+    #[test]
+    fn transform_request_leaves_a_tool_choice_that_extra_body_overrides() {
+        let provider = CohereProvider;
+        let mut body = json!({
+            "model": "m",
+            "messages": [],
+            "tools": [{"type": "function", "function": {"name": "get_weather"}}],
+            "tool_choice": {"type": "function", "function": {"name": "get_time"}},
+            "extra_body": {"tool_choice": "NONE"}
+        });
+        provider
+            .transform_request(&mut body)
+            .expect("the unused root choice is not validated");
+        assert_eq!(body["tools"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn transform_request_narrows_the_tools_extra_body_sends() {
+        let provider = CohereProvider;
+        let tool = |name: &str| json!({"type": "function", "function": {"name": name}});
+        let mut body = json!({
+            "model": "m",
+            "messages": [],
+            "tools": [tool("get_time")],
+            "tool_choice": {"type": "function", "function": {"name": "get_time"}},
+            "extra_body": {"tools": [tool("get_weather"), tool("get_time")]}
+        });
+        provider.transform_request(&mut body).expect("transform should succeed");
+        assert_eq!(body["extra_body"]["tools"], json!([tool("get_time")]));
+        assert_eq!(body["tool_choice"], "REQUIRED");
     }
 
     /// Build a Cohere v2 `/chat` response body in the real shape (no `choices`

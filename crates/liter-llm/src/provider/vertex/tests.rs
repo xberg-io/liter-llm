@@ -107,6 +107,17 @@ fn base_url_global_location_has_no_region_prefix() {
 }
 
 #[test]
+fn base_url_multi_region_locations_use_the_rep_host() {
+    for location in ["us", "eu"] {
+        let p = VertexAiProvider::new("my-proj", location);
+        assert_eq!(
+            p.base_url(),
+            format!("https://aiplatform.{location}.rep.googleapis.com/v1/projects/my-proj/locations/{location}")
+        );
+    }
+}
+
+#[test]
 fn build_url_claude_chat_uses_the_anthropic_publisher() {
     let p = provider();
     assert_eq!(
@@ -1362,4 +1373,47 @@ fn transform_request_rejects_a_recursive_tool_parameters_ref() {
         message.contains("$defs/Node"),
         "the error names the reference: {message}"
     );
+}
+
+#[test]
+#[serial_test::serial(env)]
+fn from_env_treats_blank_values_as_unset() {
+    const VARS: [&str; 2] = ["VERTEXAI_PROJECT", "VERTEXAI_LOCATION"];
+    let prior = VARS.map(std::env::var_os);
+    // ~keep SAFETY: env vars are process-global; `#[serial(env)]` keeps other env writers and the DNS test out.
+    unsafe {
+        std::env::set_var("VERTEXAI_PROJECT", "test-project");
+        std::env::set_var("VERTEXAI_LOCATION", "");
+    }
+    let blank_location = VertexAiProvider::from_env();
+    // ~keep SAFETY: see above.
+    unsafe { std::env::set_var("VERTEXAI_PROJECT", "  ") };
+    let blank_project = VertexAiProvider::from_env();
+    for (name, value) in VARS.into_iter().zip(prior) {
+        // ~keep SAFETY: see above.
+        unsafe {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
+    }
+    assert_eq!(blank_location.base_url(), provider().base_url());
+    assert_eq!(blank_project.base_url(), "");
+}
+
+#[test]
+fn gemini_stream_reports_a_reply_without_an_image_as_other() {
+    for reason in ["IMAGE_OTHER", "NO_IMAGE"] {
+        let event = format!(r#"{{"candidates":[{{"content":{{"parts":[]}},"finishReason":"{reason}"}}]}}"#);
+        let chunk = provider()
+            .parse_stream_event(&event)
+            .expect("event should parse")
+            .expect("event should yield a chunk");
+        assert_eq!(
+            chunk.choices[0].finish_reason,
+            Some(crate::types::FinishReason::Other),
+            "{reason}"
+        );
+    }
 }

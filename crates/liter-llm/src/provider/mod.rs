@@ -7,6 +7,11 @@ use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::error::{LiterLlmError, Result};
 
+/// Reads an environment variable, treating an empty or whitespace-only value as unset.
+fn non_blank_env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+}
+
 /// Return the current Unix epoch timestamp in seconds.
 ///
 /// Used by provider transformers to populate the `created` field in
@@ -1718,7 +1723,7 @@ pub(crate) fn detect_builtin_provider(model: &str) -> Option<Box<dyn Provider>> 
     }
 
     if ollama::OllamaProvider::owns(model) {
-        return Some(Box::new(ollama::OllamaProvider::default()));
+        return Some(Box::new(ollama::OllamaProvider::from_env()));
     }
 
     if model.starts_with("voyage/") {

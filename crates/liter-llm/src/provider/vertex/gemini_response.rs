@@ -323,7 +323,16 @@ fn gemini_finish_reason(finish_reason_raw: &str, has_tool_calls: bool) -> &'stat
         "STOP" if has_tool_calls => "tool_calls",
         "STOP" => "stop",
         "MAX_TOKENS" => "length",
-        "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" | "IMAGE_SAFETY" => "content_filter",
+        "SAFETY"
+        | "RECITATION"
+        | "BLOCKLIST"
+        | "PROHIBITED_CONTENT"
+        | "SPII"
+        | "IMAGE_SAFETY"
+        | "IMAGE_PROHIBITED_CONTENT"
+        | "IMAGE_RECITATION"
+        | "MODEL_ARMOR" => "content_filter",
+        "IMAGE_OTHER" | "NO_IMAGE" => "other",
         "LANGUAGE" | "OTHER" => "stop",
         "TOOL_CODE" | "FUNCTION_CALL" => "tool_calls",
         _ => "stop",

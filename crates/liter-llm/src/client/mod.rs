@@ -330,6 +330,31 @@ fn finish_gemini_tool_stream(chunk: &mut ChatCompletionChunk, tool_call_seen: &m
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn anthropic_content_block_stop_index(data: &str) -> Option<u32> {
+    let event: serde_json::Value = serde_json::from_str(data).ok()?;
+    if event.get("type").and_then(serde_json::Value::as_str) != Some("content_block_stop") {
+        return None;
+    }
+    Some(
+        event
+            .get("index")
+            .and_then(serde_json::Value::as_u64)
+            .map_or(0, |index| u32::try_from(index).unwrap_or(u32::MAX)),
+    )
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn bedrock_content_block_stop_index(payload: &str) -> Option<u32> {
+    let event: serde_json::Value = serde_json::from_str(payload).ok()?;
+    Some(
+        event
+            .get("contentBlockIndex")
+            .and_then(serde_json::Value::as_u64)
+            .map_or(0, |index| u32::try_from(index).unwrap_or(u32::MAX)),
+    )
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn parse_chat_stream_event(
     provider: &dyn Provider,
     state: &std::sync::Mutex<ChatStreamState>,
@@ -337,7 +362,19 @@ fn parse_chat_stream_event(
 ) -> Result<Option<ChatCompletionChunk>> {
     let mut chunk = match provider.parse_stream_event(data)? {
         Some(chunk) => chunk,
-        None => return Ok(None),
+        None => {
+            if matches!(provider.name(), "anthropic" | "vertex_ai") {
+                let mut state = state.lock().map_err(|_| LiterLlmError::InternalError {
+                    message: "chat stream state lock poisoned".into(),
+                })?;
+                if provider.stream_is_anthropic(&state.model)
+                    && let Some(block_index) = anthropic_content_block_stop_index(data)
+                {
+                    return Ok(state.tool_calls.finish_block(block_index));
+                }
+            }
+            return Ok(None);
+        }
     };
     if provider.stream_tool_call_indexes_restart() {
         let mut state = state.lock().map_err(|_| LiterLlmError::InternalError {
@@ -395,6 +432,17 @@ fn eventstream_reader(
     let renumbers = provider.numbers_eventstream_tool_calls_by_block();
     move |event_type: &str, payload: &str| {
         let Some(mut chunk) = provider.parse_eventstream_event(event_type, payload)? else {
+            if renumbers
+                && event_type == "contentBlockStop"
+                && let Some(block_index) = bedrock_content_block_stop_index(payload)
+            {
+                return Ok(tool_calls
+                    .lock()
+                    .map_err(|_| LiterLlmError::InternalError {
+                        message: "chat stream state lock poisoned".into(),
+                    })?
+                    .finish_block(block_index));
+            }
             return Ok(None);
         };
         if renumbers {
@@ -2037,6 +2085,7 @@ fn model_uses_max_completion_tokens(provider: &dyn Provider, model: &str, reason
     }
     crate::cost::model_info(model).is_some_and(|info| info.supports_reasoning == Some(true))
         || model.starts_with("gpt-5")
+        || model.starts_with("gpt-6")
         || model
             .strip_prefix('o')
             .and_then(|suffix| suffix.chars().next())
@@ -5987,6 +6036,29 @@ mod build_provider_tests {
     }
 
     #[test]
+    fn azure_gpt6_deployment_gets_rewrite_and_stripping() {
+        let client = azure_client("gpt-6-astra", None);
+        let body = prepared_azure_body(&client, "gpt-6-astra");
+
+        assert_eq!(
+            body["max_completion_tokens"], 512,
+            "a gpt-6 deployment must use max_completion_tokens, body = {body}"
+        );
+        assert!(
+            body.get("max_tokens").is_none(),
+            "max_tokens must be rewritten, body = {body}"
+        );
+        assert!(
+            body.get("temperature").is_none(),
+            "temperature must be stripped for gpt-6, body = {body}"
+        );
+        assert!(
+            body.get("top_p").is_none(),
+            "top_p must be stripped for gpt-6, body = {body}"
+        );
+    }
+
+    #[test]
     fn azure_o_series_deployment_names_keep_default_behaviour() {
         for deployment in ["o1-preview", "o3-mini", "o4-mini"] {
             let client = azure_client(deployment, None);
@@ -6205,6 +6277,28 @@ mod build_provider_tests {
         assert_eq!(indexes, [0, 0, 0]);
     }
 
+    #[test]
+    fn anthropic_stream_emits_empty_object_for_parameterless_tool_call() {
+        let events = vec![
+            r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_no_delta","name":"get_time","input":{}}}"#.to_owned(),
+            r#"{"type":"content_block_stop","index":0}"#.to_owned(),
+            r#"{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_empty_delta","name":"ping","input":{}}}"#.to_owned(),
+            r#"{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}"#.to_owned(),
+            r#"{"type":"content_block_stop","index":1}"#.to_owned(),
+        ];
+        let calls = anthropic_stream_tool_calls(&events);
+        assert_eq!(
+            calls,
+            [
+                (0, Some("toolu_no_delta".to_owned()), None),
+                (0, None, Some("{}".to_owned())),
+                (1, Some("toolu_empty_delta".to_owned()), None),
+                (1, None, Some(String::new())),
+                (1, None, Some("{}".to_owned())),
+            ]
+        );
+    }
+
     /// The index counts tool calls, not blocks: the second call is 1 where its block is 2.
     #[test]
     fn anthropic_stream_numbers_two_tool_calls_after_text_from_zero() {
@@ -6311,6 +6405,34 @@ mod build_provider_tests {
             }
         }
         assert_eq!(indexes, [0, 0, 1, 1]);
+    }
+
+    #[test]
+    fn bedrock_stream_emits_empty_object_for_parameterless_tool_call() {
+        let reader = eventstream_reader(Arc::new(bedrock_test_provider()));
+        let events = [
+            (
+                "contentBlockStart",
+                r#"{"contentBlockIndex":0,"start":{"toolUse":{"toolUseId":"tooluse_1","name":"get_time"}}}"#,
+            ),
+            (
+                "contentBlockDelta",
+                r#"{"contentBlockIndex":0,"delta":{"toolUse":{"input":""}}}"#,
+            ),
+            ("contentBlockStop", r#"{"contentBlockIndex":0}"#),
+        ];
+        let mut args = String::new();
+        for (event_type, payload) in events {
+            let chunk = reader(event_type, payload).expect("event");
+            for choice in chunk.iter().flat_map(|chunk| &chunk.choices) {
+                for call in choice.delta.tool_calls.iter().flatten() {
+                    if let Some(a) = call.function.as_ref().and_then(|f| f.arguments.as_deref()) {
+                        args.push_str(a);
+                    }
+                }
+            }
+        }
+        assert_eq!(args, "{}");
     }
 
     fn bedrock_tool_call_start(block: u32, id: &str) -> String {
