@@ -112,6 +112,9 @@ fn transform_response_finish_reason_mapping() {
         ("IMAGE_SAFETY", "content_filter"),
         ("IMAGE_PROHIBITED_CONTENT", "content_filter"),
         ("IMAGE_RECITATION", "content_filter"),
+        ("MODEL_ARMOR", "content_filter"),
+        ("IMAGE_OTHER", "other"),
+        ("NO_IMAGE", "other"),
         ("UNKNOWN_FUTURE_REASON", "stop"),
     ] {
         let mut body = json!({

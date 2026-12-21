@@ -1363,3 +1363,19 @@ fn transform_request_rejects_a_recursive_tool_parameters_ref() {
         "the error names the reference: {message}"
     );
 }
+
+#[test]
+fn gemini_stream_reports_a_reply_without_an_image_as_other() {
+    for reason in ["IMAGE_OTHER", "NO_IMAGE"] {
+        let event = format!(r#"{{"candidates":[{{"content":{{"parts":[]}},"finishReason":"{reason}"}}]}}"#);
+        let chunk = provider()
+            .parse_stream_event(&event)
+            .expect("event should parse")
+            .expect("event should yield a chunk");
+        assert_eq!(
+            chunk.choices[0].finish_reason,
+            Some(crate::types::FinishReason::Other),
+            "{reason}"
+        );
+    }
+}

@@ -330,7 +330,9 @@ fn gemini_finish_reason(finish_reason_raw: &str, has_tool_calls: bool) -> &'stat
         | "SPII"
         | "IMAGE_SAFETY"
         | "IMAGE_PROHIBITED_CONTENT"
-        | "IMAGE_RECITATION" => "content_filter",
+        | "IMAGE_RECITATION"
+        | "MODEL_ARMOR" => "content_filter",
+        "IMAGE_OTHER" | "NO_IMAGE" => "other",
         "LANGUAGE" | "OTHER" => "stop",
         "TOOL_CODE" | "FUNCTION_CALL" => "tool_calls",
         _ => "stop",
