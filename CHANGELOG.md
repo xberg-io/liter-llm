@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.7] - 2026-12-21
+
 ### Changed
 
 - Token counting uses `tokenizers` 1.0, which downloads through `hf-hub` 1.0 with rustls.

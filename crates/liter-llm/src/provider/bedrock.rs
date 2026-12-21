@@ -138,16 +138,14 @@ impl BedrockProvider {
     #[must_use]
     pub fn new(region: impl Into<String>) -> Self {
         let region = region.into();
-        let custom_base_url = super::non_blank_env("BEDROCK_BASE_URL")
-            .map(|v| v.trim_end_matches('/').to_string());
+        let custom_base_url = super::non_blank_env("BEDROCK_BASE_URL").map(|v| v.trim_end_matches('/').to_string());
         let base_url = custom_base_url
             .clone()
             .unwrap_or_else(|| runtime_url_for_region(&region));
         let cross_region_prefix = if custom_base_url.is_some() {
             None
         } else {
-            super::non_blank_env("BEDROCK_CROSS_REGION")
-                .map(|v| format!("{v}."))
+            super::non_blank_env("BEDROCK_CROSS_REGION").map(|v| format!("{v}."))
         };
         Self {
             region,

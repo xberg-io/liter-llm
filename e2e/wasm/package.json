@@ -1,8 +1,8 @@
 {
   "devDependencies": {
     "@xberg-io/liter-llm-wasm": "link:../../crates/liter-llm-wasm/pkg/nodejs",
-    "rollup": "^5.1.0",
-    "vitest": "^5.1.2"
+    "rollup": "^4.64.6",
+    "vitest": "^5.0.4"
   },
   "engines": {
     "node": ">= 22"

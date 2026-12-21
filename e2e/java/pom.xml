@@ -31,9 +31,9 @@
         <dependency>
             <groupId>io.xberg.literllm</groupId>
             <artifactId>liter-llm</artifactId>
-            <version>3.0.6</version>
+            <version>3.0.7</version>
             <scope>system</scope>
-            <systemPath>${project.basedir}/../../packages/java/target/liter-llm-3.0.6.jar</systemPath>
+            <systemPath>${project.basedir}/../../packages/java/target/liter-llm-3.0.7.jar</systemPath>
         </dependency>
 
         <dependency>
