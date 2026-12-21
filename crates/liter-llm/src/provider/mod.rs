@@ -1734,6 +1734,11 @@ pub(crate) fn detect_builtin_provider(model: &str) -> Option<Box<dyn Provider>> 
         return Some(Box::new(github_copilot::GithubCopilotProvider::from_env()));
     }
 
+    detect_registry_provider(model)
+}
+
+/// Detect the registry-configured provider that serves a model name.
+fn detect_registry_provider(model: &str) -> Option<Box<dyn Provider>> {
     let reg = match REGISTRY.as_ref() {
         Ok(r) => r,
         Err(_) => return None,

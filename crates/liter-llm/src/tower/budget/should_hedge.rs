@@ -1,6 +1,6 @@
 //! Pre-flight headroom check a hedge policy uses to suppress extra attempts.
 
-use super::{BudgetLedger, CostCheckContext};
+use super::{BudgetLedger, BudgetSnapshot, CostCheckContext};
 
 /// Advise the hedge layer wiring whether to issue a speculative duplicate
 /// request for the given pre-flight context.
@@ -68,6 +68,15 @@ pub fn should_hedge<L: BudgetLedger>(
         }
     }
 
+    key_and_tenant_have_headroom(&snap, ctx, has_headroom)
+}
+
+/// Check the API-key and tenant dimensions, including a request's own budget cap.
+fn key_and_tenant_have_headroom(
+    snap: &BudgetSnapshot,
+    ctx: &CostCheckContext<'_>,
+    has_headroom: impl Fn(f64, f64) -> bool,
+) -> bool {
     let tenant_configured = ctx
         .tenant_id
         .and_then(|tenant| snap.limits_per_tenant.get(tenant).copied());

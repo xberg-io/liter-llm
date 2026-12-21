@@ -26,7 +26,7 @@ fi
 
 # An immutable ref only. A branch name would make `--check` compare against whatever that branch
 # points at today, which is the opposite of a drift gate. ~keep
-if ! printf '%s' "$ref" | grep -qE '^(v[0-9]+(\.[0-9]+){2}|[0-9a-f]{40})$'; then
+if ! grep -qE '^(v[0-9]+(\.[0-9]+){2}|[0-9a-f]{40})$' <<<"$ref"; then
   echo "BATS_LIB_REF must be a vX.Y.Z tag or a full 40-character commit sha, not '${ref}'." >&2
   exit 1
 fi

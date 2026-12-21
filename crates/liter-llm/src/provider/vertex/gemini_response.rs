@@ -51,18 +51,7 @@ pub(crate) fn transform_gemini_response(body: &mut Value) -> Result<()> {
 
     let response_id = body.get("responseId").cloned().unwrap_or_else(|| json!("gemini-resp"));
 
-    let content_value = collected.content_value();
-
-    let mut message = json!({"role": "assistant", "content": content_value});
-    if !tool_calls.is_empty() {
-        message["tool_calls"] = json!(tool_calls);
-    }
-    if let Some(reasoning) = collected.reasoning_text {
-        message["reasoning_content"] = json!(reasoning);
-    }
-    if let Some(signatures) = thought_signatures_from_parts(&parts) {
-        message["thought_signatures"] = json!(signatures);
-    }
+    let message = assistant_message(collected, tool_calls, &parts);
 
     let grounding_metadata = candidate.as_ref().and_then(|c| c.get("groundingMetadata")).cloned();
 
@@ -96,6 +85,23 @@ pub(crate) fn transform_gemini_response(body: &mut Value) -> Result<()> {
     *body = result;
 
     Ok(())
+}
+
+/// The OpenAI assistant message for the parts of a candidate.
+fn assistant_message(collected: CollectedParts, tool_calls: Vec<Value>, parts: &[Value]) -> Value {
+    let content_value = collected.content_value();
+
+    let mut message = json!({"role": "assistant", "content": content_value});
+    if !tool_calls.is_empty() {
+        message["tool_calls"] = json!(tool_calls);
+    }
+    if let Some(reasoning) = collected.reasoning_text {
+        message["reasoning_content"] = json!(reasoning);
+    }
+    if let Some(signatures) = thought_signatures_from_parts(parts) {
+        message["thought_signatures"] = json!(signatures);
+    }
+    message
 }
 
 /// Normalize the non-chat response shapes this endpoint also carries: Vertex

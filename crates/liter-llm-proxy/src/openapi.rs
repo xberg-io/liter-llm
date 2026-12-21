@@ -144,6 +144,30 @@ mod tests {
         }
     }
 
+    /// The refs that do not name a schema in `components.schemas`.
+    fn unresolved_refs(refs: &[String], schemas: &serde_json::Map<String, Value>) -> BTreeSet<String> {
+        let schema_names: HashSet<&str> = schemas.keys().map(String::as_str).collect();
+
+        let mut unresolved: BTreeSet<String> = BTreeSet::new();
+        for r in refs {
+            match r.strip_prefix("#/components/schemas/") {
+                Some(name) if schema_names.contains(name) => {}
+                Some(_) => {
+                    unresolved.insert(r.clone());
+                }
+                None => {
+                    // ~keep `components()` on `ApiDoc` only ever registers
+                    // ~keep `schemas(...)` (no `responses`/`parameters`/`headers`),
+                    // ~keep so there is nothing else in this document for a $ref to
+                    // ~keep legitimately point at. Surface any other shape rather
+                    // ~keep than silently skipping it.
+                    unresolved.insert(format!("{r} (not a #/components/schemas/... ref)"));
+                }
+            }
+        }
+        unresolved
+    }
+
     /// Every `$ref` emitted anywhere in the served OpenAPI document must resolve
     /// to a schema actually registered in `components.schemas`.
     ///
@@ -204,25 +228,7 @@ mod tests {
             refs.len()
         );
 
-        let schema_names: HashSet<&str> = schemas.keys().map(String::as_str).collect();
-
-        let mut unresolved: BTreeSet<String> = BTreeSet::new();
-        for r in &refs {
-            match r.strip_prefix("#/components/schemas/") {
-                Some(name) if schema_names.contains(name) => {}
-                Some(_) => {
-                    unresolved.insert(r.clone());
-                }
-                None => {
-                    // ~keep `components()` on `ApiDoc` only ever registers
-                    // ~keep `schemas(...)` (no `responses`/`parameters`/`headers`),
-                    // ~keep so there is nothing else in this document for a $ref to
-                    // ~keep legitimately point at. Surface any other shape rather
-                    // ~keep than silently skipping it.
-                    unresolved.insert(format!("{r} (not a #/components/schemas/... ref)"));
-                }
-            }
-        }
+        let unresolved = unresolved_refs(&refs, schemas);
 
         assert!(
             unresolved.is_empty(),

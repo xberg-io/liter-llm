@@ -791,26 +791,10 @@ impl SigV4Credentials<'_> {
     }
 }
 
-/// Compute AWS SigV4 signing headers using the `aws-sigv4` crate.
-///
-/// When environment fallback is enabled, an absent explicit credential uses:
-/// - `access_key_id` -> `AWS_ACCESS_KEY_ID` (required)
-/// - `secret_access_key` -> `AWS_SECRET_ACCESS_KEY` (required)
-/// - `session_token` -> `AWS_SESSION_TOKEN` (optional, for temporary credentials)
-///
-/// Returns a vector of `(header-name, header-value)` pairs to inject into the
-/// outgoing HTTP request.
+/// Resolve the access key, secret key and optional session token to sign with.
 #[cfg(feature = "bedrock")]
-fn sigv4_sign(
-    method: &str,
-    url: &str,
-    body: &[u8],
-    region: &str,
-    credentials: SigV4Credentials<'_>,
-) -> Result<Vec<(String, String)>> {
+fn signing_credentials(credentials: &SigV4Credentials<'_>) -> Result<aws_credential_types::Credentials> {
     use aws_credential_types::Credentials;
-    use aws_sigv4::http_request::{SignableBody, SignableRequest, SigningSettings, sign};
-    use aws_sigv4::sign::v4::SigningParams;
 
     let access_key = credentials
         .resolve(credentials.access_key_id, "AWS_ACCESS_KEY_ID")
@@ -832,9 +816,30 @@ fn sigv4_sign(
         })?;
     let session_token = credentials.resolve(credentials.session_token, "AWS_SESSION_TOKEN");
 
-    let credentials = Credentials::new(access_key, secret_key, session_token, None, "env");
+    Ok(Credentials::new(access_key, secret_key, session_token, None, "env"))
+}
 
-    let identity = credentials.into();
+/// Compute AWS SigV4 signing headers using the `aws-sigv4` crate.
+///
+/// When environment fallback is enabled, an absent explicit credential uses:
+/// - `access_key_id` -> `AWS_ACCESS_KEY_ID` (required)
+/// - `secret_access_key` -> `AWS_SECRET_ACCESS_KEY` (required)
+/// - `session_token` -> `AWS_SESSION_TOKEN` (optional, for temporary credentials)
+///
+/// Returns a vector of `(header-name, header-value)` pairs to inject into the
+/// outgoing HTTP request.
+#[cfg(feature = "bedrock")]
+fn sigv4_sign(
+    method: &str,
+    url: &str,
+    body: &[u8],
+    region: &str,
+    credentials: SigV4Credentials<'_>,
+) -> Result<Vec<(String, String)>> {
+    use aws_sigv4::http_request::{SignableBody, SignableRequest, SigningSettings, sign};
+    use aws_sigv4::sign::v4::SigningParams;
+
+    let identity = signing_credentials(&credentials)?.into();
 
     let signing_settings = SigningSettings::default();
     let now = std::time::SystemTime::now();
@@ -879,6 +884,8 @@ fn sigv4_sign(
     Ok(signed_headers)
 }
 
+#[cfg(test)]
+mod embed_tests;
 #[cfg(test)]
 mod provider_tests;
 #[cfg(test)]

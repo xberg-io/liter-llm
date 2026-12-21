@@ -50,19 +50,7 @@ pub(super) fn transform_response(body: &mut Value) -> Result<()> {
         message["citations"] = json!(citations);
     }
 
-    // ~keep Anthropic requires thinking blocks back unchanged, signature included, at their
-    // ~keep position in the turn; `reasoning_content` above cannot carry either.
-    let thinking_blocks = content_blocks.as_deref().map(thinking_blocks).unwrap_or_default();
-    if !thinking_blocks.is_empty() {
-        message["thinking_blocks"] = json!(thinking_blocks);
-    }
-
-    // ~keep Hosted tools run on Anthropic's side, so their blocks must go back verbatim: a
-    // ~keep rebuilt `tool_use` for them would have no matching result (#535).
-    let server_tool_blocks = content_blocks.as_deref().map(server_tool_blocks).unwrap_or_default();
-    if !server_tool_blocks.is_empty() {
-        message["server_tool_blocks"] = json!(server_tool_blocks);
-    }
+    attach_replay_blocks(&mut message, content_blocks.as_deref());
 
     *body = json!({
         "id": id,
@@ -87,6 +75,23 @@ pub(super) fn transform_response(body: &mut Value) -> Result<()> {
     });
 
     Ok(())
+}
+
+/// Attach the content blocks a later request has to send back to Anthropic.
+fn attach_replay_blocks(message: &mut Value, content_blocks: Option<&[Value]>) {
+    // ~keep Anthropic requires thinking blocks back unchanged, signature included, at their
+    // ~keep position in the turn; `reasoning_content` above cannot carry either.
+    let thinking_blocks = content_blocks.map(thinking_blocks).unwrap_or_default();
+    if !thinking_blocks.is_empty() {
+        message["thinking_blocks"] = json!(thinking_blocks);
+    }
+
+    // ~keep Hosted tools run on Anthropic's side, so their blocks must go back verbatim: a
+    // ~keep rebuilt `tool_use` for them would have no matching result (#535).
+    let server_tool_blocks = content_blocks.map(server_tool_blocks).unwrap_or_default();
+    if !server_tool_blocks.is_empty() {
+        message["server_tool_blocks"] = json!(server_tool_blocks);
+    }
 }
 
 /// The thinking blocks of a turn, each with its position: its block index, and the text

@@ -402,26 +402,17 @@ where
         return primary.call(req).await;
     }
 
-    let mut join_set: tokio::task::JoinSet<(u32, CacheState, Arc<AttemptDispatch>, Result<LlmResponse>)> =
-        tokio::task::JoinSet::new();
+    let mut join_set = tokio::task::JoinSet::new();
     // ~keep Only a lost race settles; a cancelled top-level call lets the budget layer release.
     let race_won = Arc::new(AtomicBool::new(false));
 
-    {
-        let req_clone = req.clone();
-        let policy = Arc::clone(&policy);
-        // ~keep The scope carries this attempt's dispatch state to the budget layer, so a
-        // ~keep cancellation during budget preflight or a cache lookup is not charged.
-        let dispatch = attempt_dispatch(Arc::clone(&race_won));
-        dispatch.set_policy_estimate(policy.estimated_cost_usd());
-        let dispatch_for_result = Arc::clone(&dispatch);
-        join_set.spawn(scope_attempt(dispatch, async move {
-            let settlement = AttemptSettlement::armed(policy, 1, req_clone.clone(), Arc::clone(&dispatch_for_result));
-            let (cache, result) = run_with_cache_state(async move { primary.call(req_clone).await }).await;
-            settlement.disarm();
-            (1u32, cache, dispatch_for_result, result)
-        }));
-    }
+    spawn_primary_attempt(
+        &mut join_set,
+        primary,
+        req.clone(),
+        Arc::clone(&policy),
+        Arc::clone(&race_won),
+    );
 
     // ~keep Later hedge attempts must call ready() so concurrency and buffer permits are respected.
     for attempt in 2..=max_attempts {
@@ -453,6 +444,31 @@ where
     }
 
     first_success(join_set, &race_won).await
+}
+
+/// Spawn attempt #1 on the instance that already reported readiness.
+fn spawn_primary_attempt<S, P>(
+    join_set: &mut tokio::task::JoinSet<(u32, CacheState, Arc<AttemptDispatch>, Result<LlmResponse>)>,
+    mut primary: S,
+    req: LlmRequest,
+    policy: Arc<P>,
+    race_won: Arc<AtomicBool>,
+) where
+    S: Service<LlmRequest, Response = LlmResponse, Error = LiterLlmError> + Send + 'static,
+    S::Future: Send + 'static,
+    P: HedgePolicy + 'static,
+{
+    // ~keep The scope carries this attempt's dispatch state to the budget layer, so a
+    // ~keep cancellation during budget preflight or a cache lookup is not charged.
+    let dispatch = attempt_dispatch(race_won);
+    dispatch.set_policy_estimate(policy.estimated_cost_usd());
+    let dispatch_for_result = Arc::clone(&dispatch);
+    join_set.spawn(scope_attempt(dispatch, async move {
+        let settlement = AttemptSettlement::armed(policy, 1, req.clone(), Arc::clone(&dispatch_for_result));
+        let (cache, result) = run_with_cache_state(async move { primary.call(req).await }).await;
+        settlement.disarm();
+        (1u32, cache, dispatch_for_result, result)
+    }));
 }
 
 async fn run_hedged_attempt<S, P>(

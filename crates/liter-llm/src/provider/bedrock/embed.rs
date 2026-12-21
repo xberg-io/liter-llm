@@ -1,6 +1,6 @@
 //! Bedrock `InvokeModel` embedding request / response translation (Titan, Cohere).
 
-use crate::error::Result;
+use crate::error::{LiterLlmError, Result};
 
 /// `input_type` sent for Bedrock Cohere embed models when the caller sets none.
 ///
@@ -32,42 +32,14 @@ const COHERE_EMBED_DEFAULT_INPUT_TYPE: &str = "search_document";
 /// ~keep therefore rejected with a `BadRequest` rather than truncated, since one
 /// ~keep vector for an N-element batch would silently misalign `data[]` with `input[]`.
 pub(super) fn transform_bedrock_embed_request(body: &mut serde_json::Value) -> Result<()> {
-    use crate::error::LiterLlmError;
     use serde_json::json;
 
     let model = body.get("model").and_then(|m| m.as_str()).unwrap_or("").to_owned();
 
-    let input = body.get("input").cloned().unwrap_or_default();
-    let texts: Vec<String> = match &input {
-        serde_json::Value::String(s) => vec![s.clone()],
-        serde_json::Value::Array(arr) if arr.iter().all(serde_json::Value::is_string) => {
-            arr.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect()
-        }
-        _ => {
-            return Err(LiterLlmError::BadRequest {
-                message: "Bedrock embedding adapters support text input only; use a multimodal-compatible custom provider for image embeddings".into(),
-                status: 400,
-            upstream: None,});
-        }
-    };
+    let texts = embed_input_texts(body)?;
 
     if model.starts_with("amazon.titan-embed") {
-        // ~keep Reject rather than truncate. OpenAI's contract is that `data[]` parallels
-        // ~keep `input[]`, so returning one vector for an N-element batch hands the caller
-        // ~keep silently misaligned embeddings — the kind of defect that corrupts a vector
-        // ~keep store and only surfaces much later as bad retrieval.
-        if texts.len() > 1 {
-            return Err(LiterLlmError::BadRequest {
-                message: format!(
-                    "Bedrock Titan embedding model '{model}' accepts a single input per call, but \
-                     {} were supplied; issue one request per input (batch Titan embedding is a \
-                     separate asynchronous job API)",
-                    texts.len()
-                ),
-                status: 400,
-                upstream: None,
-            });
-        }
+        ensure_single_titan_input(&model, texts.len())?;
         let text = texts.first().cloned().unwrap_or_default();
         let mut new_body = json!({"inputText": text});
         if let Some(dimensions) = body.get("dimensions") {
@@ -96,6 +68,42 @@ pub(super) fn transform_bedrock_embed_request(body: &mut serde_json::Value) -> R
         status: 400,
         upstream: None,
     })
+}
+
+/// The text inputs of an OpenAI embedding request.
+fn embed_input_texts(body: &serde_json::Value) -> Result<Vec<String>> {
+    let input = body.get("input").cloned().unwrap_or_default();
+    match &input {
+        serde_json::Value::String(s) => Ok(vec![s.clone()]),
+        serde_json::Value::Array(arr) if arr.iter().all(serde_json::Value::is_string) => {
+            Ok(arr.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect())
+        }
+        _ => Err(LiterLlmError::BadRequest {
+            message: "Bedrock embedding adapters support text input only; use a multimodal-compatible custom provider for image embeddings".into(),
+            status: 400,
+            upstream: None,
+        }),
+    }
+}
+
+/// Fail when a Titan request carries more than one input.
+fn ensure_single_titan_input(model: &str, input_count: usize) -> Result<()> {
+    // ~keep Reject rather than truncate. OpenAI's contract is that `data[]` parallels
+    // ~keep `input[]`, so returning one vector for an N-element batch hands the caller
+    // ~keep silently misaligned embeddings — the kind of defect that corrupts a vector
+    // ~keep store and only surfaces much later as bad retrieval.
+    if input_count > 1 {
+        return Err(LiterLlmError::BadRequest {
+            message: format!(
+                "Bedrock Titan embedding model '{model}' accepts a single input per call, but \
+                 {input_count} were supplied; issue one request per input (batch Titan embedding is a \
+                 separate asynchronous job API)"
+            ),
+            status: 400,
+            upstream: None,
+        });
+    }
+    Ok(())
 }
 
 /// Normalize a Bedrock `InvokeModel` embedding response to OpenAI's embeddings list format.

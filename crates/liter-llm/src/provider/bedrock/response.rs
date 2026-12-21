@@ -30,20 +30,7 @@ pub(super) fn transform_converse_response(body: &mut Value) -> Result<()> {
 
     let finish_reason = converse_finish_reason(stop_reason);
 
-    let input_tokens = usage
-        .as_ref()
-        .and_then(|u| u.get("inputTokens"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
-    let output_tokens = usage
-        .as_ref()
-        .and_then(|u| u.get("outputTokens"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
-    // ~keep Converse's `inputTokens` excludes cached tokens, so the prompt count is the
-    // ~keep three fields together, matching what the Anthropic provider reports.
-    let (cached_tokens, cache_creation_tokens) = cache_token_counts(usage.as_ref());
-    let prompt_tokens = input_tokens + cached_tokens + cache_creation_tokens;
+    let usage = openai_usage(usage.as_ref());
 
     let response_id = body
         .get("requestId")
@@ -78,19 +65,37 @@ pub(super) fn transform_converse_response(body: &mut Value) -> Result<()> {
             "message": message,
             "finish_reason": finish_reason
         }],
-        "usage": {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": output_tokens,
-            "total_tokens": prompt_tokens + output_tokens,
-            "prompt_tokens_details": {
-                "cached_tokens": cached_tokens,
-                "cache_creation_tokens": cache_creation_tokens,
-                "audio_tokens": 0
-            }
-        }
+        "usage": usage
     });
 
     Ok(())
+}
+
+/// OpenAI `usage` object for a Converse `usage` block.
+fn openai_usage(usage: Option<&Value>) -> Value {
+    let input_tokens = usage
+        .and_then(|u| u.get("inputTokens"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let output_tokens = usage
+        .and_then(|u| u.get("outputTokens"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    // ~keep Converse's `inputTokens` excludes cached tokens, so the prompt count is the
+    // ~keep three fields together, matching what the Anthropic provider reports.
+    let (cached_tokens, cache_creation_tokens) = cache_token_counts(usage);
+    let prompt_tokens = input_tokens + cached_tokens + cache_creation_tokens;
+
+    json!({
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": output_tokens,
+        "total_tokens": prompt_tokens + output_tokens,
+        "prompt_tokens_details": {
+            "cached_tokens": cached_tokens,
+            "cache_creation_tokens": cache_creation_tokens,
+            "audio_tokens": 0
+        }
+    })
 }
 
 /// OpenAI `tool_calls` entries for every `toolUse` content block.

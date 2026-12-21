@@ -379,6 +379,42 @@ impl From<reqwest::Error> for LiterLlmError {
     }
 }
 
+/// The parts of a provider's error body that decide which variant it becomes.
+struct ErrorFields {
+    code: Option<String>,
+    error_type: Option<String>,
+    /// The body's `error.message`, or the whole body when it has none.
+    message: String,
+    google_api_key_invalid: bool,
+}
+
+impl ErrorFields {
+    fn parse(body: &str) -> Self {
+        let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
+        let error = parsed.as_ref().and_then(|response| response.get("error"));
+        let field = |name: &str| {
+            error
+                .and_then(|error| error.get(name))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        let google_api_key_invalid = error
+            .and_then(|error| error.get("details"))
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|details| {
+                details
+                    .iter()
+                    .any(|detail| detail.get("reason").and_then(serde_json::Value::as_str) == Some("API_KEY_INVALID"))
+            });
+        Self {
+            code: field("code"),
+            error_type: field("type"),
+            message: field("message").unwrap_or_else(|| body.to_string()),
+            google_api_key_invalid,
+        }
+    }
+}
+
 impl LiterLlmError {
     /// Returns the canonical HTTP status code associated with this error.
     ///
@@ -574,27 +610,13 @@ impl LiterLlmError {
         retry_after: Option<Duration>,
         invalid_key_as_400: bool,
     ) -> Self {
-        let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
-        let error = parsed.as_ref().and_then(|response| response.get("error"));
-        let code = error
-            .and_then(|error| error.get("code"))
-            .and_then(serde_json::Value::as_str);
-        let error_type = error
-            .and_then(|error| error.get("type"))
-            .and_then(serde_json::Value::as_str);
-        let google_api_key_invalid = error
-            .and_then(|error| error.get("details"))
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|details| {
-                details
-                    .iter()
-                    .any(|detail| detail.get("reason").and_then(serde_json::Value::as_str) == Some("API_KEY_INVALID"))
-            });
-        let message = error
-            .and_then(|error| error.get("message"))
-            .and_then(serde_json::Value::as_str)
-            .map_or_else(|| body.to_string(), str::to_owned);
-        let message_lower = message.to_ascii_lowercase();
+        let ErrorFields {
+            code,
+            error_type,
+            message,
+            google_api_key_invalid,
+        } = ErrorFields::parse(body);
+        let code = code.as_deref();
 
         match status {
             401 | 403 => Self::Authentication {
@@ -623,59 +645,12 @@ impl LiterLlmError {
                 retry_after,
                 upstream: None,
             },
-            400 | 422 => {
-                if code == Some("context_length_exceeded") || error_type == Some("exceed_context_size_error") {
-                    Self::ContextWindowExceeded {
-                        message,
-                        upstream: None,
-                    }
-                } else if code == Some("content_policy_violation") || code == Some("content_filter") {
-                    Self::ContentPolicy {
-                        message,
-                        upstream: None,
-                    }
-                }
-                // ~keep Some providers omit `code`, so classify retryable errors from stable message fragments.
-                else if message_lower.contains("context_length_exceeded")
-                    || message_lower.contains("context window")
-                    || message_lower.contains("maximum context length")
-                    || message_lower.contains("prompt is too long")
-                    || message_lower.contains("input token count exceeds the maximum")
-                    || message_lower.contains("exceeds the available context size")
-                    || message_lower.contains("exceed_context_size_error")
-                {
-                    Self::ContextWindowExceeded {
-                        message,
-                        upstream: None,
-                    }
-                } else if message_lower.contains("content_policy") || message_lower.contains("content_filter") {
-                    Self::ContentPolicy {
-                        message,
-                        upstream: None,
-                    }
-                } else {
-                    Self::BadRequest {
-                        message,
-                        status,
-                        upstream: None,
-                    }
-                }
-            }
+            400 | 422 => Self::from_rejected_request(status, message, code, error_type.as_deref()),
             404 => Self::NotFound {
                 message,
                 upstream: None,
             },
-            405 | 413 => Self::BadRequest {
-                message,
-                status,
-                upstream: None,
-            },
             408 => Self::Timeout,
-            500 => Self::ServerError {
-                message,
-                status,
-                upstream: None,
-            },
             502..=504 => Self::ServiceUnavailable {
                 message,
                 status,
@@ -692,6 +667,48 @@ impl LiterLlmError {
                 status,
                 upstream: None,
             },
+        }
+    }
+
+    /// Classify a 400 or 422 reply by its error `code` and `type`, then by its message.
+    fn from_rejected_request(status: u16, message: String, code: Option<&str>, error_type: Option<&str>) -> Self {
+        let message_lower = message.to_ascii_lowercase();
+
+        if code == Some("context_length_exceeded") || error_type == Some("exceed_context_size_error") {
+            Self::ContextWindowExceeded {
+                message,
+                upstream: None,
+            }
+        } else if code == Some("content_policy_violation") || code == Some("content_filter") {
+            Self::ContentPolicy {
+                message,
+                upstream: None,
+            }
+        }
+        // ~keep Some providers omit `code`, so classify retryable errors from stable message fragments.
+        else if message_lower.contains("context_length_exceeded")
+            || message_lower.contains("context window")
+            || message_lower.contains("maximum context length")
+            || message_lower.contains("prompt is too long")
+            || message_lower.contains("input token count exceeds the maximum")
+            || message_lower.contains("exceeds the available context size")
+            || message_lower.contains("exceed_context_size_error")
+        {
+            Self::ContextWindowExceeded {
+                message,
+                upstream: None,
+            }
+        } else if message_lower.contains("content_policy") || message_lower.contains("content_filter") {
+            Self::ContentPolicy {
+                message,
+                upstream: None,
+            }
+        } else {
+            Self::BadRequest {
+                message,
+                status,
+                upstream: None,
+            }
         }
     }
 

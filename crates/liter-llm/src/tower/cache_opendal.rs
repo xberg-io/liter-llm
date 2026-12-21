@@ -630,6 +630,36 @@ mod tests {
     // ~keep A test whose verdict depends on the feature set is worse than no test. `set_ttl_overrides
     // ~keep _the_configured_ttl` above covers the actual fix and passes under both. ~keep
 
+    /// Counts WARN and DEBUG events.
+    struct LevelCountingSubscriber {
+        warn_count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        debug_count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl tracing::Subscriber for LevelCountingSubscriber {
+        fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            match *event.metadata().level() {
+                tracing::Level::WARN => {
+                    self.warn_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                tracing::Level::DEBUG => {
+                    self.debug_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                _ => {}
+            }
+        }
+        fn enter(&self, _span: &tracing::span::Id) {}
+        fn exit(&self, _span: &tracing::span::Id) {}
+    }
+
     /// `CachedResponse::Error` is deliberately not `Serialize` (see the
     /// `CachedResponse` doc comment in `cache.rs`). Before this fix, `put`
     /// attempted `serde_json::to_vec` for every entry regardless of variant,
@@ -654,35 +684,6 @@ mod tests {
         use std::time::Instant;
 
         use crate::error::LiterLlmError;
-
-        struct LevelCountingSubscriber {
-            warn_count: Arc<AtomicUsize>,
-            debug_count: Arc<AtomicUsize>,
-        }
-
-        impl tracing::Subscriber for LevelCountingSubscriber {
-            fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
-                true
-            }
-            fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-                tracing::span::Id::from_u64(1)
-            }
-            fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
-            fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
-            fn event(&self, event: &tracing::Event<'_>) {
-                match *event.metadata().level() {
-                    tracing::Level::WARN => {
-                        self.warn_count.fetch_add(1, AtomicOrdering::SeqCst);
-                    }
-                    tracing::Level::DEBUG => {
-                        self.debug_count.fetch_add(1, AtomicOrdering::SeqCst);
-                    }
-                    _ => {}
-                }
-            }
-            fn enter(&self, _span: &tracing::span::Id) {}
-            fn exit(&self, _span: &tracing::span::Id) {}
-        }
 
         let warn_count = Arc::new(AtomicUsize::new(0));
         let debug_count = Arc::new(AtomicUsize::new(0));
