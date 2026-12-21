@@ -80,6 +80,10 @@ jobs:
     if: github.repository == 'xberg-io/liter-llm' && github.actor != 'dependabot[bot]'
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      # ~keep The iOS minimum of the root Package.swift. Without it rustc links for iOS 10 while cc builds the C
+      # ~keep objects (aws-lc-sys) for the SDK's version, and the link fails on `___chkstk_darwin`.
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     steps:
       - uses: actions/checkout@v7
       # ~keep rust is a mise lock gap (rustup script install); rust-toolchain.toml pins it.
