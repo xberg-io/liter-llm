@@ -1053,14 +1053,15 @@ jobs:
           STATIC_LIBRARY: ${{ steps.ffi.outputs.static-library-path }}
           NATIVE_STATIC_LIBS: ${{ steps.ffi.outputs.native-static-libs-path }}
         run: |
-          declare -A triple_map=(
-            ["linux-x86_64"]="x86_64-unknown-linux-gnu"
-            ["linux-aarch64"]="aarch64-unknown-linux-gnu"
-            ["macos-arm64"]="aarch64-apple-darwin"
-            ["windows-x86_64"]="x86_64-pc-windows-msvc"
-            ["windows-arm64"]="aarch64-pc-windows-msvc"
-          )
-          TRIPLE="${triple_map[$LABEL]}"
+          # ~keep No associative array: a macOS runner can resolve `bash` to the system 3.2.
+          case "$LABEL" in
+            linux-x86_64) TRIPLE="x86_64-unknown-linux-gnu" ;;
+            linux-aarch64) TRIPLE="aarch64-unknown-linux-gnu" ;;
+            macos-arm64) TRIPLE="aarch64-apple-darwin" ;;
+            windows-x86_64) TRIPLE="x86_64-pc-windows-msvc" ;;
+            windows-arm64) TRIPLE="aarch64-pc-windows-msvc" ;;
+            *) echo "ERROR: no target triple for label $LABEL" >&2; exit 1 ;;
+          esac
           STAGE_DIR="liter_llm_ffi-v${VERSION}-${TRIPLE}"
           mkdir -p "$STAGE_DIR/lib" "$STAGE_DIR/include"
           find "target/${TARGET}/release" -maxdepth 1 -type f \
