@@ -170,9 +170,9 @@ impl BedrockProvider {
     /// Reads `AWS_DEFAULT_REGION` then `AWS_REGION`.
     #[must_use]
     pub fn from_env() -> Self {
-        let region = std::env::var("AWS_DEFAULT_REGION")
-            .or_else(|_| std::env::var("AWS_REGION"))
-            .unwrap_or_else(|_| DEFAULT_REGION.to_owned());
+        let region = super::non_blank_env("AWS_DEFAULT_REGION")
+            .or_else(|| super::non_blank_env("AWS_REGION"))
+            .unwrap_or_else(|| DEFAULT_REGION.to_owned());
         Self::new(region)
     }
 
@@ -193,8 +193,8 @@ impl BedrockProvider {
         session_token: Option<String>,
     ) -> Self {
         let region = region
-            .or_else(|| std::env::var("AWS_DEFAULT_REGION").ok())
-            .or_else(|| std::env::var("AWS_REGION").ok())
+            .or_else(|| super::non_blank_env("AWS_DEFAULT_REGION"))
+            .or_else(|| super::non_blank_env("AWS_REGION"))
             .unwrap_or_else(|| DEFAULT_REGION.to_owned());
         Self::new(region)
             .with_cross_region_prefix(cross_region_prefix)
