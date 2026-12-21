@@ -14,5 +14,5 @@
     "@xberg-io/liter-llm": "workspace:*",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.30.1"
+  "packageManager": "pnpm@12.29.0"
 }
