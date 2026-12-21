@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Gemini and Vertex AI: the `IMAGE_OTHER` and `NO_IMAGE` finish reasons now report `finish_reason` `other` instead of
+  `stop`, so a reply that produced no image no longer looks like a normal completion.
+
+### Fixed
+
+- Gemini and Vertex AI: the `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `MODEL_ARMOR` finish reasons map to
+  `content_filter` instead of `stop`.
+
 ## [3.0.6] - 2026-12-12
 
 ### Changed
