@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cohere: translate `tool_choice` to `REQUIRED` / `NONE` (a named function narrows `tools` to it) and a
+  `json_schema` response format to `json_object` with `json_schema`, instead of forwarding the OpenAI shapes.
 - Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, API version, project, location or region
   environment variable now counts as unset, so the next variable or the default applies instead of producing an
   invalid URL.
