@@ -7,7 +7,38 @@ use crate::provider::{Endpoint, NO_OPENAI_COMPAT_ROUTE, Provider, StreamFormat, 
 use crate::types::ChatCompletionChunk;
 
 const DEFAULT_BASE_URL: &str = "http://localhost:11434";
+const DEFAULT_PORT: &str = "11434";
+const ENV_VARS: [&str; 2] = ["OLLAMA_API_BASE", "OLLAMA_HOST"];
 const PREFIXES: [&str; 2] = ["ollama/", "ollama_chat/"];
+
+fn normalize_env_base_url(val: &str) -> String {
+    if val.contains("://") {
+        return val.to_owned();
+    }
+    let (authority, rest) = match val.find('/') {
+        Some(idx) => (&val[..idx], &val[idx..]),
+        None => (val, ""),
+    };
+    // ~keep More than one colon without brackets is a bare IPv6 address, which Ollama accepts.
+    if !authority.starts_with('[') && authority.matches(':').count() > 1 {
+        return format!("http://[{authority}]:{DEFAULT_PORT}{rest}");
+    }
+    if authority.starts_with(':') {
+        return format!("http://localhost{authority}{rest}");
+    }
+    let has_port = if let Some(after_bracket) = authority.strip_prefix('[') {
+        after_bracket
+            .split_once(']')
+            .is_some_and(|(_, tail)| tail.starts_with(':'))
+    } else {
+        authority.contains(':')
+    };
+    if has_port {
+        format!("http://{authority}{rest}")
+    } else {
+        format!("http://{authority}:{DEFAULT_PORT}{rest}")
+    }
+}
 
 /// Request keys that belong at the top level of an Ollama request. Every other key a caller
 /// puts in `extra_body` is a model setting and goes into `options`. ~keep
@@ -37,6 +68,20 @@ impl Default for OllamaProvider {
 }
 
 impl OllamaProvider {
+    /// Create a provider by reading `OLLAMA_API_BASE` or `OLLAMA_HOST` from the environment,
+    /// falling back to [`DEFAULT_BASE_URL`] when both are unset or blank.
+    ///
+    /// A bare `host` or `host:port` value (as commonly used with `OLLAMA_HOST`) gets an `http://`
+    /// scheme, and a bare host without an explicit port defaults to `:11434`.
+    pub(crate) fn from_env() -> Self {
+        let base_url = ENV_VARS
+            .iter()
+            .find_map(|var| super::non_blank_env(var))
+            .map(|val| normalize_env_base_url(val.trim()))
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_owned());
+        Self::with_base_url(base_url)
+    }
+
     /// The server address. One trailing `/v1`, the OpenAI-compatible root, comes off before
     /// `/api/...` is appended, so a `base_url` written for the compatible endpoint still works.
     pub(crate) fn with_base_url(base_url: String) -> Self {
@@ -744,6 +789,8 @@ fn embed_response(reply: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use serial_test::serial;
+
     use super::*;
 
     #[test]
@@ -947,5 +994,108 @@ mod tests {
         OllamaProvider::default().transform_request(&mut body).unwrap();
         assert_eq!(body["logprobs"], true);
         assert_eq!(body["top_logprobs"], 2);
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_reads_ollama_api_base() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::set_var("OLLAMA_API_BASE", "http://ollama.internal:11434/v1/");
+            std::env::remove_var("OLLAMA_HOST");
+        }
+        let provider = crate::provider::detect_provider("ollama/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe { std::env::remove_var("OLLAMA_API_BASE") };
+        assert_eq!(provider.base_url(), "http://ollama.internal:11434");
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_reads_ollama_host_and_adds_scheme() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::remove_var("OLLAMA_API_BASE");
+            std::env::set_var("OLLAMA_HOST", "192.168.1.50:11434");
+        }
+        let provider = crate::provider::detect_provider("ollama/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe { std::env::remove_var("OLLAMA_HOST") };
+        assert_eq!(provider.base_url(), "http://192.168.1.50:11434");
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_reads_ollama_host_without_port_and_defaults_to_11434() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::remove_var("OLLAMA_API_BASE");
+            std::env::set_var("OLLAMA_HOST", "0.0.0.0");
+        }
+        let provider = crate::provider::detect_provider("ollama/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe { std::env::remove_var("OLLAMA_HOST") };
+        assert_eq!(provider.base_url(), "http://0.0.0.0:11434");
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_keeps_explicit_scheme_default_port() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::remove_var("OLLAMA_API_BASE");
+            std::env::set_var("OLLAMA_HOST", "https://ollama.example.com");
+        }
+        let provider = crate::provider::detect_provider("ollama/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe { std::env::remove_var("OLLAMA_HOST") };
+        assert_eq!(provider.base_url(), "https://ollama.example.com");
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_prefers_ollama_api_base_over_ollama_host() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::set_var("OLLAMA_API_BASE", "https://api-base.example:11434");
+            std::env::set_var("OLLAMA_HOST", "http://host.example:11434");
+        }
+        let provider = crate::provider::detect_provider("ollama_chat/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::remove_var("OLLAMA_API_BASE");
+            std::env::remove_var("OLLAMA_HOST");
+        }
+        assert_eq!(provider.base_url(), "https://api-base.example:11434");
+    }
+
+    #[test]
+    #[serial(env)]
+    fn detect_provider_ignores_blank_env_vars_and_falls_back_to_default() {
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::set_var("OLLAMA_API_BASE", "   ");
+            std::env::set_var("OLLAMA_HOST", "");
+        }
+        let provider = crate::provider::detect_provider("ollama/llama3").expect("ollama provider");
+        // ~keep SAFETY: tests in this group are serialised via #[serial(env)]; no concurrent env access.
+        unsafe {
+            std::env::remove_var("OLLAMA_API_BASE");
+            std::env::remove_var("OLLAMA_HOST");
+        }
+        assert_eq!(provider.base_url(), DEFAULT_BASE_URL);
+    }
+
+    #[test]
+    fn normalize_env_base_url_brackets_bare_ipv6() {
+        for (given, expected) in [
+            ("::1", "http://[::1]:11434"),
+            ("2001:db8::1", "http://[2001:db8::1]:11434"),
+            ("[::1]", "http://[::1]:11434"),
+            ("[::1]:8080", "http://[::1]:8080"),
+            (":8080", "http://localhost:8080"),
+        ] {
+            assert_eq!(normalize_env_base_url(given), expected, "{given}");
+        }
     }
 }

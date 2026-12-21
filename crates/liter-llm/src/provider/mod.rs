@@ -1723,7 +1723,7 @@ pub(crate) fn detect_builtin_provider(model: &str) -> Option<Box<dyn Provider>> 
     }
 
     if ollama::OllamaProvider::owns(model) {
-        return Some(Box::new(ollama::OllamaProvider::default()));
+        return Some(Box::new(ollama::OllamaProvider::from_env()));
     }
 
     if model.starts_with("voyage/") {

@@ -153,7 +153,7 @@ Popular local embedding models include `all-minilm` (384 dims), `nomic-embed-tex
 
 ### Ollama
 
-Ollama runs on port 11434 by default. The `ollama/` prefix (and its alias `ollama_chat/`) needs no additional configuration. To use another host, set `base_url` to the server address. One trailing `/v1` comes off before `/api/...` is appended, so an address written for the OpenAI-compatible endpoint works too:
+Ollama runs on port 11434 by default. The `ollama/` prefix (and its alias `ollama_chat/`) needs no additional configuration. To use another host, set `OLLAMA_API_BASE` or `OLLAMA_HOST` (`OLLAMA_API_BASE` wins; a bare host gets `http://` and port 11434), or set `base_url` to the server address, which overrides both. One trailing `/v1` comes off before `/api/...` is appended, so an address written for the OpenAI-compatible endpoint works too:
 
 ```toml
 # liter-llm.toml

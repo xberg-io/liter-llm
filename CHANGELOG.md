@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Ollama: a client without a `base_url` now reads `OLLAMA_API_BASE`, then `OLLAMA_HOST`, before falling back to
+  `http://localhost:11434`.
 - Gemini and Vertex AI: the `IMAGE_OTHER` and `NO_IMAGE` finish reasons now report `finish_reason` `other` instead of
   `stop`, so a reply that produced no image no longer looks like a normal completion.
 
