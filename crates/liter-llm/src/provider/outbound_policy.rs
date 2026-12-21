@@ -1158,6 +1158,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    #[serial(env, outbound_policy)]
     #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
     async fn policy_resolver_applies_its_own_policy_not_the_process_wide_one() {
         use reqwest::dns::Resolve as _;

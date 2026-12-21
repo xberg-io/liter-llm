@@ -1807,9 +1807,9 @@ fn transform_request_keeps_json_schema_tool_parameters() {
 }
 
 #[test]
-#[serial(bedrock_env)]
+#[serial(bedrock_env, env)]
 fn blank_env_region_falls_back_to_next_source() {
-    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env)]` ensures no parallel mutation.
+    // ~keep SAFETY: env vars are process-global; `#[serial(bedrock_env, env)]` keeps other env writers and the DNS test out.
     unsafe { std::env::set_var("AWS_DEFAULT_REGION", "") };
     unsafe { std::env::set_var("AWS_REGION", "eu-west-1") };
     let from_env = BedrockProvider::from_env();

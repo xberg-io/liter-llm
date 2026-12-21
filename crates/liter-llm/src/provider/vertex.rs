@@ -55,8 +55,9 @@ fn reasoning_effort_to_thinking_budget(effort: &str) -> i64 {
 ///   environment variables, or can be overridden via `base_url` in [`ClientConfig`].
 ///   The resulting URL follows the pattern:
 ///   `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`,
-///   or `https://aiplatform.googleapis.com/...` for the `global` location, whose host
-///   has no region prefix.
+///   `https://aiplatform.googleapis.com/...` for the `global` location, whose host
+///   has no region prefix, or `https://aiplatform.{location}.rep.googleapis.com/...`
+///   for the `us` and `eu` multi-region locations.
 /// - Model names are routed via the `vertex_ai/` prefix which is stripped
 ///   before being sent in the request body.
 /// - Claude models (`claude-*`) use the Anthropic publisher path
@@ -122,22 +123,24 @@ fn reasoning_effort_to_thinking_budget(effort: &str) -> i64 {
 /// ```
 pub struct VertexAiProvider {
     /// Cached base URL: `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}`,
-    /// or `https://aiplatform.googleapis.com/...` for the `global` location.
+    /// `https://aiplatform.googleapis.com/...` for the `global` location, or
+    /// `https://aiplatform.{location}.rep.googleapis.com/...` for `us` and `eu`.
     base_url: String,
 }
 
 impl VertexAiProvider {
     /// Construct with an explicit project and location.
     ///
-    /// The `global` location has no region prefix on its host.
+    /// The `global` location has no region prefix on its host, and the `us` and `eu`
+    /// multi-region locations are served from `aiplatform.{location}.rep.googleapis.com`.
     #[must_use]
     pub fn new(project: impl Into<String>, location: impl Into<String>) -> Self {
         let project = project.into();
         let location = location.into();
-        let host = if location == GLOBAL_LOCATION {
-            "https://aiplatform.googleapis.com".to_owned()
-        } else {
-            format!("https://{location}-aiplatform.googleapis.com")
+        let host = match location.as_str() {
+            GLOBAL_LOCATION => "https://aiplatform.googleapis.com".to_owned(),
+            "us" | "eu" => format!("https://aiplatform.{location}.rep.googleapis.com"),
+            _ => format!("https://{location}-aiplatform.googleapis.com"),
         };
         let base_url = format!("{host}/v1/projects/{project}/locations/{location}");
         Self { base_url }

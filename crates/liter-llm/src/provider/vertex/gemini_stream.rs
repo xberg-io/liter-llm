@@ -141,6 +141,7 @@ fn stream_finish_reason(finish_reason_str: &str) -> Option<FinishReason> {
         "length" => Some(FinishReason::Length),
         "tool_calls" => Some(FinishReason::ToolCalls),
         "content_filter" => Some(FinishReason::ContentFilter),
+        "other" => Some(FinishReason::Other),
         _ => None,
     }
 }

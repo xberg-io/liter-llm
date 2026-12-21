@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Gemini and Vertex AI: the `IMAGE_OTHER` and `NO_IMAGE` finish reasons now report `finish_reason` `other` instead of
+  `stop`, so a reply that produced no image no longer looks like a normal completion.
+
 ### Fixed
 
 - Azure, Vertex AI and Bedrock: an empty or whitespace-only endpoint, API version, project, location or region
   environment variable now counts as unset, so the next variable or the default applies instead of producing an
   invalid URL.
+- Vertex AI: the `us` and `eu` multi-region locations now use `aiplatform.{location}.rep.googleapis.com` instead of
+  `{location}-aiplatform.googleapis.com`.
+- Gemini and Vertex AI: the `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `MODEL_ARMOR` finish reasons map to
+  `content_filter` instead of `stop`.
 
 ## [3.0.6] - 2026-12-12
 

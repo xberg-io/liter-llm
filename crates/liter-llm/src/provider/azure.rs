@@ -790,11 +790,11 @@ mod tests {
     }
 
     #[test]
-    #[serial_test::serial]
+    #[serial_test::serial(env)]
     fn blank_env_values_count_as_unset() {
         const VARS: [&str; 3] = ["AZURE_OPENAI_ENDPOINT", "AZURE_ENDPOINT", "AZURE_API_VERSION"];
         let prior = VARS.map(std::env::var_os);
-        // ~keep SAFETY: env vars are process-global; `#[serial]` prevents concurrent mutation.
+        // ~keep SAFETY: env vars are process-global; `#[serial(env)]` keeps other env writers and the DNS test out.
         unsafe {
             std::env::set_var("AZURE_OPENAI_ENDPOINT", "");
             std::env::set_var("AZURE_ENDPOINT", "https://fallback.openai.azure.com/");
