@@ -834,6 +834,7 @@ mod provider_tests {
     }
 
     #[test]
+    #[serial_test::serial(env)]
     fn detect_ollama() {
         let p = detect_provider("ollama/llama3").expect("provider should be detected");
         assert_eq!(p.name(), "ollama");
