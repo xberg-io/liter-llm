@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Semantic cache: a lookup now only returns an entry stored for the same model and request parameters, so a request no
+  longer receives the cached response of a different model or of different generation parameters.
+
 ## [3.0.7] - 2026-12-21
 
 ### Changed

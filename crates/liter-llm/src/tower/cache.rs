@@ -970,6 +970,24 @@ impl<S> CacheService<S> {
 /// ~keep similar prompt be served another tenant's cached response even
 /// ~keep though the exact tier was correctly isolated.
 pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) -> Option<(u64, String, Option<String>)> {
+    let (key, body, tenant_id, _) = strategy_key_with_params(strategy, req)?;
+    Some((key, body, tenant_id))
+}
+
+const SEMANTIC_MODEL_KEY: &str = "model";
+const SEMANTIC_PARAMS_KEY: &str = "params_json";
+const SEMANTIC_SEARCH_CANDIDATES: usize = 16;
+
+fn semantic_metadata_matches(metadata: &crate::vectorstore::VectorMetadata, model: &str, params_json: &str) -> bool {
+    let model_ok = metadata.extra.get(SEMANTIC_MODEL_KEY).is_none_or(|m| m == model);
+    let params_ok = metadata.extra.get(SEMANTIC_PARAMS_KEY).is_none_or(|p| p == params_json);
+    model_ok && params_ok
+}
+
+fn strategy_key_with_params(
+    strategy: &dyn CacheKeyStrategy,
+    req: &LlmRequest,
+) -> Option<(u64, String, Option<String>, String)> {
     let req_tenant = req.tenant_id().map(|t| t.as_ref().to_owned());
     let (model, messages_json, params_json, tenant_id, system_prompt) = match &req.kind {
         LlmRequestKind::Chat(r) => {
@@ -1034,7 +1052,7 @@ pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) ->
         system_prompt: system_prompt.as_deref(),
     };
     let (key, body) = strategy.key_for(&input);
-    Some((key, body, tenant_id))
+    Some((key, body, tenant_id, params_json))
 }
 
 /// Whether the semantic tier may run for this decision.
@@ -1086,7 +1104,7 @@ where
         let key_and_body = if decision.bypass {
             None
         } else {
-            strategy_key(self.key_strategy.as_ref(), &req)
+            strategy_key_with_params(self.key_strategy.as_ref(), &req)
         };
 
         let store = Arc::clone(&self.store);
@@ -1102,7 +1120,7 @@ where
             // ~keep attempt cancelled there has not reached the provider and owes no estimate.
             super::budget::begin_attempt_preflight();
             if decision.use_exact
-                && let Some((k, ref body, _)) = key_and_body
+                && let Some((k, ref body, _, _)) = key_and_body
                 && let Some(cached) = store.get(k, body).await
             {
                 #[cfg(feature = "otel")]
@@ -1119,16 +1137,21 @@ where
             // ~keep provider is local and charges nothing; a paid lookup is skipped.
             if semantic_lookup_allowed(&decision, embedding_provider.as_ref())
                 && let (Some(ep), Some(vs)) = (&embedding_provider, &vector_store)
-                && let Some((_, ref body, ref tenant_id)) = key_and_body
+                && let Some((_, ref body, ref tenant_id, ref params_json)) = key_and_body
             {
                 let maybe_cached = async {
                     let input = crate::types::EmbeddingInput::Single(body.clone());
                     let query_vec = ep.embed(&input).await.ok()?;
                     let best = vs
-                        .search(&query_vec, 1, decision.similarity_threshold, tenant_id.as_deref())
+                        .search(
+                            &query_vec,
+                            SEMANTIC_SEARCH_CANDIDATES,
+                            decision.similarity_threshold,
+                            tenant_id.as_deref(),
+                        )
                         .await
                         .into_iter()
-                        .next()?;
+                        .find(|m| semantic_metadata_matches(&m.metadata, &model, params_json))?;
                     // ~keep Semantic hits must use the stored original body for collision checking.
                     store
                         .get(best.metadata.cache_key, &best.metadata.original_request_body)
@@ -1161,7 +1184,7 @@ where
             super::budget::mark_attempt_dispatched();
             let resp = inner.call(req).await?;
 
-            if let Some((k, body, tenant_id)) = key_and_body {
+            if let Some((k, body, tenant_id, params_json)) = key_and_body {
                 let cached = match &resp {
                     LlmResponse::Chat(r) => Some(CachedResponse::Chat(r.clone())),
                     LlmResponse::Embed(r) => Some(CachedResponse::Embed(r.clone())),
@@ -1177,13 +1200,16 @@ where
                         && let (Some(ep), Some(vs)) = (&embedding_provider, &vector_store)
                         && let Ok(vec) = ep.embed(&crate::types::EmbeddingInput::Single(body.clone())).await
                     {
+                        let mut extra = HashMap::new();
+                        extra.insert(SEMANTIC_MODEL_KEY.to_owned(), model.clone());
+                        extra.insert(SEMANTIC_PARAMS_KEY.to_owned(), params_json);
                         let metadata = crate::vectorstore::VectorMetadata {
                             cache_key: k,
                             original_request_body: body.clone(),
                             image_url: None,
                             tenant_id,
                             inserted_at: std::time::SystemTime::now(),
-                            extra: HashMap::new(),
+                            extra,
                         };
                         // ~keep A failed upsert leaves the semantic tier silently blind to this
                         // ~keep entry (the exact tier still has it) rather than corrupting state,
@@ -1680,6 +1706,147 @@ mod tests {
             2,
             "tenant B must not receive tenant A's semantically-matched cached response"
         );
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_does_not_leak_across_models() {
+        use crate::cache_key::ExactHashStrategy;
+        use crate::embedding::NoOpEmbeddingProvider;
+        use crate::tower::cache_policy::StandardCachePolicy;
+        use crate::vectorstore::InMemoryVectorStore;
+
+        let config = CacheConfig {
+            max_entries: 20,
+            ttl: Duration::from_secs(60),
+            backend: CacheBackend::default(),
+        };
+
+        let vs: Arc<dyn VectorStore> = Arc::new(InMemoryVectorStore::new(1));
+        let ep: Arc<dyn crate::embedding::EmbeddingProvider> = Arc::new(NoOpEmbeddingProvider { dim: 1 });
+        let policy = Arc::new(StandardCachePolicy {
+            semantic_ttl: Some(Duration::from_secs(60)),
+            similarity_threshold: 0.0,
+            ..Default::default()
+        });
+
+        let layer = CacheLayer::new(config)
+            .with_key_strategy(Arc::new(ExactHashStrategy))
+            .with_policy(policy)
+            .with_semantic_cache(ep, vs);
+
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let inner = LlmService::new(client);
+        let mut svc = layer.layer(inner);
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4"))).await.unwrap();
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            1,
+            "model A's first call must miss and populate both cache tiers"
+        );
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4o"))).await.unwrap();
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            2,
+            "model B must not receive model A's semantically-matched cached response"
+        );
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_does_not_leak_across_params() {
+        use crate::cache_key::ExactHashStrategy;
+        use crate::embedding::NoOpEmbeddingProvider;
+        use crate::tower::cache_policy::StandardCachePolicy;
+        use crate::vectorstore::InMemoryVectorStore;
+
+        let config = CacheConfig {
+            max_entries: 20,
+            ttl: Duration::from_secs(60),
+            backend: CacheBackend::default(),
+        };
+
+        let vs: Arc<dyn VectorStore> = Arc::new(InMemoryVectorStore::new(1));
+        let ep: Arc<dyn crate::embedding::EmbeddingProvider> = Arc::new(NoOpEmbeddingProvider { dim: 1 });
+        let policy = Arc::new(StandardCachePolicy {
+            semantic_ttl: Some(Duration::from_secs(60)),
+            similarity_threshold: 0.0,
+            ..Default::default()
+        });
+
+        let layer = CacheLayer::new(config)
+            .with_key_strategy(Arc::new(ExactHashStrategy))
+            .with_policy(policy)
+            .with_semantic_cache(ep, vs);
+
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let inner = LlmService::new(client);
+        let mut svc = layer.layer(inner);
+
+        let mut req_a = chat_req("gpt-4");
+        req_a.temperature = Some(0.0);
+
+        let mut req_b = chat_req("gpt-4");
+        req_b.temperature = Some(1.0);
+
+        svc.call(LlmRequest::Chat(req_a)).await.unwrap();
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            1,
+            "first request must miss and populate both cache tiers"
+        );
+
+        svc.call(LlmRequest::Chat(req_b)).await.unwrap();
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            2,
+            "request with different parameters must not receive a semantically-matched cached response"
+        );
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_still_hits_same_model() {
+        use crate::cache_key::ExactHashStrategy;
+        use crate::embedding::NoOpEmbeddingProvider;
+        use crate::tower::cache_policy::StandardCachePolicy;
+        use crate::vectorstore::InMemoryVectorStore;
+
+        let config = CacheConfig {
+            max_entries: 20,
+            ttl: Duration::from_secs(60),
+            backend: CacheBackend::default(),
+        };
+
+        let vs: Arc<dyn VectorStore> = Arc::new(InMemoryVectorStore::new(1));
+        let ep: Arc<dyn crate::embedding::EmbeddingProvider> = Arc::new(NoOpEmbeddingProvider { dim: 1 });
+        let policy = Arc::new(StandardCachePolicy {
+            semantic_ttl: Some(Duration::from_secs(60)),
+            similarity_threshold: 0.0,
+            ..Default::default()
+        });
+
+        let layer = CacheLayer::new(config)
+            .with_key_strategy(Arc::new(ExactHashStrategy))
+            .with_policy(policy)
+            .with_semantic_cache(ep, vs);
+
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        let inner = LlmService::new(client);
+        let mut svc = layer.layer(inner);
+
+        svc.call(LlmRequest::Chat(chat_req("gpt-4"))).await.unwrap();
+        svc.call(LlmRequest::Chat(chat_req("gpt-4o"))).await.unwrap();
+        assert_eq!(call_count.load(Ordering::SeqCst), 2);
+        for m in ["gpt-4", "gpt-4o"] {
+            let mut r = chat_req(m);
+            let extra = r.messages[0].clone();
+            r.messages.push(extra);
+            svc.call(LlmRequest::Chat(r)).await.unwrap();
+            assert_eq!(call_count.load(Ordering::SeqCst), 2, "paraphrase must hit for {m}");
+        }
     }
 
     /// Verify that `TenantScopedStrategy` produces different cache keys for
