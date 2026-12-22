@@ -816,7 +816,15 @@ fn transform_request_reasoning_effort_none_on_sonnet_5_5_thinks_between_tools_on
 
 #[test]
 fn transform_request_reasoning_effort_none_uses_low_adaptive_thinking_when_required() {
-    for model in ["claude-opus-5-5", "claude-fable-5", "claude-fable-5-1"] {
+    for model in [
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-fable-5",
+        "claude-fable-5-1",
+        "claude-mythos-5",
+        "claude-mythos-5-1",
+    ] {
         let body = transform_with_effort(model, "none");
         assert_eq!(body["thinking"], json!({"type": "adaptive"}), "{model}");
         assert_eq!(body["output_config"]["effort"], "low", "{model}");
