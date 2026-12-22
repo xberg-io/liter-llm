@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::Result;
 use crate::provider::Provider;
+use crate::types::ChatCompletionChunk;
 
 /// Parameters that Mistral does not support and should be stripped from requests.
 const UNSUPPORTED_PARAMS: &[&str] = &["logit_bias"];
@@ -13,7 +14,8 @@ const UNSUPPORTED_PARAMS: &[&str] = &["logit_bias"];
 /// Mistral's API is largely OpenAI-compatible with a few differences:
 /// - `tool_choice: "required"` must be mapped to `"any"`.
 /// - Token bias maps are not supported and must be stripped.
-/// - Response format is OpenAI-compatible (no transform needed).
+/// - Reasoning models return `content` as a list of `thinking` and `text` chunks, which is
+///   split into `reasoning_content` and a plain `content` string.
 pub struct MistralProvider;
 
 impl Provider for MistralProvider {
@@ -65,6 +67,14 @@ impl Provider for MistralProvider {
                 obj.remove(*param);
             }
 
+            // `reasoning_content` is how replies expose Mistral's thinking chunks. Mistral asks for
+            // those chunks to be replayed with the assistant turn, so they are rebuilt here.
+            if let Some(messages) = obj.get_mut("messages").and_then(Value::as_array_mut) {
+                for message in messages {
+                    join_reasoning_content(message);
+                }
+            }
+
             // Mistral names these `max_tokens` and `random_seed`. An explicit `max_tokens`
             // is kept over `max_completion_tokens`.
             if let Some(v) = super::take_renamed_field(obj, "max_completion_tokens") {
@@ -76,6 +86,89 @@ impl Provider for MistralProvider {
         }
         Ok(())
     }
+
+    fn transform_response(&self, body: &mut Value) -> Result<()> {
+        if let Some(choices) = body.get_mut("choices").and_then(Value::as_array_mut) {
+            for message in choices.iter_mut().filter_map(|c| c.get_mut("message")) {
+                split_content_chunks(message);
+            }
+        }
+        Ok(())
+    }
+
+    /// Stream deltas carry the same chunk lists as whole replies, so each is flattened
+    /// before the usual OpenAI parse.
+    fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
+        if let Ok(mut event) = serde_json::from_str::<Value>(event_data)
+            && let Some(choices) = event.get_mut("choices").and_then(Value::as_array_mut)
+        {
+            let mut changed = false;
+            for delta in choices.iter_mut().filter_map(|c| c.get_mut("delta")) {
+                changed |= split_content_chunks(delta);
+            }
+            if changed {
+                return super::parse_openai_stream_event(&event.to_string(), false);
+            }
+        }
+        super::parse_openai_stream_event(event_data, false)
+    }
+}
+
+/// The inverse of [`split_content_chunks`] for a message sent back as history: take
+/// `reasoning_content` off the message and, on an assistant turn, put it back in front of
+/// `content` as a `thinking` chunk.
+fn join_reasoning_content(message: &mut Value) {
+    let Some(obj) = message.as_object_mut() else {
+        return;
+    };
+    let Some(Value::String(reasoning)) = obj.remove("reasoning_content") else {
+        return;
+    };
+    if reasoning.is_empty() || obj.get("role").and_then(Value::as_str) != Some("assistant") {
+        return;
+    }
+
+    let mut chunks = vec![json!({"type": "thinking", "thinking": [{"type": "text", "text": reasoning}]})];
+    match obj.remove("content") {
+        Some(Value::String(text)) if !text.is_empty() => chunks.push(json!({"type": "text", "text": text})),
+        Some(Value::Array(parts)) => chunks.extend(parts),
+        _ => {}
+    }
+    obj.insert("content".to_owned(), Value::Array(chunks));
+}
+
+/// Replace a chunk-list `content` on a message or delta with the joined `text` chunks, moving
+/// the text of `thinking` chunks to `reasoning_content`. Returns whether anything changed.
+fn split_content_chunks(message: &mut Value) -> bool {
+    let Some(chunks) = message.get("content").and_then(Value::as_array) else {
+        return false;
+    };
+
+    let text = join_text_chunks(chunks);
+    let reasoning: String = chunks
+        .iter()
+        .filter(|c| c.get("type").and_then(Value::as_str) == Some("thinking"))
+        .filter_map(|c| c.get("thinking").and_then(Value::as_array))
+        .map(|inner| join_text_chunks(inner))
+        .collect();
+
+    message["content"] = if text.is_empty() {
+        Value::Null
+    } else {
+        Value::String(text)
+    };
+    if !reasoning.is_empty() {
+        message["reasoning_content"] = Value::String(reasoning);
+    }
+    true
+}
+
+fn join_text_chunks(chunks: &[Value]) -> String {
+    chunks
+        .iter()
+        .filter(|c| c.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|c| c.get("text").and_then(Value::as_str))
+        .collect()
 }
 
 #[cfg(test)]
@@ -298,5 +391,94 @@ mod tests {
         provider.transform_request(&mut body).expect("transform should succeed");
 
         assert_eq!(body["tools"][0]["function"]["parameters"], schema);
+    }
+
+    #[test]
+    fn test_mistral_transform_response_splits_thinking_chunks() {
+        let mut body = json!({
+            "id": "1", "object": "chat.completion", "created": 0, "model": "mistral-small-latest",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": [{"type": "text", "text": "step "}, {"type": "text", "text": "one"}]},
+                {"type": "text", "text": "answer"}
+            ]}}]
+        });
+        MistralProvider.transform_response(&mut body).unwrap();
+
+        let response: crate::types::ChatCompletionResponse = serde_json::from_value(body).unwrap();
+        let message = &response.choices[0].message;
+        assert_eq!(
+            message.content.as_ref().and_then(|c| c.as_text()).as_deref(),
+            Some("answer")
+        );
+        assert_eq!(message.reasoning_content.as_deref(), Some("step one"));
+    }
+
+    #[test]
+    fn test_mistral_parse_stream_event_splits_thinking_chunks() {
+        let cases = [
+            (
+                json!([{"type": "thinking", "thinking": [{"type": "text", "text": "step"}]}]),
+                None,
+                Some("step"),
+            ),
+            (json!([{"type": "text", "text": "answer"}]), Some("answer"), None),
+            (json!("plain"), Some("plain"), None),
+        ];
+        for (content, text, reasoning) in cases {
+            let event = json!({
+                "id": "1", "object": "chat.completion.chunk", "created": 0, "model": "mistral-small-latest",
+                "choices": [{"index": 0, "delta": {"content": content}}]
+            });
+            let chunk = MistralProvider.parse_stream_event(&event.to_string()).unwrap().unwrap();
+            let delta = &chunk.choices[0].delta;
+            assert_eq!(delta.content.as_deref(), text);
+            assert_eq!(delta.reasoning_content.as_deref(), reasoning);
+        }
+    }
+
+    #[test]
+    fn test_mistral_replayed_reply_sends_thinking_chunks_back() {
+        let content = json!([
+            {"type": "thinking", "thinking": [{"type": "text", "text": "step"}]},
+            {"type": "text", "text": "answer"}
+        ]);
+        let mut reply = json!({
+            "id": "1", "object": "chat.completion", "created": 0, "model": "mistral-small-latest",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}]
+        });
+        MistralProvider.transform_response(&mut reply).unwrap();
+        let response: crate::types::ChatCompletionResponse = serde_json::from_value(reply).unwrap();
+
+        let message = crate::types::Message::Assistant(response.choices[0].message.clone());
+        let mut body = json!({"messages": [message]});
+        MistralProvider.transform_request(&mut body).unwrap();
+
+        assert_eq!(body["messages"], json!([{"role": "assistant", "content": content}]));
+    }
+
+    #[test]
+    fn test_mistral_transform_request_replays_thinking_on_tool_call_turn() {
+        let tool_calls = json!([{"id": "a", "type": "function", "function": {"name": "f", "arguments": "{}"}}]);
+        let mut body = json!({
+            "messages": [{"role": "assistant", "content": null, "reasoning_content": "step", "tool_calls": tool_calls}]
+        });
+        MistralProvider.transform_request(&mut body).unwrap();
+
+        assert_eq!(
+            body["messages"],
+            json!([{
+                "role": "assistant",
+                "content": [{"type": "thinking", "thinking": [{"type": "text", "text": "step"}]}],
+                "tool_calls": tool_calls
+            }])
+        );
+    }
+
+    #[test]
+    fn test_mistral_transform_request_keeps_content_without_reasoning() {
+        let messages = json!([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "answer"}]);
+        let mut body = json!({"messages": messages});
+        MistralProvider.transform_request(&mut body).unwrap();
+        assert_eq!(body["messages"], messages);
     }
 }

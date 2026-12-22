@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Mistral: replies and stream deltas from reasoning models, whose `content` is a list of `thinking` and `text` chunks,
+  no longer fail to parse. The text stays in `content` and the thinking goes to `reasoning_content`, which is sent back to Mistral as a `thinking`
+  chunk when the turn is replayed.
+
 ## [3.0.7] - 2026-12-21
 
 ### Changed
