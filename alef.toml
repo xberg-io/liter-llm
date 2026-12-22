@@ -640,7 +640,7 @@ package_name = "liter_llm"
 
 [crates.dart.extra_dependencies]
 # ~keep libc 0.2.190 hid the Apple _dyld_* symbols FRB's backtrace dependency needs on iOS; 0.2.191 restored them.
-libc = "0.2.191"
+libc = "0.2.192"
 
 [crates.swift]
 package_name = "LiterLlm"
