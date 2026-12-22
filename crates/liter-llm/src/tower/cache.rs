@@ -58,6 +58,7 @@
 //!     .service(upstream);
 //! ```
 
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -970,21 +971,39 @@ impl<S> CacheService<S> {
 /// ~keep similar prompt be served another tenant's cached response even
 /// ~keep though the exact tier was correctly isolated.
 pub(crate) fn strategy_key(strategy: &dyn CacheKeyStrategy, req: &LlmRequest) -> Option<(u64, String, Option<String>)> {
-    let (key, body, tenant_id, _) = strategy_key_with_params(strategy, req)?;
+    let (key, body, tenant_id, _) = strategy_key_with_scope(strategy, req)?;
     Some((key, body, tenant_id))
 }
 
-const SEMANTIC_MODEL_KEY: &str = "model";
-const SEMANTIC_PARAMS_KEY: &str = "params_json";
+/// Namespaced so it cannot collide with a key a vector store or its user adds to `extra`.
+const SEMANTIC_SCOPE_KEY: &str = "liter_llm.semantic_scope";
 const SEMANTIC_SEARCH_CANDIDATES: usize = 16;
 
-fn semantic_metadata_matches(metadata: &crate::vectorstore::VectorMetadata, model: &str, params_json: &str) -> bool {
-    let model_ok = metadata.extra.get(SEMANTIC_MODEL_KEY).is_none_or(|m| m == model);
-    let params_ok = metadata.extra.get(SEMANTIC_PARAMS_KEY).is_none_or(|p| p == params_json);
-    model_ok && params_ok
+/// Fingerprint of everything that must be equal, not merely similar, for a semantic hit: the
+/// model, the request parameters and the system and developer messages.
+fn semantic_scope(model: &str, params_json: &str, req: &LlmRequest) -> Option<String> {
+    let instructions: Vec<&crate::types::Message> = match &req.kind {
+        LlmRequestKind::Chat(r) => r
+            .messages
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m,
+                    crate::types::Message::System(_) | crate::types::Message::Developer(_)
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let scope = serde_json::to_vec(&(model, params_json, instructions)).ok()?;
+    Some(hex::encode(Sha256::digest(scope)))
 }
 
-fn strategy_key_with_params(
+fn semantic_metadata_matches(metadata: &crate::vectorstore::VectorMetadata, scope: &str) -> bool {
+    metadata.extra.get(SEMANTIC_SCOPE_KEY).is_none_or(|s| s == scope)
+}
+
+fn strategy_key_with_scope(
     strategy: &dyn CacheKeyStrategy,
     req: &LlmRequest,
 ) -> Option<(u64, String, Option<String>, String)> {
@@ -1052,7 +1071,8 @@ fn strategy_key_with_params(
         system_prompt: system_prompt.as_deref(),
     };
     let (key, body) = strategy.key_for(&input);
-    Some((key, body, tenant_id, params_json))
+    let scope = semantic_scope(&model, &params_json, req)?;
+    Some((key, body, tenant_id, scope))
 }
 
 /// Whether the semantic tier may run for this decision.
@@ -1104,7 +1124,7 @@ where
         let key_and_body = if decision.bypass {
             None
         } else {
-            strategy_key_with_params(self.key_strategy.as_ref(), &req)
+            strategy_key_with_scope(self.key_strategy.as_ref(), &req)
         };
 
         let store = Arc::clone(&self.store);
@@ -1137,7 +1157,7 @@ where
             // ~keep provider is local and charges nothing; a paid lookup is skipped.
             if semantic_lookup_allowed(&decision, embedding_provider.as_ref())
                 && let (Some(ep), Some(vs)) = (&embedding_provider, &vector_store)
-                && let Some((_, ref body, ref tenant_id, ref params_json)) = key_and_body
+                && let Some((_, ref body, ref tenant_id, ref scope)) = key_and_body
             {
                 let maybe_cached = async {
                     let input = crate::types::EmbeddingInput::Single(body.clone());
@@ -1151,7 +1171,7 @@ where
                         )
                         .await
                         .into_iter()
-                        .find(|m| semantic_metadata_matches(&m.metadata, &model, params_json))?;
+                        .find(|m| semantic_metadata_matches(&m.metadata, scope))?;
                     // ~keep Semantic hits must use the stored original body for collision checking.
                     store
                         .get(best.metadata.cache_key, &best.metadata.original_request_body)
@@ -1184,7 +1204,7 @@ where
             super::budget::mark_attempt_dispatched();
             let resp = inner.call(req).await?;
 
-            if let Some((k, body, tenant_id, params_json)) = key_and_body {
+            if let Some((k, body, tenant_id, scope)) = key_and_body {
                 let cached = match &resp {
                     LlmResponse::Chat(r) => Some(CachedResponse::Chat(r.clone())),
                     LlmResponse::Embed(r) => Some(CachedResponse::Embed(r.clone())),
@@ -1200,9 +1220,7 @@ where
                         && let (Some(ep), Some(vs)) = (&embedding_provider, &vector_store)
                         && let Ok(vec) = ep.embed(&crate::types::EmbeddingInput::Single(body.clone())).await
                     {
-                        let mut extra = HashMap::new();
-                        extra.insert(SEMANTIC_MODEL_KEY.to_owned(), model.clone());
-                        extra.insert(SEMANTIC_PARAMS_KEY.to_owned(), params_json);
+                        let extra = HashMap::from([(SEMANTIC_SCOPE_KEY.to_owned(), scope)]);
                         let metadata = crate::vectorstore::VectorMetadata {
                             cache_key: k,
                             original_request_body: body.clone(),
@@ -1842,11 +1860,161 @@ mod tests {
         assert_eq!(call_count.load(Ordering::SeqCst), 2);
         for m in ["gpt-4", "gpt-4o"] {
             let mut r = chat_req(m);
-            let extra = r.messages[0].clone();
-            r.messages.push(extra);
+            r.messages.push(user_message("paraphrase"));
             svc.call(LlmRequest::Chat(r)).await.unwrap();
             assert_eq!(call_count.load(Ordering::SeqCst), 2, "paraphrase must hit for {m}");
         }
+    }
+
+    /// A semantic-only setup: every text embeds to the same vector, so only the scope check
+    /// can keep two requests apart.
+    fn semantic_service(
+        vs: Arc<dyn VectorStore>,
+        ep: Arc<dyn EmbeddingProvider>,
+    ) -> (
+        CacheService<LlmService<MockClient>>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        use crate::tower::cache_policy::StandardCachePolicy;
+
+        let config = CacheConfig {
+            max_entries: 20,
+            ttl: Duration::from_secs(60),
+            backend: CacheBackend::default(),
+        };
+        let policy = Arc::new(StandardCachePolicy {
+            semantic_ttl: Some(Duration::from_secs(60)),
+            similarity_threshold: 0.0,
+            ..Default::default()
+        });
+        let layer = CacheLayer::new(config).with_policy(policy).with_semantic_cache(ep, vs);
+        let client = MockClient::ok();
+        let call_count = Arc::clone(&client.call_count);
+        (layer.layer(LlmService::new(client)), call_count)
+    }
+
+    fn noop_semantic_service() -> (
+        CacheService<LlmService<MockClient>>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        semantic_service(
+            Arc::new(crate::vectorstore::InMemoryVectorStore::new(1)),
+            Arc::new(crate::embedding::NoOpEmbeddingProvider { dim: 1 }),
+        )
+    }
+
+    fn prompted_req(instruction: crate::types::Message, question: &str) -> crate::types::ChatCompletionRequest {
+        let mut req = chat_req("gpt-4");
+        req.messages = vec![instruction, user_message(question)];
+        req
+    }
+
+    fn user_message(text: &str) -> crate::types::Message {
+        crate::types::Message::User(crate::types::UserMessage {
+            content: crate::types::UserContent::Text(text.into()),
+            name: None,
+        })
+    }
+
+    fn system_message(text: &str) -> crate::types::Message {
+        crate::types::Message::System(crate::types::SystemMessage {
+            content: text.into(),
+            name: None,
+            cache_control: None,
+        })
+    }
+
+    fn developer_message(text: &str) -> crate::types::Message {
+        crate::types::Message::Developer(crate::types::DeveloperMessage {
+            content: text.into(),
+            name: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_does_not_leak_across_instruction_messages() {
+        for instruction in [system_message, developer_message] {
+            let (mut svc, calls) = noop_semantic_service();
+            svc.call(LlmRequest::Chat(prompted_req(instruction("be terse"), "hi")))
+                .await
+                .unwrap();
+            svc.call(LlmRequest::Chat(prompted_req(instruction("be verbose"), "hi")))
+                .await
+                .unwrap();
+            assert_eq!(calls.load(Ordering::SeqCst), 2, "another prompt must miss");
+            svc.call(LlmRequest::Chat(prompted_req(instruction("be terse"), "hello")))
+                .await
+                .unwrap();
+            assert_eq!(calls.load(Ordering::SeqCst), 2, "the same prompt must still hit");
+        }
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_does_not_leak_across_tools_or_response_format() {
+        let (mut svc, calls) = noop_semantic_service();
+        let plain = chat_req("gpt-4");
+        let mut with_tools = chat_req("gpt-4");
+        with_tools.tools =
+            Some(serde_json::from_value(serde_json::json!([{"type": "function", "function": {"name": "f"}}])).unwrap());
+        let mut with_format = chat_req("gpt-4");
+        with_format.response_format = Some(serde_json::from_value(serde_json::json!({"type": "json_object"})).unwrap());
+
+        for (expected, req) in [plain, with_tools, with_format].into_iter().enumerate() {
+            svc.call(LlmRequest::Chat(req)).await.unwrap();
+            assert_eq!(calls.load(Ordering::SeqCst), expected + 1);
+        }
+    }
+
+    /// Puts any text containing `near` closer to the query than the rest.
+    struct RankedEmbeddingProvider;
+
+    impl EmbeddingProvider for RankedEmbeddingProvider {
+        fn embed<'a>(
+            &'a self,
+            input: &'a crate::types::EmbeddingInput,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<f32>>> + Send + 'a>> {
+            Box::pin(async move {
+                let crate::types::EmbeddingInput::Single(text) = input else {
+                    unreachable!("the cache embeds one text at a time");
+                };
+                Ok(if text.contains("near") {
+                    vec![1.0, 0.0]
+                } else {
+                    vec![0.9, 0.4]
+                })
+            })
+        }
+
+        fn dim(&self) -> usize {
+            2
+        }
+
+        fn incurs_provider_charge(&self) -> bool {
+            false
+        }
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_skips_a_mismatched_candidate_ranked_above_the_match() {
+        let (mut svc, calls) = semantic_service(
+            Arc::new(crate::vectorstore::InMemoryVectorStore::new(2)),
+            Arc::new(RankedEmbeddingProvider),
+        );
+        let matching = prompted_req(system_message("s"), "stored");
+        let mut decoy = prompted_req(system_message("s"), "near decoy");
+        decoy.temperature = Some(1.0);
+        svc.call(LlmRequest::Chat(matching)).await.unwrap();
+        svc.call(LlmRequest::Chat(decoy)).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        svc.call(LlmRequest::Chat(prompted_req(system_message("s"), "near query")))
+            .await
+            .unwrap();
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2,
+            "the lower-ranked matching entry must be served"
+        );
     }
 
     /// Verify that `TenantScopedStrategy` produces different cache keys for
