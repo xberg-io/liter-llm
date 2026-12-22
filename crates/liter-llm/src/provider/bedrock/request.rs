@@ -408,7 +408,8 @@ fn merge_extra_body_objects(new_body: &mut Value) {
 fn additional_model_fields(body: &Value) -> Option<Value> {
     let effort = body.get("reasoning_effort")?.as_str()?.to_ascii_lowercase();
     let model = body.get("model").and_then(Value::as_str).and_then(ClaudeModel::parse);
-    let effort = if effort == "none" {
+    let requested_none = effort == "none";
+    let effort = if requested_none {
         if let Some(thinking) = disabled_thinking(model) {
             return Some(json!({"thinking": thinking}));
         }
@@ -416,7 +417,7 @@ fn additional_model_fields(body: &Value) -> Option<Value> {
     } else {
         effort.as_str()
     };
-    if let Some(model) = model.filter(|model| model.thinks_adaptively()) {
+    if let Some(model) = model.filter(|model| requested_none || model.thinks_adaptively()) {
         return Some(json!({
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": model.effort_level(effort)},

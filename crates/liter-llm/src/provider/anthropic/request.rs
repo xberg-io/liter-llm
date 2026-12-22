@@ -192,7 +192,8 @@ fn apply_reasoning_effort(body: &mut Value, caller_set_max_tokens: bool) {
     };
     let model = body.get("model").and_then(Value::as_str).and_then(ClaudeModel::parse);
 
-    let effort = if effort == "none" {
+    let requested_none = effort == "none";
+    let effort = if requested_none {
         if let Some(thinking) = disabled_thinking(model) {
             body["thinking"] = thinking;
             return;
@@ -202,7 +203,9 @@ fn apply_reasoning_effort(body: &mut Value, caller_set_max_tokens: bool) {
         effort.as_str()
     };
 
-    if let Some(model) = model.filter(|m| m.thinks_adaptively()) {
+    // ~keep A model that got no disabled block above cannot turn thinking off, so `none`
+    // ~keep sends it adaptive thinking even where an explicit effort would not.
+    if let Some(model) = model.filter(|m| requested_none || m.thinks_adaptively()) {
         let level = model.effort_level(effort);
         body["thinking"] = json!({"type": "adaptive"});
         set_output_config(body, "effort", json!(level));
@@ -274,6 +277,9 @@ fn set_output_config(body: &mut Value, key: &str, value: Value) {
     body["output_config"][key] = value;
 }
 
+/// The version [`ClaudeModel`] gives Claude Mythos Preview, whose id carries no number.
+const MYTHOS_PREVIEW: (u32, u32) = (0, 0);
+
 /// Family and version of a Claude model id such as `claude-opus-5-5` or
 /// `claude-haiku-4-5-20251001`.
 #[derive(Clone, Copy)]
@@ -283,7 +289,8 @@ pub(in crate::provider) struct ClaudeModel<'a> {
 }
 
 impl<'a> ClaudeModel<'a> {
-    /// Parse the `claude-<family>-<major>[-<minor>][-<date>]` naming. The older
+    /// Parse the `claude-<family>-<major>[-<minor>][-<date>]` naming, and
+    /// `claude-mythos-preview` as [`MYTHOS_PREVIEW`]. The older
     /// `claude-3-7-sonnet-…` naming predates adaptive thinking and is not parsed.
     pub(in crate::provider) fn parse(model: &'a str) -> Option<Self> {
         let start = model.find("claude-")? + "claude-".len();
@@ -292,22 +299,26 @@ impl<'a> ClaudeModel<'a> {
         // ~keep Versions may carry a suffix (`4-6@20260101`, `4-6[1m]`, `5-5:0`), and a date
         // (8 digits) or a tag such as `latest` in the minor position is not a minor version.
         // ~keep A major of more than two digits is a date (`claude-sonnet-20250514`).
-        let major = parts.next().and_then(|p| leading_number(p, 2))?;
-        let minor = parts.next().and_then(|p| leading_number(p, 2)).unwrap_or(0);
-        Some(Self {
-            family,
-            version: (major, minor),
-        })
+        let major = parts.next()?;
+        let version = if family == "mythos" && major.starts_with("preview") {
+            MYTHOS_PREVIEW
+        } else {
+            let minor = parts.next().and_then(|p| leading_number(p, 2)).unwrap_or(0);
+            (leading_number(major, 2)?, minor)
+        };
+        Some(Self { family, version })
     }
 
     /// Whether the model takes adaptive thinking with `output_config.effort`.
     /// Opus 4.6 and Sonnet 4.6 still accept `budget_tokens`, but Anthropic
     /// deprecated it there in favour of adaptive thinking.
     /// An unknown family counts as adaptive from Claude 5 on, where every model rejects
-    /// `budget_tokens`.
+    /// `budget_tokens`. Mythos Preview still accepts it, so an explicit effort keeps the
+    /// token budget there.
     pub(in crate::provider) fn thinks_adaptively(self) -> bool {
         match self.family {
-            "fable" | "mythos" => true,
+            "fable" => true,
+            "mythos" => self.version != MYTHOS_PREVIEW,
             "opus" | "sonnet" | "haiku" => self.version >= (4, 6),
             _ => self.version >= (5, 0),
         }

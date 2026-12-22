@@ -795,6 +795,7 @@ fn transform_request_reasoning_effort_keeps_budget_tokens_for_older_models() {
         "claude-sonnet-4-5",
         "claude-opus-4-1-20250805",
         "claude-3-7-sonnet-20250219",
+        "claude-mythos-preview",
         "my-proxy-alias",
     ] {
         let body = transform_with_effort(model, "high");
@@ -824,6 +825,7 @@ fn transform_request_reasoning_effort_none_uses_low_adaptive_thinking_when_requi
         "claude-fable-5-1",
         "claude-mythos-5",
         "claude-mythos-5-1",
+        "claude-mythos-preview",
     ] {
         let body = transform_with_effort(model, "none");
         assert_eq!(body["thinking"], json!({"type": "adaptive"}), "{model}");
