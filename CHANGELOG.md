@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Anthropic, Bedrock and Vertex AI: `reasoning_effort: "none"` on Claude Opus 5.6+, Sonnet 5.6+ and Mythos, including
+  Mythos Preview, now sends adaptive thinking at low effort instead of `thinking: {type: "disabled"}`, which those
+  models reject (#677).
+
 ## [3.0.7] - 2026-12-21
 
 ### Changed
