@@ -325,7 +325,13 @@ fn transform_request_reasoning_effort_none_disables_thinking() {
 #[serial(bedrock_env)]
 fn transform_request_reasoning_effort_none_uses_low_adaptive_thinking() {
     let p = provider();
-    for model in ["claude-opus-5-5", "claude-fable-5-1"] {
+    for model in [
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-fable-5-1",
+        "claude-mythos-5-1",
+    ] {
         let mut body = json!({
             "model": model,
             "messages": [{"role": "user", "content": "Hello."}],

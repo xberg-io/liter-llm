@@ -258,8 +258,10 @@ fn raise_max_tokens(body: &mut Value, floor: u64) {
 
 pub(in crate::provider) fn disabled_thinking(model: Option<ClaudeModel<'_>>) -> Option<Value> {
     match model.map(|model| (model.family, model.version)) {
-        Some(("fable", _) | ("opus", (5, 5))) => None,
+        Some(("fable" | "mythos", _)) => None,
+        Some(("opus", v)) if v >= (5, 5) => None,
         Some(("sonnet", (5, 5))) => Some(json!({"type": "between_tools"})),
+        Some(("sonnet", v)) if v >= (5, 6) => None,
         _ => Some(json!({"type": "disabled"})),
     }
 }
