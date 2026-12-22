@@ -196,6 +196,7 @@ fn split_content_chunks(message: &mut Value) -> bool {
         return false;
     };
 
+    warn_about_dropped_chunks(chunks, &["text", "thinking"]);
     let text = join_text_chunks(chunks);
     let mut reasoning = String::new();
     let mut blocks = Vec::new();
@@ -206,7 +207,10 @@ fn split_content_chunks(message: &mut Value) -> bool {
         let thinking = chunk
             .get("thinking")
             .and_then(Value::as_array)
-            .map(|inner| join_text_chunks(inner))
+            .map(|inner| {
+                warn_about_dropped_chunks(inner, &["text"]);
+                join_text_chunks(inner)
+            })
             .unwrap_or_default();
         reasoning.push_str(&thinking);
         // ~keep `index` lets `ThinkingBlockAccumulator` merge the fragments a stream sends.
@@ -229,6 +233,17 @@ fn split_content_chunks(message: &mut Value) -> bool {
         message["thinking_blocks"] = Value::Array(blocks);
     }
     true
+}
+
+/// A `reference` chunk has no place in `citations`: the Anthropic transform sends those back
+/// as its own, so an unsupported chunk is reported instead of kept.
+fn warn_about_dropped_chunks(chunks: &[Value], kept: &[&str]) {
+    for chunk in chunks {
+        let chunk_type = chunk.get("type").and_then(Value::as_str).unwrap_or_default();
+        if !kept.contains(&chunk_type) {
+            tracing::warn!(chunk_type, "dropping an unsupported Mistral content chunk");
+        }
+    }
 }
 
 fn join_text_chunks(chunks: &[Value]) -> String {
@@ -649,5 +664,40 @@ mod tests {
         assert_eq!(delta.content.as_deref(), Some("answer"));
         assert_eq!(delta.reasoning_content.as_deref(), Some("step"));
         assert_eq!(delta.tool_calls.as_ref().map(Vec::len), Some(1));
+    }
+
+    #[derive(Clone, Default)]
+    struct WarningCounter(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl tracing::Subscriber for WarningCounter {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() == tracing::Level::WARN
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, _: &tracing::Event<'_>) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    #[test]
+    fn test_mistral_warns_about_a_content_chunk_it_drops() {
+        let warnings = WarningCounter::default();
+        let reply = tracing::subscriber::with_default(warnings.clone(), || {
+            typed_reply(completion(json!({"role": "assistant", "content": [
+                {"type": "text", "text": "answer"},
+                {"type": "reference", "reference_ids": [1]}
+            ]})))
+        });
+        assert_eq!(
+            reply.content.as_ref().and_then(|c| c.as_text()).as_deref(),
+            Some("answer")
+        );
+        assert_eq!(warnings.0.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }
