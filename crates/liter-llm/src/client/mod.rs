@@ -5561,6 +5561,45 @@ mod build_provider_tests {
         );
     }
 
+    #[test]
+    fn mistral_thinking_blocks_reach_only_mistral() {
+        let block = crate::types::ThinkingBlock {
+            block_type: Some("mistral_thinking".into()),
+            thinking: Some("Hmm".into()),
+            signature: Some("sig-m".into()),
+            index: Some(0),
+            ..Default::default()
+        };
+        let request = |model: &str| {
+            let mut req = thinking_turn_request(model);
+            if let crate::types::Message::Assistant(turn) = &mut req.messages[1] {
+                turn.thinking_blocks = Some(vec![block.clone()]);
+            }
+            req
+        };
+
+        let mistral = prepare_chat_body(&request("mistral/magistral-medium-latest"));
+        assert_eq!(
+            mistral["messages"][1],
+            serde_json::json!({"role": "assistant", "content": [
+                {"type": "thinking", "thinking": [{"type": "text", "text": "Hmm"}], "signature": "sig-m"},
+                {"type": "text", "text": "Hello"}
+            ]})
+        );
+
+        let anthropic = prepare_chat_body(&request("claude-haiku-5-5"));
+        assert_eq!(
+            anthropic["messages"][1]["content"],
+            serde_json::json!([{"type": "text", "text": "Hello"}])
+        );
+
+        let openai = prepare_chat_body(&request("gpt-4o-mini"));
+        assert!(
+            openai["messages"][1].get("thinking_blocks").is_none(),
+            "body was: {openai}"
+        );
+    }
+
     fn thought_signature_turn_request(model: &str) -> ChatCompletionRequest {
         ChatCompletionRequest {
             model: model.into(),

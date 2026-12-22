@@ -9,13 +9,18 @@ use crate::types::ChatCompletionChunk;
 /// Parameters that Mistral does not support and should be stripped from requests.
 const UNSUPPORTED_PARAMS: &[&str] = &["logit_bias"];
 
+/// `ThinkingBlock::block_type` of a Mistral thinking chunk. It differs from Anthropic's
+/// `thinking` so that neither provider is ever sent the other's signed blocks.
+pub(in crate::provider) const THINKING_BLOCK_TYPE: &str = "mistral_thinking";
+
 /// Mistral AI provider.
 ///
 /// Mistral's API is largely OpenAI-compatible with a few differences:
 /// - `tool_choice: "required"` must be mapped to `"any"`.
 /// - Token bias maps are not supported and must be stripped.
 /// - Reasoning models return `content` as a list of `thinking` and `text` chunks, which is
-///   split into `reasoning_content` and a plain `content` string.
+///   split into a plain `content` string, `reasoning_content` and `mistral_thinking`
+///   thinking blocks that keep each chunk's signature.
 pub struct MistralProvider;
 
 impl Provider for MistralProvider {
@@ -67,13 +72,10 @@ impl Provider for MistralProvider {
                 obj.remove(*param);
             }
 
-            // `reasoning_content` is how replies expose Mistral's thinking chunks. Mistral asks for
-            // those chunks to be replayed with the assistant turn, so they are rebuilt here.
-            if let Some(messages) = obj.get_mut("messages").and_then(Value::as_array_mut) {
-                for message in messages {
-                    join_reasoning_content(message);
-                }
-            }
+            // Mistral asks for thinking chunks to be replayed with the assistant turn, so they
+            // are rebuilt here. `extra_body.messages` replaces `messages` after this transform.
+            join_reasoning_contents(obj.get_mut("messages"));
+            join_reasoning_contents(obj.get_mut("extra_body").and_then(|e| e.get_mut("messages")));
 
             // Mistral names these `max_tokens` and `random_seed`. An explicit `max_tokens`
             // is kept over `max_completion_tokens`.
@@ -85,6 +87,11 @@ impl Provider for MistralProvider {
             }
         }
         Ok(())
+    }
+
+    /// Keeps `thinking_blocks` on the messages so the transform can replay Mistral's own.
+    fn accepts_thinking_blocks(&self) -> bool {
+        true
     }
 
     fn transform_response(&self, body: &mut Value) -> Result<()> {
@@ -114,21 +121,52 @@ impl Provider for MistralProvider {
     }
 }
 
-/// The inverse of [`split_content_chunks`] for a message sent back as history: take
-/// `reasoning_content` off the message and, on an assistant turn, put it back in front of
-/// `content` as a `thinking` chunk.
+fn join_reasoning_contents(messages: Option<&mut Value>) {
+    if let Some(messages) = messages.and_then(Value::as_array_mut) {
+        messages.iter_mut().for_each(join_reasoning_content);
+    }
+}
+
+/// The inverse of [`split_content_chunks`] for a message sent back as history: take the
+/// reasoning fields off the message and, on an assistant turn, put Mistral's own thinking back
+/// in front of `content` as `thinking` chunks, with their signatures.
+///
+/// Another provider's blocks and citations are dropped. So is `reasoning_content` on a turn
+/// that carries only foreign thinking blocks, because it is that provider's reasoning.
 fn join_reasoning_content(message: &mut Value) {
     let Some(obj) = message.as_object_mut() else {
         return;
     };
-    let Some(Value::String(reasoning)) = obj.remove("reasoning_content") else {
-        return;
+    let reasoning = obj.remove("reasoning_content");
+    let blocks = match obj.remove("thinking_blocks") {
+        Some(Value::Array(blocks)) => blocks,
+        _ => Vec::new(),
     };
-    if reasoning.is_empty() || obj.get("role").and_then(Value::as_str) != Some("assistant") {
+    obj.remove("server_tool_blocks");
+    obj.remove("citations");
+    if obj.get("role").and_then(Value::as_str) != Some("assistant") {
         return;
     }
 
-    let mut chunks = vec![json!({"type": "thinking", "thinking": [{"type": "text", "text": reasoning}]})];
+    let mut chunks: Vec<Value> = blocks
+        .iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some(THINKING_BLOCK_TYPE))
+        .map(|b| {
+            let text = b.get("thinking").and_then(Value::as_str).unwrap_or_default();
+            thinking_chunk(text, b.get("signature").and_then(Value::as_str))
+        })
+        .collect();
+    if chunks.is_empty()
+        && blocks.is_empty()
+        && let Some(text) = reasoning.as_ref().and_then(Value::as_str)
+        && !text.is_empty()
+    {
+        chunks.push(thinking_chunk(text, None));
+    }
+    if chunks.is_empty() {
+        return;
+    }
+
     match obj.remove("content") {
         Some(Value::String(text)) if !text.is_empty() => chunks.push(json!({"type": "text", "text": text})),
         Some(Value::Array(parts)) => chunks.extend(parts),
@@ -137,20 +175,47 @@ fn join_reasoning_content(message: &mut Value) {
     obj.insert("content".to_owned(), Value::Array(chunks));
 }
 
+fn thinking_chunk(text: &str, signature: Option<&str>) -> Value {
+    let thinking = if text.is_empty() {
+        json!([])
+    } else {
+        json!([{"type": "text", "text": text}])
+    };
+    let mut chunk = json!({"type": "thinking", "thinking": thinking});
+    if let Some(signature) = signature {
+        chunk["signature"] = json!(signature);
+    }
+    chunk
+}
+
 /// Replace a chunk-list `content` on a message or delta with the joined `text` chunks, moving
-/// the text of `thinking` chunks to `reasoning_content`. Returns whether anything changed.
+/// the text of `thinking` chunks to `reasoning_content` and each chunk, with its signature, to
+/// `thinking_blocks`. Returns whether anything changed.
 fn split_content_chunks(message: &mut Value) -> bool {
     let Some(chunks) = message.get("content").and_then(Value::as_array) else {
         return false;
     };
 
     let text = join_text_chunks(chunks);
-    let reasoning: String = chunks
+    let mut reasoning = String::new();
+    let mut blocks = Vec::new();
+    for chunk in chunks
         .iter()
         .filter(|c| c.get("type").and_then(Value::as_str) == Some("thinking"))
-        .filter_map(|c| c.get("thinking").and_then(Value::as_array))
-        .map(|inner| join_text_chunks(inner))
-        .collect();
+    {
+        let thinking = chunk
+            .get("thinking")
+            .and_then(Value::as_array)
+            .map(|inner| join_text_chunks(inner))
+            .unwrap_or_default();
+        reasoning.push_str(&thinking);
+        // ~keep `index` lets `ThinkingBlockAccumulator` merge the fragments a stream sends.
+        let mut block = json!({"type": THINKING_BLOCK_TYPE, "thinking": thinking, "index": blocks.len()});
+        if let Some(signature) = chunk.get("signature").and_then(Value::as_str) {
+            block["signature"] = json!(signature);
+        }
+        blocks.push(block);
+    }
 
     message["content"] = if text.is_empty() {
         Value::Null
@@ -159,6 +224,9 @@ fn split_content_chunks(message: &mut Value) -> bool {
     };
     if !reasoning.is_empty() {
         message["reasoning_content"] = Value::String(reasoning);
+    }
+    if !blocks.is_empty() {
+        message["thinking_blocks"] = Value::Array(blocks);
     }
     true
 }
@@ -480,5 +548,106 @@ mod tests {
         let mut body = json!({"messages": messages});
         MistralProvider.transform_request(&mut body).unwrap();
         assert_eq!(body["messages"], messages);
+    }
+
+    fn completion(message: Value) -> Value {
+        json!({
+            "id": "1", "object": "chat.completion", "created": 0, "model": "mistral-small-latest",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": message}]
+        })
+    }
+
+    fn typed_reply(mut body: Value) -> crate::types::AssistantMessage {
+        MistralProvider.transform_response(&mut body).unwrap();
+        let response: crate::types::ChatCompletionResponse = serde_json::from_value(body).unwrap();
+        response.choices[0].message.clone()
+    }
+
+    fn replayed(message: crate::types::AssistantMessage) -> Value {
+        let mut body = json!({"messages": [crate::types::Message::Assistant(message)]});
+        MistralProvider.transform_request(&mut body).unwrap();
+        body["messages"][0].take()
+    }
+
+    fn stream_chunk(delta: Value) -> ChatCompletionChunk {
+        let event = json!({
+            "id": "1", "object": "chat.completion.chunk", "created": 0, "model": "mistral-small-latest",
+            "choices": [{"index": 0, "delta": delta}]
+        });
+        MistralProvider.parse_stream_event(&event.to_string()).unwrap().unwrap()
+    }
+
+    fn signed_content() -> Value {
+        json!([
+            {"type": "thinking", "thinking": [{"type": "text", "text": "step"}], "signature": "sig-m"},
+            {"type": "text", "text": "answer"}
+        ])
+    }
+
+    #[test]
+    fn test_mistral_replayed_reply_keeps_the_thinking_signature() {
+        let reply = typed_reply(completion(json!({"role": "assistant", "content": signed_content()})));
+        assert_eq!(
+            replayed(reply),
+            json!({"role": "assistant", "content": signed_content()})
+        );
+    }
+
+    #[test]
+    fn test_mistral_streamed_turn_keeps_the_thinking_signature() {
+        let mut accumulator = crate::types::ThinkingBlockAccumulator::new();
+        accumulator.push(&stream_chunk(json!({"content": [
+            {"type": "thinking", "thinking": [{"type": "text", "text": "st"}]}
+        ]})));
+        let last = stream_chunk(json!({"content": [
+            {"type": "thinking", "thinking": [{"type": "text", "text": "ep"}], "signature": "sig-m"},
+            {"type": "text", "text": "answer"}
+        ]}));
+        assert_eq!(last.choices[0].delta.content.as_deref(), Some("answer"));
+        assert_eq!(last.choices[0].delta.reasoning_content.as_deref(), Some("ep"));
+        accumulator.push(&last);
+
+        let message = crate::types::AssistantMessage {
+            content: Some(crate::types::AssistantContent::Text("answer".into())),
+            reasoning_content: Some("step".into()),
+            thinking_blocks: Some(accumulator.finish()),
+            ..Default::default()
+        };
+        assert_eq!(
+            replayed(message),
+            json!({"role": "assistant", "content": signed_content()})
+        );
+    }
+
+    #[test]
+    fn test_mistral_never_receives_anthropic_thinking() {
+        let foreign = json!({
+            "role": "assistant", "content": "Hello", "reasoning_content": "claude thought",
+            "thinking_blocks": [{"type": "thinking", "thinking": "claude thought", "signature": "sig-a"}],
+            "server_tool_blocks": [{"block": {"type": "server_tool_use"}}],
+            "citations": [{"citation": "{}"}]
+        });
+        let expected = json!([{"role": "assistant", "content": "Hello"}]);
+        let mut body = json!({"messages": [foreign], "extra_body": {"messages": [foreign]}});
+        MistralProvider.transform_request(&mut body).unwrap();
+        assert_eq!(body["messages"], expected);
+        assert_eq!(body["extra_body"]["messages"], expected);
+    }
+
+    #[test]
+    fn test_mistral_chunk_content_with_tool_calls_keeps_both() {
+        let tool_calls = json!([{"id": "a", "type": "function", "function": {"name": "f", "arguments": "{}"}}]);
+        let message = json!({"role": "assistant", "content": signed_content(), "tool_calls": tool_calls});
+        let reply = typed_reply(completion(message.clone()));
+        assert_eq!(reply.tool_calls.as_ref().map(Vec::len), Some(1));
+        assert_eq!(replayed(reply), message);
+
+        let chunk = stream_chunk(json!({"content": signed_content(), "tool_calls": [{
+            "index": 0, "id": "a", "type": "function", "function": {"name": "f", "arguments": "{}"}
+        }]}));
+        let delta = &chunk.choices[0].delta;
+        assert_eq!(delta.content.as_deref(), Some("answer"));
+        assert_eq!(delta.reasoning_content.as_deref(), Some("step"));
+        assert_eq!(delta.tool_calls.as_ref().map(Vec::len), Some(1));
     }
 }

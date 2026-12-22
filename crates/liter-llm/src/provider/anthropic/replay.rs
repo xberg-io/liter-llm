@@ -42,6 +42,8 @@ pub(in crate::provider) fn replayed_thinking_blocks(thinking_blocks: Option<&Val
                 .filter(|v| !v.is_empty())
         };
         let block = match field("type") {
+            // ~keep Mistral's signed blocks stay in the history but mean nothing here.
+            Some(crate::provider::mistral::THINKING_BLOCK_TYPE) => continue,
             Some("thinking") => {
                 let signature = field("signature").ok_or_else(|| {
                     bad_request(format!(

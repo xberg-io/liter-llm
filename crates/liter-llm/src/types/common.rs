@@ -496,11 +496,13 @@ pub struct AssistantMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_content: Option<String>,
     /// Reasoning blocks the provider requires back unchanged on the next turn: Anthropic
-    /// `thinking` blocks with their `signature`, and `redacted_thinking` blocks.
+    /// `thinking` blocks with their `signature`, and `redacted_thinking` blocks. Mistral's
+    /// thinking chunks are kept here too, as `mistral_thinking` blocks.
     ///
     /// Leave them on the message when you send the turn back: Anthropic requires thinking
     /// blocks to be returned unchanged, for example alongside tool results. Each block goes
-    /// back at its `index` in the turn. Other providers never receive them.
+    /// back at its `index` in the turn. A block only goes back to the provider family that
+    /// produced it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_blocks: Option<Vec<ThinkingBlock>>,
     /// Gemini 3 `thoughtSignature`s that the provider requires back unchanged: one
@@ -1571,7 +1573,8 @@ pub struct FunctionDefinition {
 }
 
 /// A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
-/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`.
+/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`. A Mistral
+/// thinking chunk is a `mistral_thinking` block.
 ///
 /// In a stream, each [`crate::types::StreamDelta::thinking_blocks`] entry is a fragment:
 /// the first carries `type` (and all of a `redacted_thinking` block), later ones carry
@@ -1579,8 +1582,8 @@ pub struct FunctionDefinition {
 /// [`crate::types::ThinkingBlockAccumulator`] merges them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThinkingBlock {
-    /// Block type: `thinking` or `redacted_thinking`. A stream sends it in the first
-    /// fragment of a block only.
+    /// Block type: `thinking`, `redacted_thinking` or `mistral_thinking`. An Anthropic stream
+    /// sends it in the first fragment of a block only.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub block_type: Option<String>,
     /// The reasoning text (a summary, or empty, on models that do not return it).
