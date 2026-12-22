@@ -488,7 +488,7 @@ async fn deferred_denial_still_serves_a_free_semantic_hit() {
     use crate::embedding::{EmbeddingProvider, NoOpEmbeddingProvider};
     use crate::tower::cache::{CacheConfig, CacheLayer};
     use crate::tower::cache_policy::StandardCachePolicy;
-    use crate::types::{Message, SystemMessage};
+    use crate::types::{Message, UserContent, UserMessage};
     use crate::vectorstore::{InMemoryVectorStore, VectorStore};
 
     let config = CacheConfig {
@@ -518,11 +518,10 @@ async fn deferred_denial_still_serves_a_free_semantic_hit() {
     assert_eq!(call_count.load(Ordering::SeqCst), 1);
 
     let mut other = chat_req("gpt-4");
-    other.messages = vec![Message::System(SystemMessage {
-        content: "a different prompt".into(),
+    other.messages.push(Message::User(UserMessage {
+        content: UserContent::Text("a different question".into()),
         name: None,
-        cache_control: None,
-    })];
+    }));
     let req = LlmRequest::Chat(other);
     let (ledger, _) = exhausted_ledger(&req).await;
 

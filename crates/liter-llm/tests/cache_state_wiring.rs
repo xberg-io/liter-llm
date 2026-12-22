@@ -6,7 +6,7 @@
 mod common;
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use liter_llm::client::{BoxFuture, BoxStream, LlmClient};
 use liter_llm::error::{LiterLlmError, Result};
@@ -16,7 +16,7 @@ use liter_llm::tower::types::{LlmRequest, LlmResponse};
 use liter_llm::tower::{
     BudgetLedger, BudgetLedgerLayer, CacheBackend, CacheConfig, CacheLayer, CacheStateLayer, DimensionLimits,
     EmbeddingProvider, Enforcement, HooksLayer, InMemoryBudgetLedger, InMemoryVectorStore, LlmService,
-    ModelRateLimitLayer, NoOpEmbeddingProvider, RateLimitConfig, VectorMetadata, VectorStore,
+    ModelRateLimitLayer, NoOpEmbeddingProvider, RateLimitConfig, VectorStore,
 };
 use liter_llm::types::audio::{CreateSpeechRequest, CreateTranscriptionRequest, TranscriptionResponse};
 use liter_llm::types::image::{CreateImageRequest, ImagesResponse};
@@ -26,7 +26,8 @@ use liter_llm::types::rerank::{RerankRequest, RerankResponse};
 use liter_llm::types::search::{SearchRequest, SearchResponse};
 use liter_llm::types::{
     AssistantMessage, ChatCompletionChunk, ChatCompletionRequest, ChatCompletionResponse, Choice, EmbeddingObject,
-    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, SystemMessage, Usage,
+    EmbeddingRequest, EmbeddingResponse, FinishReason, Message, ModelsListResponse, SystemMessage, Usage, UserContent,
+    UserMessage,
 };
 use tower::Layer as _;
 use tower::Service as _;
@@ -372,8 +373,6 @@ async fn exact_hit_records_exact_hit() {
 /// Semantic-similarity hit via the vector store produces `cache_state == SemanticHit`.
 #[tokio::test]
 async fn semantic_hit_records_semantic_hit() {
-    use liter_llm::tower::cache::InMemoryStore;
-
     let sink = Arc::new(VecSink::default());
 
     let config = CacheConfig {
@@ -381,28 +380,7 @@ async fn semantic_hit_records_semantic_hit() {
         ttl: Duration::from_secs(60),
         backend: CacheBackend::default(),
     };
-    let store: Arc<dyn liter_llm::tower::CacheStore> = Arc::new(InMemoryStore::new(&config));
-
-    use liter_llm::tower::CachedResponse;
-    let sentinel_key: u64 = 7777;
-    let sentinel_body = "sentinel-body";
-    store
-        .put(
-            sentinel_key,
-            sentinel_body.into(),
-            CachedResponse::Chat(make_chat_response("gpt-4")),
-        )
-        .await;
-
     let vs: Arc<dyn VectorStore> = Arc::new(InMemoryVectorStore::new(1));
-    vs.upsert(
-        "v".into(),
-        vec![0.0],
-        VectorMetadata::new(sentinel_key, sentinel_body, SystemTime::now()),
-    )
-    .await
-    .expect("vector upsert must succeed");
-
     let ep: Arc<dyn EmbeddingProvider> = Arc::new(NoOpEmbeddingProvider { dim: 1 });
 
     let mut policy_config = StandardCachePolicy::default();
@@ -410,9 +388,7 @@ async fn semantic_hit_records_semantic_hit() {
     policy_config.similarity_threshold = 0.0;
     let policy = Arc::new(policy_config);
 
-    let cache_layer = CacheLayer::with_store(Arc::clone(&store))
-        .with_policy(policy)
-        .with_semantic_cache(ep, vs);
+    let cache_layer = CacheLayer::new(config).with_policy(policy).with_semantic_cache(ep, vs);
 
     let inner = LlmService::new(EchoClient);
     let mut svc = HooksLayer::new(vec![])
@@ -424,10 +400,18 @@ async fn semantic_hit_records_semantic_hit() {
         .expect("should succeed");
     flush_sink().await;
 
+    let mut paraphrase = chat_req("gpt-4o");
+    paraphrase.messages.push(Message::User(UserMessage {
+        content: UserContent::Text("a different question".into()),
+        name: None,
+    }));
+    svc.call(LlmRequest::Chat(paraphrase)).await.expect("should succeed");
+    flush_sink().await;
+
     let events = sink.collected();
-    assert_eq!(events.len(), 1);
+    assert_eq!(events.len(), 2);
     assert_eq!(
-        events[0].cache_state,
+        events[1].cache_state,
         CacheState::SemanticHit,
         "semantic vector match must produce SemanticHit"
     );
