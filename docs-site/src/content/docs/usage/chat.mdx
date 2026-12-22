@@ -483,9 +483,9 @@ resp, err := client.Chat(req)
 </TabItem>
 </Tabs>
 
-Accepted values: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"` and `"max"`. Each provider accepts the values its models support. `"none"` requests that reasoning be turned off. It reaches OpenAI-compatible servers as `"none"`, becomes `think: false` for `ollama/` models, becomes a disabled thinking block for Bedrock, and becomes a thinking budget of 0 for Gemini and Vertex AI.
+Accepted values: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"` and `"max"`. Each provider accepts the values its models support. `"none"` requests that reasoning be turned off. It reaches OpenAI-compatible servers as `"none"`, becomes `think: false` for `ollama/` models, follows the Anthropic rules below for Claude models on Bedrock and Vertex AI, becomes a disabled thinking block for other Bedrock models, and becomes a thinking budget of 0 for Gemini models, including on Vertex AI.
 
-For Anthropic, `"none"` sends a disabled thinking block on models that support it. Claude Sonnet 5.5 uses `between_tools` to turn off up-front thinking. Claude Opus 5.5 and Fable require adaptive thinking, so `"none"` selects the lowest effort (`low`). Anthropic extended thinking uses a `budget_tokens` integer, which maps to `reasoning_effort` when the binding converts the field.
+For Claude models, `"none"` sends a disabled thinking block on models that support it. Claude Sonnet 5.5 uses `between_tools` to turn off up-front thinking. Claude Opus 5.5 and later, Sonnet 5.6 and later, Fable and Mythos require adaptive thinking, so `"none"` selects the lowest effort (`low`). Anthropic extended thinking uses a `budget_tokens` integer, which maps to `reasoning_effort` when the binding converts the field.
 
 ## Structured Outputs (JSON Schema)
 
