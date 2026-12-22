@@ -999,8 +999,9 @@ fn semantic_scope(model: &str, params_json: &str, req: &LlmRequest) -> Option<St
     Some(hex::encode(Sha256::digest(scope)))
 }
 
+/// An entry without a scope is a miss: nothing shows what request it answers.
 fn semantic_metadata_matches(metadata: &crate::vectorstore::VectorMetadata, scope: &str) -> bool {
-    metadata.extra.get(SEMANTIC_SCOPE_KEY).is_none_or(|s| s == scope)
+    metadata.extra.get(SEMANTIC_SCOPE_KEY).is_some_and(|s| s == scope)
 }
 
 fn strategy_key_with_scope(
@@ -1619,6 +1620,9 @@ mod tests {
         let sentinel_body = "sentinel-body";
         store.put(exact_key, sentinel_body.into(), cached).await;
 
+        let request = LlmRequest::Chat(chat_req("gpt-4"));
+        let (.., scope) = strategy_key_with_scope(&ExactHashStrategy, &request).expect("chat requests are cacheable");
+
         let vs: Arc<dyn VectorStore> = Arc::new(InMemoryVectorStore::new(1));
         vs.upsert(
             "sentinel".into(),
@@ -1629,7 +1633,7 @@ mod tests {
                 image_url: None,
                 tenant_id: None,
                 inserted_at: SystemTime::now(),
-                extra: HashMap::new(),
+                extra: HashMap::from([(SEMANTIC_SCOPE_KEY.to_owned(), scope)]),
             },
         )
         .await
@@ -1963,6 +1967,30 @@ mod tests {
             svc.call(LlmRequest::Chat(req)).await.unwrap();
             assert_eq!(calls.load(Ordering::SeqCst), expected + 1);
         }
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_misses_an_entry_without_a_scope() {
+        use std::time::SystemTime;
+
+        let vs: Arc<dyn VectorStore> = Arc::new(crate::vectorstore::InMemoryVectorStore::new(1));
+        let ep = Arc::new(crate::embedding::NoOpEmbeddingProvider { dim: 1 });
+        let (mut svc, calls) = semantic_service(Arc::clone(&vs), ep);
+        svc.call(LlmRequest::Chat(chat_req("gpt-4"))).await.unwrap();
+
+        let entry = vs.search(&[0.0], 1, 0.0, None).await.remove(0);
+        let mut legacy = crate::vectorstore::VectorMetadata::new(
+            entry.metadata.cache_key,
+            entry.metadata.original_request_body,
+            SystemTime::now(),
+        );
+        legacy.extra.insert("model".into(), "gpt-4".into());
+        vs.upsert(entry.id, vec![0.0], legacy).await.unwrap();
+
+        let mut req = chat_req("gpt-4");
+        req.messages.push(user_message("paraphrase"));
+        svc.call(LlmRequest::Chat(req)).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "an unscoped entry must not be served");
     }
 
     /// Puts any text containing `near` closer to the query than the rest.

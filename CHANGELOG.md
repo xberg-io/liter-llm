@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Semantic cache: a lookup now only returns an entry stored for the same model, request parameters and system and
   developer messages, so a request no longer receives the cached response of a different model, of different generation
   parameters or of a different prompt setup.
+  An entry that does not record this scope, including one stored by an earlier release or added to the vector store
+  by hand, is now a miss.
 - Mistral: replies and stream deltas from reasoning models, whose `content` is a list of `thinking` and `text` chunks,
   no longer fail to parse. The text stays in `content` and the thinking goes to `reasoning_content`, which is sent back
   to Mistral as a `thinking` chunk when the turn is replayed.
