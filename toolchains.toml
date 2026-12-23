@@ -1,4 +1,4 @@
-baseline = "v1.27.13"
+baseline = "v1.27.15"
 task_sets = [
   "alef",
   "alef-publish",
@@ -18,7 +18,3 @@ task_sets = [
 [task_overrides]
 "alef:snippets" = "stages the Java dependencies and the Kotlin build before alef snippets check"
 "plugin:test" = "also runs scripts/verify_pi_package.py"
-
-[overrides."github:xberg-io/alef"]
-version = "0.135.24"
-reason = "latest alef release; the v1.27.13 baseline still names 0.135.23"

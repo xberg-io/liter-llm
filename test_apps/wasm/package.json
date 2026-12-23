@@ -14,5 +14,5 @@
     "rollup": "^5.2.0",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }

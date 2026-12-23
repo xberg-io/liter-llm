@@ -111,12 +111,10 @@ jobs:
         if: runner.os == 'Linux'
         uses: xberg-io/actions/install-alef@v1
 
-      # ~keep This gate catches generated files drifting from alef.toml. `--exit-code` is no
-      # longer required -- it is a hidden, deprecated no-op that alef discards, and verification
-      # fails by default -- but it is kept so this step still fails on an older pinned alef.
+      # ~keep This gate catches generated files drifting from alef.toml; verification fails by default.
       - name: Verify binding freshness (Linux only)
         if: runner.os == 'Linux'
-        run: alef verify --exit-code
+        run: alef verify
         shell: bash
 
       # deny.toml already carried an advisories allowlist but nothing in CI ever ran
