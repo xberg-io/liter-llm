@@ -194,23 +194,23 @@ importers:
   crates/liter-llm-node:
     devDependencies:
       '@napi-rs/cli':
-        specifier: ^3.12.0
-        version: 3.12.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)
+        specifier: ^3.13.0
+        version: 3.13.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)
     optionalDependencies:
       '@xberg-io/liter-llm-darwin-arm64':
-        specifier: 3.0.6
+        specifier: 3.0.7
         version: link:npm/darwin-arm64
       '@xberg-io/liter-llm-linux-arm64-gnu':
-        specifier: 3.0.6
+        specifier: 3.0.7
         version: link:npm/linux-arm64-gnu
       '@xberg-io/liter-llm-linux-x64-gnu':
-        specifier: 3.0.6
+        specifier: 3.0.7
         version: link:npm/linux-x64-gnu
       '@xberg-io/liter-llm-win32-arm64-msvc':
-        specifier: 3.0.6
+        specifier: 3.0.7
         version: link:npm/win32-arm64-msvc
       '@xberg-io/liter-llm-win32-x64-msvc':
-        specifier: 3.0.6
+        specifier: 3.0.7
         version: link:npm/win32-x64-msvc
 
   crates/liter-llm-node/npm/darwin-arm64: {}
@@ -230,7 +230,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12))
 
   e2e/node:
     devDependencies:
@@ -242,7 +242,7 @@ importers:
         version: link:../../crates/liter-llm-node
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12))
 
   e2e/wasm:
     devDependencies:
@@ -250,11 +250,11 @@ importers:
         specifier: link:../../crates/liter-llm-wasm/pkg/nodejs
         version: link:../../crates/liter-llm-wasm/pkg/nodejs
       rollup:
-        specifier: ^5.1.0
-        version: 5.1.0
+        specifier: ^5.2.1
+        version: 5.2.1
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12))
 
 packages:
 
@@ -288,134 +288,134 @@ packages:
   '@emnapi/wasi-threads@2.2.0':
     resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
 
-  '@inquirer/ansi@2.1.2':
-    resolution: {integrity: sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/ansi@3.0.0':
+    resolution: {integrity: sha512-8pNussqb3nGqsQsCVy88QFufzJ6rd+S0oVbyGgAEnADlUgUGK2pmZa+jTKGLKLeaklgybN9e28ADhccrT/TAgQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
-  '@inquirer/checkbox@5.3.2':
-    resolution: {integrity: sha512-UQTVHrlPwCqr2nLYXkGIAphFWKus1RawUpflWTrDZHXmo33DHFGLJIrAoyWQXcsDB9HrbZglIZdepgqUx1QP0Q==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/checkbox@7.0.2':
+    resolution: {integrity: sha512-y92Kng2iVJ/regRXPJW5ybCCYwl8DGII/H0u4Wo8KbROuaY5ulogrvGKWSNnlMMeANMcqOc4zGnv6Rfsp2VSsg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/confirm@6.4.2':
-    resolution: {integrity: sha512-4vqBFW+CLfZRwfA5DHAPMvpR3KA7JEoWEpiqkQFAEKKodc60R5I4P2Cus0dKP5hQokkhzvp3plGuhqHY0gvq7A==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/confirm@8.0.2':
+    resolution: {integrity: sha512-ez96ua+vqCUyyy6sGGxNzzCCqT2FXf9duP4cqzAw6YmLcDIEIamM9QqE97ONmiTwmKR6vY6QTL1GPwuCrZDQZg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/core@12.1.2':
-    resolution: {integrity: sha512-nKOyNA7cimSDAxFP0P4kl4cOpt1FsGghAlh/PQBoHoz4tKmg9PWhlGD2OEJMuZevR3g8X4SVNrIo7Z6iRzCC4Q==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/core@14.0.2':
+    resolution: {integrity: sha512-kli7pNyAtLbFd9Yl8cdQ9BTVzLQQgeDmOHUwaV2NCW+6uUp96QPPrvHtceSxH2STeWdMMT2B4acujIQDXXQYZw==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/editor@5.5.1':
-    resolution: {integrity: sha512-0sUBu92CPVN9QtqqM6axDIpZV4kFwv535+GH9lhzt+jGQL9cHhcFw0aJ1HAmLI46rWC6IPnXKvjfK8hF9f/42w==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/editor@7.0.2':
+    resolution: {integrity: sha512-6tgzM/FBwTlVNxH6Q8rZjUILWZ0cLLW//LT4qx/dcTXvEXPQnBunIOqdYgjD7IVgb0TAPvQdtp3iZOd9+pU+ug==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/expand@5.2.2':
-    resolution: {integrity: sha512-g+PkRwHPrkmOjbdUerKg6epKEPR467Ivpu4iEFuJcVgkyXjDzVjNczC3A+nuZ6g6g01PbEb+J2CkeSXIAPKP8Q==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/expand@7.0.2':
+    resolution: {integrity: sha512-LprS/8eoWhKGNkUUngMDiKWyWIbu54cGJSyvqeYuBZ9RSaYQWAb2POVNJ+JBig6Fkmo+TJqRqkCzWSQYGN2UWA==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/external-editor@3.1.2':
-    resolution: {integrity: sha512-+wGkB+tzrQDPGUzq/lQpwEzLvFWT5brOL45NZS94G5jaiqI119RhLPartotP5Nr7z9nPGX537LgPLY4WVACykw==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/external-editor@5.0.0':
+    resolution: {integrity: sha512-tpn5RRX6rSHNrWDCWD64plFewnV4clooBFKJjIC8CdmaETpTemP0sFgZxpC3sk6ydWS9MxhWV4Jiqh48x173nA==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/figures@2.1.1':
-    resolution: {integrity: sha512-63AOoKi9Wlsd1G+X5dKRg15GzN/WIEf0VghxHkcVn9JswideMlwq40qJMAO3II6JyhpDZPmi3CmVKjwOSYBAmA==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/figures@3.0.0':
+    resolution: {integrity: sha512-ky0IXEptzTbT/z8OhIbk2L/jl3VMHMsdROXZPgMgsrdZQrMaTumKVA9hydmSt9nJnhBTdDKY3yF5u1/0sBJQ4A==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
-  '@inquirer/input@5.2.2':
-    resolution: {integrity: sha512-/W3n9NkzbwfVKU+4wcV49WFXHJJ30+vTlcc5XRxerf/I5Y/jrjcZhfz5OKTxM27mo7iT9XCWWQk+jVRFu+UTWw==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/input@7.0.2':
+    resolution: {integrity: sha512-K1adXCASOvEGEbmWpju+ZRDtZynGH5Eq+zCHJeMF0XanldrkYDIz4kCJd59uVL4uGfAzi1OIsOLY+dwgANdeKQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/number@4.3.2':
-    resolution: {integrity: sha512-syLJyI7JA8aVrP5RWvBbt1LckMQbVUXTQnX0DjuXVm7nLYZfoDK1wR8sovE3O/fB2YLrVVRGnEBWuTtX8wwuCg==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/number@6.0.2':
+    resolution: {integrity: sha512-F1+R6PO2SLhbnZGoVv20Augg8SN/JLYcITh1rnQguoT4zOuYu4mMzWd8xLdJktoYbVQeK8hKm/yqrECL4F7ACg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/password@5.3.2':
-    resolution: {integrity: sha512-xSC9tCfl9jogTm40DM9aTZn9AeOdgy1lHr05Fa+JF0VzvOS1q1nQwrLEkyJNMaBw0K3gXzckAL5w+KEwz3syvA==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/password@7.0.2':
+    resolution: {integrity: sha512-MOzVB3zYOHneyyZRHRZ9+owTzQrSYJ/hHrvb6oObo15PtIgp2r5VPS2o7A1j0hKp4NIR7cgPnGwQYrE9NFV8Mg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/prompts@8.8.2':
-    resolution: {integrity: sha512-ijlUuQW495uTQwxeRWRFMe9IcjMxenxzcWPx5xE8Q7r8sSNPyU3YZlajaohnAQLzQ4LibCFvYlS3UmnDIuhqew==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/prompts@10.0.2':
+    resolution: {integrity: sha512-8wtRdhlgX6mZ15LZIhwMoQ3HT38guqIRjQ+5Y+FIbWppBOXMPpJuIYODZV9fLE+YnnxTkHTsac8emMsI4p/ArQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/rawlist@5.4.2':
-    resolution: {integrity: sha512-WRNOwIlXuAnedWpv+VYxNDAl0GBi+UZ01QicZWkqm08H7k4GxksCsz75AEWqTJ0hWs4Faz7KDA5GcB61QR/CUQ==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/rawlist@7.0.2':
+    resolution: {integrity: sha512-aHmEYTNe7U6oKTj0E1i7ssU1zcALQhSk9bGP/yMVLkPWWDOhBsrglk3Kykuga+TZTjLX3+bdJXLwcqZUUSmNwQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/search@4.4.2':
-    resolution: {integrity: sha512-qslHsvjJqSj9V5tr4cf64opmHX8MwPt2lmBXwZOFsHp/0touJRWfnrauGdZyMKdw4nZUfZ/CWDokVURxWDz2Uw==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/search@6.0.2':
+    resolution: {integrity: sha512-C2dIvnTNYmDIW80o9oQ/FDWTnkvBqhwDtIGfyB3OMEfE4RnrE6x97/tDMESlaDyy3YQOYyT003EurFpDsPxsCg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/select@5.3.2':
-    resolution: {integrity: sha512-Qr0NmSK4s0iAhPqTh8vOQOzotgilsQAAHUAJ6mR/NYp9sQjUaz384KoV9XriovyALHPcjoVJq6AbLFvAXdBhLQ==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/select@7.0.2':
+    resolution: {integrity: sha512-XDMYOGV934MhdivTSVxd8tzak5tiKq8ML6HThfFhROzQFfI1mBRUG+Ifm/JOIPHR4NML2YIplBXEgv69iU+iuQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
         optional: true
 
-  '@inquirer/type@4.3.2':
-    resolution: {integrity: sha512-8qv52TJcz1pUvUcZ4VFJ2xSQQEI3DVbCUJFfVORQ6qAqgb8XaUuNZaZ6ET3D8p9ZBv2dWvNAKPamXNYk+o2vig==}
-    engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
+  '@inquirer/type@5.1.0':
+    resolution: {integrity: sha512-6GiRugio+hNwfI5Y+qWSh0zYASS1lIHk375187xFJOQO6YDWOXaJH6ZlG+tVCGeRXL0OdGVpGy1UaG+jqKhVzQ==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@types/node': '>=18'
     peerDependenciesMeta:
@@ -432,8 +432,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@napi-rs/cli@3.12.0':
-    resolution: {integrity: sha512-fKOx73TrrP8WSG7P83Jlij+G2eL6QmSSYFU7sOz0OUFqpT/Nh8et4e1C8deuhnvH6UeqUcD9AJBSTfXFV/D+Ng==}
+  '@napi-rs/cli@3.13.0':
+    resolution: {integrity: sha512-7U4JTmUcNe9oOfr6b+Us8RsfQALYV6HPMmdb8wG0RTexhfYJ7TTujGyndMQPGNr1f05iV7Gy1KYSSLjRdzsGsA==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     hasBin: true
     peerDependencies:
@@ -957,146 +957,146 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@rollup/rollup-android-arm-eabi@5.1.0':
-    resolution: {integrity: sha512-72YiOEg3RK0EvMgkDU2BunmkKRxAIQvQ/CI5Minn9/9CGCkSvQoJsZl/vyYqbmPHOj89UJFhSkvers3O+MRaFw==}
+  '@rollup/rollup-android-arm-eabi@5.2.1':
+    resolution: {integrity: sha512-hY0HTI/45EMPf3V4OujCFP7ok6wAnv3BO8MCEIZYHmo9FLbH1uziZMJVowIRB+Z59RZxYme8oXBYl+o/XI+XUQ==}
     cpu: [arm]
     os: [android]
 
-  '@rollup/rollup-android-arm64@5.1.0':
-    resolution: {integrity: sha512-fwZLxA5Jg3GJDBKN30PXidcC3b/xU2U7K5A6FeVXL/9ynQFioWJH8/LW9d2v8YwfR167vqjM7LObsbH9r/iEeA==}
+  '@rollup/rollup-android-arm64@5.2.1':
+    resolution: {integrity: sha512-yhomeyTaCd2c77L7plp+mDBTd70iJ0XI4/Vb6JpJoaSvpPpht07ySNhpyhyxMX5JM/ZseIOKhb+YSVmP5pZWEA==}
     cpu: [arm64]
     os: [android]
 
-  '@rollup/rollup-android-x64@5.1.0':
-    resolution: {integrity: sha512-nsKBQBc1NRRz0Gl85zLOYERnkZz05sEsUBdJAFL+1lw47UZqRctUP007gZRbvmdtMTDGokeMdtRCSnsRC6lQwg==}
+  '@rollup/rollup-android-x64@5.2.1':
+    resolution: {integrity: sha512-NJRNx6cPNCoXXzy6bgIJ5GiJZM5Q2GFKHoqEKWcTPm/ne3sP2Ox3PfjBL0dsRhMRZKaseWeqg6sd1EDAVthTqg==}
     cpu: [x64]
     os: [android]
 
-  '@rollup/rollup-darwin-arm64@5.1.0':
-    resolution: {integrity: sha512-a9umeBDjxwUZfgjUJLTGg40EWlQF3rYinb+M3qEUt7OVGLPlub8xhiFcGN+hOyEbiRL5VtRhO//USFtx45ORDA==}
+  '@rollup/rollup-darwin-arm64@5.2.1':
+    resolution: {integrity: sha512-IjGIRCajGFxQFb80OUXZq6ISbSqqnaa72LyGXP5h7o74xJ+2MvBH/7uUBYHdL+IOfgZ04Yb5FQ1bLjWoGAwL5w==}
     cpu: [arm64]
     os: [darwin]
 
-  '@rollup/rollup-darwin-x64@5.1.0':
-    resolution: {integrity: sha512-ahC/UCICRNjQmXC0Mo4wFbZ03u1GBd2NxcJvLBao06sfENoM3tU2T6yI4cBcpScJp+Sw9vZ8gVubQrNOUvWkRg==}
+  '@rollup/rollup-darwin-x64@5.2.1':
+    resolution: {integrity: sha512-odTjyaVYHpLqtU+n2zVx/FEKjWeqhiz78nc+oaV+RC/TUTJ21opyasZzduj05N4rWu3p3QuUs0DOfFFVxOZN1g==}
     cpu: [x64]
     os: [darwin]
 
-  '@rollup/rollup-freebsd-arm64@5.1.0':
-    resolution: {integrity: sha512-u6LEe/yUgNtn5Yi8wqAqoLH/nZkT3eboqryGHHD+jlL0ZsokjZEORdvjtQMgcg/0XyAPsj/Hc2ZM/nkQa6RTFQ==}
+  '@rollup/rollup-freebsd-arm64@5.2.1':
+    resolution: {integrity: sha512-FEHmrwfuRl1jccxn1FgVjeILj4WlX/uYISFZDRevJJ7TJCeFLfBzV33jkCNcN1980hOiNMU/6LO7mbAG8xeNnQ==}
     cpu: [arm64]
     os: [freebsd]
 
-  '@rollup/rollup-freebsd-x64@5.1.0':
-    resolution: {integrity: sha512-KNkv+/gc0tvuBV1q8l+QtpJm94no3GBHD2J2CvxeuWr/QKJ5Tg7Q/Mrgy7/aLeZ37N4hhehytxOMuGPg3Yh9Wg==}
+  '@rollup/rollup-freebsd-x64@5.2.1':
+    resolution: {integrity: sha512-A5rnDM3MqYkMHPzQjzrSdiJD+rmuGzPwgtYx8rY+a03RoaCfCm9hIQOgLxvJbmUXFWalSYItbDxfIlUHJREjvw==}
     cpu: [x64]
     os: [freebsd]
 
-  '@rollup/rollup-linux-arm-gnueabihf@5.1.0':
-    resolution: {integrity: sha512-++RCTWeSEVNID+gacGLQ+nsq9LKsuVoduqpJyvUGkdR3VlgyJOc9qbRGDXZS+uZBjpdrGuYPLHjYm4qXbdX25A==}
+  '@rollup/rollup-linux-arm-gnueabihf@5.2.1':
+    resolution: {integrity: sha512-gpWtFY0Hc/cLne+ykFjjI0qTEd5f6unEV/Wl0xcz9lz4wpSS3MY7cM3YmXpGvO3lXTldi7QrjrRlmHprxGxNEw==}
     cpu: [arm]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-arm-musleabihf@5.1.0':
-    resolution: {integrity: sha512-DYWzNZUyRcWBdEnmfjnzDbjchUhZWSveaUIf/N9UzrKLUJW8TIE4S95rDdMSXaCa8ovci2kLV55teKMtCIuqIg==}
+  '@rollup/rollup-linux-arm-musleabihf@5.2.1':
+    resolution: {integrity: sha512-X4+E8fPeebKZXKGPtZxHiH2XQ0Q/tcxG3SwGxkEW1n0H9BvaGCpqDR7qOKfPY3lOyaMl45KvgP0TEv66lINyOA==}
     cpu: [arm]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-linux-arm64-gnu@5.1.0':
-    resolution: {integrity: sha512-KJUiLNaTvqkq7IS5ZvQx6wJ3bPNAfadKICK0b8oVZ5RpyqZyqnmozYiuylrVledisfat7NeB1oQ2J4PwhamoZQ==}
+  '@rollup/rollup-linux-arm64-gnu@5.2.1':
+    resolution: {integrity: sha512-rDRHTeEofq1+k9qQgSGZ1qD+v4dDnWU9BwtdFc3c0RDAsrZE+VQfXmh3ZLsfo0QIVzRQwMedXz2by5zGl4vqNg==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-arm64-musl@5.1.0':
-    resolution: {integrity: sha512-ifTpjw12fRMhUaxKDviCZ9R8yy0ZaacAmAvehtxrjzcYE3WrfXqDwN/HCqZj/vlorM/xVBCDF6lIn4BOiKPCfQ==}
+  '@rollup/rollup-linux-arm64-musl@5.2.1':
+    resolution: {integrity: sha512-9F3QtITD1nlFhnKESXIibZHDUo2FHcIib9er2p8V5ctOKChRivCLlD4ln2GSFdqlciVRlHUawIM9l+4iMNgOFQ==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-linux-loong64-gnu@5.1.0':
-    resolution: {integrity: sha512-JyD2GKZ5Xx3gJk1JkVAIjx5u0pBiJG2tAAD5pNLMgm0/civ7kgSrDzklILi37SJXl/lT3gtQ6L6BIQD35cid6A==}
+  '@rollup/rollup-linux-loong64-gnu@5.2.1':
+    resolution: {integrity: sha512-2tRSczWK6gaKFIErj3yQu4hvIu0mSr1WBLBTkD4rAclYmxpXLdbAbWqd5c+I3oMnS2km5rICaWy0Li2Nql8lmg==}
     cpu: [loong64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-loong64-musl@5.1.0':
-    resolution: {integrity: sha512-6yhsxnTgl8QHd9I3eC3E5Ss58kE6vA3UGVWO4Pqm4FhoRAzbs6dQpxTA+ALvKO8WlyoK9YFRVaYAVvOsRwMziQ==}
+  '@rollup/rollup-linux-loong64-musl@5.2.1':
+    resolution: {integrity: sha512-Ioi/Hpyzzw8W7xMcidBIejd7MNbR0VkKgAEJBal178R3XJCfsskcxlLCRTpVa6C36jKbDjrQI4feHbwjUF9eqQ==}
     cpu: [loong64]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-linux-ppc64-gnu@5.1.0':
-    resolution: {integrity: sha512-hB5xg/7LlMEKSOjrq4goObwkbdY2pZpSorSIgn2yFlgxREjGAiXZt9pYK3KaynlvvscyY+DlmB8Ye50HGyX3Tg==}
+  '@rollup/rollup-linux-ppc64-gnu@5.2.1':
+    resolution: {integrity: sha512-76OA2P7ACiLkIUYby1vuFzqnRB/kl5U9NYf9wq6ICg7aIPhooaX1FaRdNgS6iAzjn7eGJBAqGU853sp/mK0i2Q==}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-ppc64-musl@5.1.0':
-    resolution: {integrity: sha512-tQ2WWmazQg+DdJT5HwX+HIPRfJza8io1L+zjPIWTYyeB9rFo+uIhKo6/dojUnpY2khh318g7rP1bKxC/WTFiiA==}
+  '@rollup/rollup-linux-ppc64-musl@5.2.1':
+    resolution: {integrity: sha512-AjX3A4H8aXmwNIo3GCujvGsWvPGjTWqpK9A7aS5ykcD/xUedGDWcwYnod4pVeIQQo49MNyZcfAXq8qhHBszJHw==}
     cpu: [ppc64]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-linux-riscv64-gnu@5.1.0':
-    resolution: {integrity: sha512-1cibfhjhmKSxJNTwC25ntzUtAIL/pyf7FGllzY23nAsNJbsmjp+tQy+2xX4GRR1QptewwR0YuLoF1WmcPeAyfQ==}
+  '@rollup/rollup-linux-riscv64-gnu@5.2.1':
+    resolution: {integrity: sha512-KA4LZe9IKOi2mwN6Fgoh5G0MLlksc2erHAZ9gLEPbKqGKuthhX8zdLTlv6ByPjyYeQkF1s6dosFpRIxuDh/fWw==}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-riscv64-musl@5.1.0':
-    resolution: {integrity: sha512-mrhPgZ6M5gb/zLiSI1GjcbTPQj5fzYetEb0Bxu/XWHV+paXCn+kSU45Cr0FSvTWFRszmtQ8eQJtFf6TPOGvhhA==}
+  '@rollup/rollup-linux-riscv64-musl@5.2.1':
+    resolution: {integrity: sha512-fAlE6kEvOjF4c1NAN65w8hD7rEwk2AZszLajxSOFEHWb6kEU0CHtj8qbK9TwBiLEtkqyhyEyEoNec/LXA8aIRA==}
     cpu: [riscv64]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-linux-s390x-gnu@5.1.0':
-    resolution: {integrity: sha512-xncUe6lPUOsSBKhG+EyKYlIi4son/lsFr4fSD2+GbI5nq44EuPASOlaS39l/oTYGAPaWpb8VS0Jgm+8HDTtxUQ==}
+  '@rollup/rollup-linux-s390x-gnu@5.2.1':
+    resolution: {integrity: sha512-kk6HCH21Sz8nDpAFemGnpvJKBpWazIo2zyQJzy8gi8hgLPBrARdOJGzDXwDFLURXsGQbxT8H0mwmnv6F4xG4vw==}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-x64-gnu@5.1.0':
-    resolution: {integrity: sha512-tdpmCy4TwMZNqkl5bJw22/u2sUJmJcrKA8wprdnt3YhTpiOPkKQB+s3oIWbCBB3KI6m9y3xIo5ZcHpAoMe0obQ==}
+  '@rollup/rollup-linux-x64-gnu@5.2.1':
+    resolution: {integrity: sha512-Ii01pEVTu5X2AJWm0a4X0GGZbpPPfr9qbkTs1ibNoWrLXxZ0lSuuSBQzy3pXsZBjIdIRed/g3pb+g0Akp8aVPg==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@rollup/rollup-linux-x64-musl@5.1.0':
-    resolution: {integrity: sha512-IqM6H0ZwyQiDU80L2WIXLm1xRWmcZSxAdsarpNA+bxehgKYTQB8i1+6CB8fNJJYcLgo2MNC9A6S8wH13fhtJ6A==}
+  '@rollup/rollup-linux-x64-musl@5.2.1':
+    resolution: {integrity: sha512-U3ubZ1CiwpdgMYoZXnficyhQWxK03sEM2T1a5WHKS12vw94WGaMSOe59KmCNW1X3kxFKsAxg+7/Ep8AwwJu/RQ==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@rollup/rollup-openbsd-x64@5.1.0':
-    resolution: {integrity: sha512-hlEvPcKM2V2apRRzUjENRAJuj75oIkzrQ5XlbhoazsGuysuXBvpXbAx+seFty0xtL+SZ63uXQywXnOHtdbUmyA==}
+  '@rollup/rollup-openbsd-x64@5.2.1':
+    resolution: {integrity: sha512-Ltkng85KTF9liazQYZDHRXuzhzrKJ2RBEGrxMByoE/lYuD6aiDQjYJuXW40QkkrojVUd/Q5waxQ8ZR62AfaGQQ==}
     cpu: [x64]
     os: [openbsd]
 
-  '@rollup/rollup-openharmony-arm64@5.1.0':
-    resolution: {integrity: sha512-ctgpm8mSITM24nsxMoudavQ9sKeFuSL7MttTR3Omc4cabSSFV+sRd0AGyIGEsjIKvIlHy/LjLp69itj7jAOFhw==}
+  '@rollup/rollup-openharmony-arm64@5.2.1':
+    resolution: {integrity: sha512-ucHkAkeYura4XOJlI+2ZKHl5CWz/4fIueHt0VkUvUgeZaeK1k6V5k3Ojv3c/J2KFjidKL65Uv8ip0eFYt8Awsw==}
     cpu: [arm64]
     os: [openharmony]
 
-  '@rollup/rollup-win32-arm64-msvc@5.1.0':
-    resolution: {integrity: sha512-5NTK20EqelBLxB0ZGJ8fyRnuogtV6kzN1T+adaDSUxbk6bxnw6YIaj4py5AaJjRE8vLxvR447JoMZaAutkSDyA==}
+  '@rollup/rollup-win32-arm64-msvc@5.2.1':
+    resolution: {integrity: sha512-UaB06QTaKXoclEChHZkRWgNW+HYk4FCTVCG9IjYKX15IIISJtOoIHy1c9xH7FbWsydDiTBDD2jh64UU9BaC8kg==}
     cpu: [arm64]
     os: [win32]
 
-  '@rollup/rollup-win32-ia32-msvc@5.1.0':
-    resolution: {integrity: sha512-Cyt7LxcsK9TEYXEM+ClGDfBYi+9HGZR3YeQ1/QdD8D4wyI8KMPvar7GvfjOf9uhxFYsjoGohz2YhIn8vWypjeQ==}
+  '@rollup/rollup-win32-ia32-msvc@5.2.1':
+    resolution: {integrity: sha512-63iF8Gl7pnZPk7/C5YuiO4jf2aIh4Wf7eB0/mKPQ6Kl6gWLqWdT/pItCR6Pn7LAPPqsjVO/eMCvdWndqPMK7nw==}
     cpu: [ia32]
     os: [win32]
 
-  '@rollup/rollup-win32-x64-gnu@5.1.0':
-    resolution: {integrity: sha512-UrsYu3IC+aujfLGq6sl7LHaMgmHruC2iCbiBd2rqL0QHch+Hnsrma2LtIPkp+tGNTQdz5ix2zSFOsb3fLUh6QA==}
+  '@rollup/rollup-win32-x64-gnu@5.2.1':
+    resolution: {integrity: sha512-jciJdqj9F/9+ges1Jp3uinNfhUrusiG3hrWJIVYHJmgHjZ6TK/WHo0zdAD/rV7XaI0GtAZqrB9RkOKzzIffFFQ==}
     cpu: [x64]
     os: [win32]
 
-  '@rollup/rollup-win32-x64-msvc@5.1.0':
-    resolution: {integrity: sha512-tu7LPSmTLbdzUAamTIs7XsgtVlpYRx/mme5UUw5B81gWh9NSN/UCIyI14C1MX9rmwe0PETgfaRTm4wIhpxkuyQ==}
+  '@rollup/rollup-win32-x64-msvc@5.2.1':
+    resolution: {integrity: sha512-WrLwQSmETRyVHHNJ8Qq8gERnJMXShdPe53Lb6vbNVUd/NAxkfJL6vbmdBaWATbF+l4XdxCIhiksYqn0Dn7mnlg==}
     cpu: [x64]
     os: [win32]
 
@@ -1163,9 +1163,6 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
-  chardet@2.2.0:
-    resolution: {integrity: sha512-rddelWYNPRrXq6PtNEN2S3f6t9ILzvqaN5pVgi4kqt9jHQaXIial9PznB5iSPVlQSLNaaH22ItWz3EJtQ10+OA==}
-
   cli-width@4.1.0:
     resolution: {integrity: sha512-ouuZd4/dm2Sw5Gmqy6bGyNNNe1qt9RpmxveLSO7KcgsTnU7RXfsw+/bukWGo1abgBiMAic068rclZsO4IWmmxQ==}
     engines: {node: '>= 12'}
@@ -1230,10 +1227,6 @@ packages:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
-
-  iconv-lite@0.7.3:
-    resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
-    engines: {node: '>=0.10.0'}
 
   js-tokens@10.0.3:
     resolution: {integrity: sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA==}
@@ -1319,8 +1312,8 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  magic-string@1.5.2:
-    resolution: {integrity: sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==}
+  magic-string@1.5.3:
+    resolution: {integrity: sha512-0sEF9Kk18C0lziFk/Dkn8b3q4pCSNp19gNJeWY1FfjMFAjIgq/PgGCq9qzwoTRSVNRkR+lNG0lM7wnsncgmB1w==}
 
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
@@ -1328,9 +1321,9 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  mute-stream@3.0.0:
-    resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
-    engines: {node: ^20.17.0 || >=22.9.0}
+  mute-stream@4.0.0:
+    resolution: {integrity: sha512-gSrprq0fJ3EiOErzjdIZrjysVVmJ4uu1QWfCDss5LypA5OXvrMje5Ym5z6V6RLyJ2eF87lasX7t6a0AnFvZblg==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
@@ -1363,13 +1356,10 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  rollup@5.1.0:
-    resolution: {integrity: sha512-/eJ4v5IUW9zuABomKwvGSmZjgLxfllhAw/PqpLL9Z0OL1ydnH93XLk5INT7aKi22qqNBMtBZ4l/ToCuzpGAgWQ==}
+  rollup@5.2.1:
+    resolution: {integrity: sha512-avEk+LLxNFNQ+khpQG0cxmUlIR8nCrVIq1uxOSLgODgnQDYgJX3u5tAOxHxRSJLCXqbacxcNWm+hD9T99hYMsw==}
     engines: {node: '>=22.22.0', npm: '>=10.9.3'}
     hasBin: true
-
-  safer-buffer@2.1.2:
-    resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
 
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
@@ -1387,8 +1377,8 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
-  tinybench@6.2.5:
-    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
+  tinybench@6.2.6:
+    resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
     engines: {node: '>=20.0.0'}
 
   tinyexec@1.6.0:
@@ -1420,8 +1410,8 @@ packages:
   universal-user-agent@7.0.3:
     resolution: {integrity: sha512-TmnEAEAsBJVZM/AADELsK76llnwcf9vMKuPz8JflO1frO8Lchitr0fNaN9d+Ap0BjKtqWqd/J17qeDnXh8CL2A==}
 
-  vite@8.4.4:
-    resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
+  vite@8.4.5:
+    resolution: {integrity: sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1542,123 +1532,120 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@inquirer/ansi@2.1.2': {}
+  '@inquirer/ansi@3.0.0': {}
 
-  '@inquirer/checkbox@5.3.2(@types/node@26.6.12)':
+  '@inquirer/checkbox@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/ansi': 3.0.0
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/figures': 3.0.0
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/confirm@6.4.2(@types/node@26.6.12)':
+  '@inquirer/confirm@8.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/core@12.1.2(@types/node@26.6.12)':
+  '@inquirer/core@14.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/ansi': 2.1.2
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/ansi': 3.0.0
+      '@inquirer/figures': 3.0.0
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
       cli-width: 4.1.0
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.4
-      mute-stream: 3.0.0
+      mute-stream: 4.0.0
       signal-exit: 4.1.0
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/editor@5.5.1(@types/node@26.6.12)':
+  '@inquirer/editor@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/external-editor': 3.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/external-editor': 5.0.0(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/expand@5.2.2(@types/node@26.6.12)':
+  '@inquirer/expand@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/external-editor@3.1.2(@types/node@26.6.12)':
-    dependencies:
-      chardet: 2.2.0
-      iconv-lite: 0.7.3
+  '@inquirer/external-editor@5.0.0(@types/node@26.6.12)':
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/figures@2.1.1': {}
+  '@inquirer/figures@3.0.0': {}
 
-  '@inquirer/input@5.2.2(@types/node@26.6.12)':
+  '@inquirer/input@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/number@4.3.2(@types/node@26.6.12)':
+  '@inquirer/number@6.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/password@5.3.2(@types/node@26.6.12)':
+  '@inquirer/password@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/ansi': 3.0.0
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/prompts@8.8.2(@types/node@26.6.12)':
+  '@inquirer/prompts@10.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/checkbox': 5.3.2(@types/node@26.6.12)
-      '@inquirer/confirm': 6.4.2(@types/node@26.6.12)
-      '@inquirer/editor': 5.5.1(@types/node@26.6.12)
-      '@inquirer/expand': 5.2.2(@types/node@26.6.12)
-      '@inquirer/input': 5.2.2(@types/node@26.6.12)
-      '@inquirer/number': 4.3.2(@types/node@26.6.12)
-      '@inquirer/password': 5.3.2(@types/node@26.6.12)
-      '@inquirer/rawlist': 5.4.2(@types/node@26.6.12)
-      '@inquirer/search': 4.4.2(@types/node@26.6.12)
-      '@inquirer/select': 5.3.2(@types/node@26.6.12)
+      '@inquirer/checkbox': 7.0.2(@types/node@26.6.12)
+      '@inquirer/confirm': 8.0.2(@types/node@26.6.12)
+      '@inquirer/editor': 7.0.2(@types/node@26.6.12)
+      '@inquirer/expand': 7.0.2(@types/node@26.6.12)
+      '@inquirer/input': 7.0.2(@types/node@26.6.12)
+      '@inquirer/number': 6.0.2(@types/node@26.6.12)
+      '@inquirer/password': 7.0.2(@types/node@26.6.12)
+      '@inquirer/rawlist': 7.0.2(@types/node@26.6.12)
+      '@inquirer/search': 6.0.2(@types/node@26.6.12)
+      '@inquirer/select': 7.0.2(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/rawlist@5.4.2(@types/node@26.6.12)':
+  '@inquirer/rawlist@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/search@4.4.2(@types/node@26.6.12)':
+  '@inquirer/search@6.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/figures': 3.0.0
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/select@5.3.2(@types/node@26.6.12)':
+  '@inquirer/select@7.0.2(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@26.6.12)
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@26.6.12)
+      '@inquirer/ansi': 3.0.0
+      '@inquirer/core': 14.0.2(@types/node@26.6.12)
+      '@inquirer/figures': 3.0.0
+      '@inquirer/type': 5.1.0(@types/node@26.6.12)
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@inquirer/type@4.3.2(@types/node@26.6.12)':
+  '@inquirer/type@5.1.0(@types/node@26.6.12)':
     optionalDependencies:
       '@types/node': 26.6.12
 
@@ -1671,9 +1658,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@napi-rs/cli@3.12.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)':
+  '@napi-rs/cli@3.13.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)':
     dependencies:
-      '@inquirer/prompts': 8.8.2(@types/node@26.6.12)
+      '@inquirer/prompts': 10.0.2(@types/node@26.6.12)
       '@napi-rs/cross-toolchain': 1.0.5
       '@napi-rs/wasm-tools': 1.1.2
       '@octokit/rest': 22.0.1
@@ -2045,82 +2032,82 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@rollup/rollup-android-arm-eabi@5.1.0':
+  '@rollup/rollup-android-arm-eabi@5.2.1':
     optional: true
 
-  '@rollup/rollup-android-arm64@5.1.0':
+  '@rollup/rollup-android-arm64@5.2.1':
     optional: true
 
-  '@rollup/rollup-android-x64@5.1.0':
+  '@rollup/rollup-android-x64@5.2.1':
     optional: true
 
-  '@rollup/rollup-darwin-arm64@5.1.0':
+  '@rollup/rollup-darwin-arm64@5.2.1':
     optional: true
 
-  '@rollup/rollup-darwin-x64@5.1.0':
+  '@rollup/rollup-darwin-x64@5.2.1':
     optional: true
 
-  '@rollup/rollup-freebsd-arm64@5.1.0':
+  '@rollup/rollup-freebsd-arm64@5.2.1':
     optional: true
 
-  '@rollup/rollup-freebsd-x64@5.1.0':
+  '@rollup/rollup-freebsd-x64@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-arm-gnueabihf@5.1.0':
+  '@rollup/rollup-linux-arm-gnueabihf@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-arm-musleabihf@5.1.0':
+  '@rollup/rollup-linux-arm-musleabihf@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-arm64-gnu@5.1.0':
+  '@rollup/rollup-linux-arm64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-arm64-musl@5.1.0':
+  '@rollup/rollup-linux-arm64-musl@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-loong64-gnu@5.1.0':
+  '@rollup/rollup-linux-loong64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-loong64-musl@5.1.0':
+  '@rollup/rollup-linux-loong64-musl@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-ppc64-gnu@5.1.0':
+  '@rollup/rollup-linux-ppc64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-ppc64-musl@5.1.0':
+  '@rollup/rollup-linux-ppc64-musl@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-riscv64-gnu@5.1.0':
+  '@rollup/rollup-linux-riscv64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-riscv64-musl@5.1.0':
+  '@rollup/rollup-linux-riscv64-musl@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-s390x-gnu@5.1.0':
+  '@rollup/rollup-linux-s390x-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-x64-gnu@5.1.0':
+  '@rollup/rollup-linux-x64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-linux-x64-musl@5.1.0':
+  '@rollup/rollup-linux-x64-musl@5.2.1':
     optional: true
 
-  '@rollup/rollup-openbsd-x64@5.1.0':
+  '@rollup/rollup-openbsd-x64@5.2.1':
     optional: true
 
-  '@rollup/rollup-openharmony-arm64@5.1.0':
+  '@rollup/rollup-openharmony-arm64@5.2.1':
     optional: true
 
-  '@rollup/rollup-win32-arm64-msvc@5.1.0':
+  '@rollup/rollup-win32-arm64-msvc@5.2.1':
     optional: true
 
-  '@rollup/rollup-win32-ia32-msvc@5.1.0':
+  '@rollup/rollup-win32-ia32-msvc@5.2.1':
     optional: true
 
-  '@rollup/rollup-win32-x64-gnu@5.1.0':
+  '@rollup/rollup-win32-x64-gnu@5.2.1':
     optional: true
 
-  '@rollup/rollup-win32-x64-msvc@5.1.0':
+  '@rollup/rollup-win32-x64-msvc@5.2.1':
     optional: true
 
   '@tybys/wasm-util@0.10.5':
@@ -2151,7 +2138,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12))
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -2159,14 +2146,14 @@ snapshots:
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.2.0
 
-  '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@26.6.12))':
+  '@vitest/mocker@5.1.2(vite@8.4.5(@types/node@26.6.12))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
-      magic-string: 1.5.2
+      magic-string: 1.5.3
     optionalDependencies:
-      vite: 8.4.4(@types/node@26.6.12)
+      vite: 8.4.5(@types/node@26.6.12)
 
   '@vitest/spy@5.1.2': {}
 
@@ -2183,8 +2170,6 @@ snapshots:
   before-after-hook@4.0.0: {}
 
   chai@6.3.0: {}
-
-  chardet@2.2.0: {}
 
   cli-width@4.1.0: {}
 
@@ -2228,10 +2213,6 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
-
-  iconv-lite@0.7.3:
-    dependencies:
-      safer-buffer: 2.1.2
 
   js-tokens@10.0.3: {}
 
@@ -2290,7 +2271,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  magic-string@1.5.2:
+  magic-string@1.5.3:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -2302,7 +2283,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  mute-stream@3.0.0: {}
+  mute-stream@4.0.0: {}
 
   nanoid@3.3.20: {}
 
@@ -2343,36 +2324,34 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.5.1
       '@rolldown/binding-win32-x64-msvc': 1.5.1
 
-  rollup@5.1.0:
+  rollup@5.2.1:
     optionalDependencies:
-      '@rollup/rollup-android-arm-eabi': 5.1.0
-      '@rollup/rollup-android-arm64': 5.1.0
-      '@rollup/rollup-android-x64': 5.1.0
-      '@rollup/rollup-darwin-arm64': 5.1.0
-      '@rollup/rollup-darwin-x64': 5.1.0
-      '@rollup/rollup-freebsd-arm64': 5.1.0
-      '@rollup/rollup-freebsd-x64': 5.1.0
-      '@rollup/rollup-linux-arm-gnueabihf': 5.1.0
-      '@rollup/rollup-linux-arm-musleabihf': 5.1.0
-      '@rollup/rollup-linux-arm64-gnu': 5.1.0
-      '@rollup/rollup-linux-arm64-musl': 5.1.0
-      '@rollup/rollup-linux-loong64-gnu': 5.1.0
-      '@rollup/rollup-linux-loong64-musl': 5.1.0
-      '@rollup/rollup-linux-ppc64-gnu': 5.1.0
-      '@rollup/rollup-linux-ppc64-musl': 5.1.0
-      '@rollup/rollup-linux-riscv64-gnu': 5.1.0
-      '@rollup/rollup-linux-riscv64-musl': 5.1.0
-      '@rollup/rollup-linux-s390x-gnu': 5.1.0
-      '@rollup/rollup-linux-x64-gnu': 5.1.0
-      '@rollup/rollup-linux-x64-musl': 5.1.0
-      '@rollup/rollup-openbsd-x64': 5.1.0
-      '@rollup/rollup-openharmony-arm64': 5.1.0
-      '@rollup/rollup-win32-arm64-msvc': 5.1.0
-      '@rollup/rollup-win32-ia32-msvc': 5.1.0
-      '@rollup/rollup-win32-x64-gnu': 5.1.0
-      '@rollup/rollup-win32-x64-msvc': 5.1.0
-
-  safer-buffer@2.1.2: {}
+      '@rollup/rollup-android-arm-eabi': 5.2.1
+      '@rollup/rollup-android-arm64': 5.2.1
+      '@rollup/rollup-android-x64': 5.2.1
+      '@rollup/rollup-darwin-arm64': 5.2.1
+      '@rollup/rollup-darwin-x64': 5.2.1
+      '@rollup/rollup-freebsd-arm64': 5.2.1
+      '@rollup/rollup-freebsd-x64': 5.2.1
+      '@rollup/rollup-linux-arm-gnueabihf': 5.2.1
+      '@rollup/rollup-linux-arm-musleabihf': 5.2.1
+      '@rollup/rollup-linux-arm64-gnu': 5.2.1
+      '@rollup/rollup-linux-arm64-musl': 5.2.1
+      '@rollup/rollup-linux-loong64-gnu': 5.2.1
+      '@rollup/rollup-linux-loong64-musl': 5.2.1
+      '@rollup/rollup-linux-ppc64-gnu': 5.2.1
+      '@rollup/rollup-linux-ppc64-musl': 5.2.1
+      '@rollup/rollup-linux-riscv64-gnu': 5.2.1
+      '@rollup/rollup-linux-riscv64-musl': 5.2.1
+      '@rollup/rollup-linux-s390x-gnu': 5.2.1
+      '@rollup/rollup-linux-x64-gnu': 5.2.1
+      '@rollup/rollup-linux-x64-musl': 5.2.1
+      '@rollup/rollup-openbsd-x64': 5.2.1
+      '@rollup/rollup-openharmony-arm64': 5.2.1
+      '@rollup/rollup-win32-arm64-msvc': 5.2.1
+      '@rollup/rollup-win32-ia32-msvc': 5.2.1
+      '@rollup/rollup-win32-x64-gnu': 5.2.1
+      '@rollup/rollup-win32-x64-msvc': 5.2.1
 
   semver@7.8.6: {}
 
@@ -2382,7 +2361,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  tinybench@6.2.5: {}
+  tinybench@6.2.6: {}
 
   tinyexec@1.6.0: {}
 
@@ -2404,7 +2383,7 @@ snapshots:
 
   universal-user-agent@7.0.3: {}
 
-  vite@8.4.4(@types/node@26.6.12):
+  vite@8.4.5(@types/node@26.6.12):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -2416,21 +2395,21 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)):
+  vitest@5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@26.6.12))
+      '@vitest/mocker': 5.1.2(vite@8.4.5(@types/node@26.6.12))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.5.2
+      magic-string: 1.5.3
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0
-      tinybench: 6.2.5
+      tinybench: 6.2.6
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: 8.4.4(@types/node@26.6.12)
+      vite: 8.4.5(@types/node@26.6.12)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12

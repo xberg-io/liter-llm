@@ -80,7 +80,7 @@ jsonschema = "0.67"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 
 memchr = "2"
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
 notify = { version = "9", features = ["macos_kqueue"] }
 opendal = { version = "0.60.0", default-features = false, features = [
     "reqsign-rustcrypto",
@@ -98,7 +98,7 @@ pin-project-lite = "0.2"
 regex = "1"
 # ~keep Async / HTTP: TLS-agnostic base only; each crate adds TLS features target-conditionally.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "multipart", "form"] }
-rmcp = { version = "3.16", default-features = false, features = [
+rmcp = { version = "3.17", default-features = false, features = [
     "base64",
     "server",
     "macros",
