@@ -13,6 +13,16 @@ const UNSUPPORTED_PARAMS: &[&str] = &["logit_bias"];
 /// `thinking` so that neither provider is ever sent the other's signed blocks.
 pub(in crate::provider) const THINKING_BLOCK_TYPE: &str = "mistral_thinking";
 
+/// Chunk types besides `text` that `AssistantContent::Parts` can hold.
+const STRUCTURED_PART_TYPES: &[&str] = &["refusal", "output_image", "output_audio"];
+
+/// Where a chunk list sits, which decides what its non-text chunks can become.
+#[derive(Clone, Copy, PartialEq)]
+enum ChunkList {
+    Reply,
+    StreamDelta,
+}
+
 /// Mistral AI provider.
 ///
 /// Mistral's API is largely OpenAI-compatible with a few differences:
@@ -20,7 +30,8 @@ pub(in crate::provider) const THINKING_BLOCK_TYPE: &str = "mistral_thinking";
 /// - Token bias maps are not supported and must be stripped.
 /// - Reasoning models return `content` as a list of `thinking` and `text` chunks, which is
 ///   split into a plain `content` string, `reasoning_content` and `mistral_thinking`
-///   thinking blocks that keep each chunk's signature.
+///   thinking blocks that keep each chunk's signature. A reply that also carries refusal,
+///   image or audio parts keeps `content` as a list of those and its text parts.
 pub struct MistralProvider;
 
 impl Provider for MistralProvider {
@@ -97,7 +108,7 @@ impl Provider for MistralProvider {
     fn transform_response(&self, body: &mut Value) -> Result<()> {
         if let Some(choices) = body.get_mut("choices").and_then(Value::as_array_mut) {
             for message in choices.iter_mut().filter_map(|c| c.get_mut("message")) {
-                split_content_chunks(message);
+                split_content_chunks(message, ChunkList::Reply);
             }
         }
         Ok(())
@@ -111,7 +122,7 @@ impl Provider for MistralProvider {
         {
             let mut changed = false;
             for delta in choices.iter_mut().filter_map(|c| c.get_mut("delta")) {
-                changed |= split_content_chunks(delta);
+                changed |= split_content_chunks(delta, ChunkList::StreamDelta);
             }
             if changed {
                 return super::parse_openai_stream_event(&event.to_string(), false);
@@ -190,20 +201,37 @@ fn thinking_chunk(text: &str, signature: Option<&str>) -> Value {
 
 /// Replace a chunk-list `content` on a message or delta with the joined `text` chunks, moving
 /// the text of `thinking` chunks to `reasoning_content` and each chunk, with its signature, to
-/// `thinking_blocks`. Returns whether anything changed.
-fn split_content_chunks(message: &mut Value) -> bool {
+/// `thinking_blocks`. A reply with structured parts keeps them, with its text parts, as a list.
+/// A delta's `content` is text only, so its refusal chunks go to `refusal`. Returns whether
+/// anything changed.
+fn split_content_chunks(message: &mut Value, list: ChunkList) -> bool {
     let Some(chunks) = message.get("content").and_then(Value::as_array) else {
         return false;
     };
 
-    warn_about_dropped_chunks(chunks, &["text", "thinking"]);
+    let kept: &[&str] = match list {
+        ChunkList::Reply => STRUCTURED_PART_TYPES,
+        ChunkList::StreamDelta => &["refusal"],
+    };
+    warn_about_dropped_chunks(chunks, &[&["text", "thinking"], kept].concat());
     let text = join_text_chunks(chunks);
+    let refusal: String = chunks
+        .iter()
+        .filter(|c| chunk_type(c) == "refusal")
+        .filter_map(|c| c.get("refusal").and_then(Value::as_str))
+        .collect();
+    let parts: Option<Vec<Value>> = (list == ChunkList::Reply
+        && chunks.iter().any(|c| STRUCTURED_PART_TYPES.contains(&chunk_type(c))))
+    .then(|| {
+        chunks
+            .iter()
+            .filter(|c| chunk_type(c) == "text" || STRUCTURED_PART_TYPES.contains(&chunk_type(c)))
+            .cloned()
+            .collect()
+    });
     let mut reasoning = String::new();
     let mut blocks = Vec::new();
-    for chunk in chunks
-        .iter()
-        .filter(|c| c.get("type").and_then(Value::as_str) == Some("thinking"))
-    {
+    for chunk in chunks.iter().filter(|c| chunk_type(c) == "thinking") {
         let thinking = chunk
             .get("thinking")
             .and_then(Value::as_array)
@@ -221,11 +249,14 @@ fn split_content_chunks(message: &mut Value) -> bool {
         blocks.push(block);
     }
 
-    message["content"] = if text.is_empty() {
-        Value::Null
-    } else {
-        Value::String(text)
+    message["content"] = match parts {
+        Some(parts) => Value::Array(parts),
+        None if text.is_empty() => Value::Null,
+        None => Value::String(text),
     };
+    if list == ChunkList::StreamDelta && !refusal.is_empty() {
+        message["refusal"] = Value::String(refusal);
+    }
     if !reasoning.is_empty() {
         message["reasoning_content"] = Value::String(reasoning);
     }
@@ -239,17 +270,21 @@ fn split_content_chunks(message: &mut Value) -> bool {
 /// as its own, so an unsupported chunk is reported instead of kept.
 fn warn_about_dropped_chunks(chunks: &[Value], kept: &[&str]) {
     for chunk in chunks {
-        let chunk_type = chunk.get("type").and_then(Value::as_str).unwrap_or_default();
+        let chunk_type = chunk_type(chunk);
         if !kept.contains(&chunk_type) {
             tracing::warn!(chunk_type, "dropping an unsupported Mistral content chunk");
         }
     }
 }
 
+fn chunk_type(chunk: &Value) -> &str {
+    chunk.get("type").and_then(Value::as_str).unwrap_or_default()
+}
+
 fn join_text_chunks(chunks: &[Value]) -> String {
     chunks
         .iter()
-        .filter(|c| c.get("type").and_then(Value::as_str) == Some("text"))
+        .filter(|c| chunk_type(c) == "text")
         .filter_map(|c| c.get("text").and_then(Value::as_str))
         .collect()
 }
@@ -517,6 +552,48 @@ mod tests {
             assert_eq!(delta.content.as_deref(), text);
             assert_eq!(delta.reasoning_content.as_deref(), reasoning);
         }
+    }
+
+    #[test]
+    fn test_mistral_response_keeps_structured_parts() {
+        let parts = json!([
+            {"type": "text", "text": "answer"},
+            {"type": "refusal", "refusal": "no"},
+            {"type": "output_image", "image_url": {"url": "https://example.com/a.png"}},
+            {"type": "output_audio", "audio": {"data": "AAAA", "format": "wav"}}
+        ]);
+        let thinking = json!({"type": "thinking", "thinking": [{"type": "text", "text": "step"}]});
+        for reasoning in [None, Some("step")] {
+            let mut content = parts.clone();
+            if reasoning.is_some() {
+                content.as_array_mut().unwrap().insert(0, thinking.clone());
+            }
+            let mut reply = json!({
+                "id": "1", "object": "chat.completion", "created": 0, "model": "mistral-small-latest",
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}]
+            });
+            MistralProvider.transform_response(&mut reply).unwrap();
+            let response: crate::types::ChatCompletionResponse = serde_json::from_value(reply).unwrap();
+
+            let message = &response.choices[0].message;
+            assert_eq!(serde_json::to_value(&message.content).unwrap(), parts);
+            assert_eq!(message.reasoning_content.as_deref(), reasoning);
+        }
+    }
+
+    #[test]
+    fn test_mistral_stream_refusal_chunk_becomes_delta_refusal() {
+        let event = json!({
+            "id": "1", "object": "chat.completion.chunk", "created": 0, "model": "mistral-small-latest",
+            "choices": [{"index": 0, "delta": {"content": [
+                {"type": "text", "text": "answer"},
+                {"type": "refusal", "refusal": "no"}
+            ]}}]
+        });
+        let chunk = MistralProvider.parse_stream_event(&event.to_string()).unwrap().unwrap();
+        let delta = &chunk.choices[0].delta;
+        assert_eq!(delta.content.as_deref(), Some("answer"));
+        assert_eq!(delta.refusal.as_deref(), Some("no"));
     }
 
     #[test]

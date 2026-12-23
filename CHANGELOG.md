@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no longer fail to parse. The text stays in `content` and the thinking goes to `reasoning_content`, which is sent back
   to Mistral as a `thinking` chunk when the turn is replayed. Each chunk is also kept in `thinking_blocks` as a
   `mistral_thinking` block, so its `signature` is sent back to Mistral; these blocks never reach another provider.
-  Other chunk types, such as `reference`, are not returned and are logged as a warning.
+  A reply's `refusal`, `output_image` and `output_audio` parts stay in a `content` list, and a streamed `refusal` part
+  goes to `delta.refusal`. Other chunks, such as `reference`, are not returned and are logged as a warning.
 
 ## [3.0.7] - 2026-12-21
 
