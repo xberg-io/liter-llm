@@ -5,7 +5,7 @@
     "url": "https://xberg.io"
   },
   "dependencies": {
-    "@opencode/plugin": "^2.6.7"
+    "@opencode/plugin": "^2.0.26"
   },
   "description": "Universal LLM API client for 174 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "exports": {
