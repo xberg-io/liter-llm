@@ -11,8 +11,8 @@
   },
   "devDependencies": {
     "@xberg-io/liter-llm-wasm": "3.0.7",
-    "rollup": "^4.64.6",
-    "vitest": "^5.0.4"
+    "rollup": "^5.2.0",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.29.0"
 }
