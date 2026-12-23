@@ -18,6 +18,7 @@
     "embeddings",
     "mcp"
   ],
+  "logo": "assets/logo.svg",
   "skills": "./skills/",
   "mcpServers": {
     "liter-llm": {

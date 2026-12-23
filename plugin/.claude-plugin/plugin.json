@@ -1,5 +1,6 @@
 {
   "name": "liter-llm",
+  "displayName": "Liter-LLM",
   "description": "Universal LLM API client for 174 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "version": "3.0.7",
   "author": {
@@ -17,6 +18,7 @@
     "embeddings",
     "mcp"
   ],
+  "icon": "./assets/logo.svg",
   "mcpServers": {
     "liter-llm": {
       "command": "${CLAUDE_PLUGIN_ROOT}/scripts/mcp-launch.sh",

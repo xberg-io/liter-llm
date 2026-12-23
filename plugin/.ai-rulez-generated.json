@@ -1,9 +1,9 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:7916f6442cfd98d9fd65f4ae161f8cc4f85325eebac023caa59d7c82b4aff26a",
+  "source_hash": "blake3:a7218bb0b0e6419bd1d3eb1e9d55fd0d33dce7028dc851618dbfcfb01e2474ce",
   "outputs": {
     ".claude-plugin/plugin.json": {
-      "content_hash": "blake3:98c2039488cbf08dcf89495ec6e88f660ecbc5d1059cfb5813a02faf26d424ee",
+      "content_hash": "blake3:3bbaee3c8d8524cf143b894db491027c95299ceced7ee26ea759679936937587",
       "mode": "0644"
     },
     ".codex-plugin/plugin.json": {
@@ -19,7 +19,7 @@
       "mode": "0644"
     },
     ".cursor-plugin/plugin.json": {
-      "content_hash": "blake3:d8a868e6dd4064cd2ae4c947195d092431b2f1a9f99f0d67e776cca31f0c908f",
+      "content_hash": "blake3:3994bd8379eeed8cbf3efaff30272418d8afb3ebcb363960617fc4730f4f492c",
       "mode": "0644"
     },
     ".cursor-plugin/skills/liter-llm-calling-llms/SKILL.md": {
