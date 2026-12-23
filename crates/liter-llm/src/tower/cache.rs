@@ -1004,6 +1004,26 @@ fn semantic_metadata_matches(metadata: &crate::vectorstore::VectorMetadata, scop
     metadata.extra.get(SEMANTIC_SCOPE_KEY).is_some_and(|s| s == scope)
 }
 
+/// The stored response of the most similar candidate in scope that still has one; a vector
+/// entry can outlive it.
+async fn first_live_response(
+    store: &dyn CacheStore,
+    candidates: Vec<crate::vectorstore::VectorMatch>,
+    scope: &str,
+) -> Option<CachedResponse> {
+    for candidate in candidates {
+        let metadata = candidate.metadata;
+        if !semantic_metadata_matches(&metadata, scope) {
+            continue;
+        }
+        // ~keep Semantic hits must use the stored original body for collision checking.
+        if let Some(cached) = store.get(metadata.cache_key, &metadata.original_request_body).await {
+            return Some(cached);
+        }
+    }
+    None
+}
+
 fn strategy_key_with_scope(
     strategy: &dyn CacheKeyStrategy,
     req: &LlmRequest,
@@ -1163,20 +1183,15 @@ where
                 let maybe_cached = async {
                     let input = crate::types::EmbeddingInput::Single(body.clone());
                     let query_vec = ep.embed(&input).await.ok()?;
-                    let best = vs
+                    let candidates = vs
                         .search(
                             &query_vec,
                             SEMANTIC_SEARCH_CANDIDATES,
                             decision.similarity_threshold,
                             tenant_id.as_deref(),
                         )
-                        .await
-                        .into_iter()
-                        .find(|m| semantic_metadata_matches(&m.metadata, scope))?;
-                    // ~keep Semantic hits must use the stored original body for collision checking.
-                    store
-                        .get(best.metadata.cache_key, &best.metadata.original_request_body)
-                        .await
+                        .await;
+                    first_live_response(store.as_ref(), candidates, scope).await
                 }
                 .await;
                 if let Some(cached) = maybe_cached {
@@ -2042,6 +2057,45 @@ mod tests {
             calls.load(Ordering::SeqCst),
             2,
             "the lower-ranked matching entry must be served"
+        );
+    }
+
+    #[tokio::test]
+    async fn semantic_cache_tier_serves_a_later_candidate_when_the_nearest_has_expired() {
+        let store: Arc<dyn CacheStore> = Arc::new(InMemoryStore::new(&CacheConfig::default()));
+        let vs: Arc<dyn VectorStore> = Arc::new(crate::vectorstore::InMemoryVectorStore::new(2));
+        let layer = CacheLayer::with_store(Arc::clone(&store))
+            .with_policy(Arc::new(crate::tower::cache_policy::StandardCachePolicy {
+                semantic_ttl: Some(Duration::from_secs(60)),
+                similarity_threshold: 0.0,
+                ..Default::default()
+            }))
+            .with_semantic_cache(Arc::new(RankedEmbeddingProvider), Arc::clone(&vs));
+        let client = MockClient::ok();
+        let calls = Arc::clone(&client.call_count);
+        let mut svc = layer.layer(LlmService::new(client));
+        for question in ["stored", "near stored"] {
+            let mut req = prompted_req(system_message("s"), question);
+            // ~keep Without this the second request would hit the first semantically.
+            req.temperature = Some(if question == "stored" { 0.0 } else { 1.0 });
+            svc.call(LlmRequest::Chat(req)).await.unwrap();
+        }
+        // ~keep Both entries then carry one scope, as if both answered the same setup.
+        let mut entries = vs.search(&[1.0, 0.0], 2, 0.0, None).await;
+        let mut nearest = entries.remove(0);
+        let farther = entries.remove(0);
+        nearest.metadata.extra = farther.metadata.extra;
+        store.remove(nearest.metadata.cache_key).await;
+        vs.upsert(nearest.id, vec![1.0, 0.0], nearest.metadata).await.unwrap();
+
+        let mut query = prompted_req(system_message("s"), "near query");
+        query.temperature = Some(0.0);
+        svc.call(LlmRequest::Chat(query)).await.unwrap();
+
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2,
+            "the live later candidate must be served"
         );
     }
 

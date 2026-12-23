@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parameters or of a different prompt setup.
   An entry that does not record this scope, including one stored by an earlier release or added to the vector store
   by hand, is now a miss.
+- Semantic cache: when the stored response of the closest match has expired, the next compatible matches are tried
+  before the request goes to the provider.
 - Mistral: replies and stream deltas from reasoning models, whose `content` is a list of `thinking` and `text` chunks,
   no longer fail to parse. The text stays in `content` and the thinking goes to `reasoning_content`, which is sent back
   to Mistral as a `thinking` chunk when the turn is replayed. Each chunk is also kept in `thinking_blocks` as a
