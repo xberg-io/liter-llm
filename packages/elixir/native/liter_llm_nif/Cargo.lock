@@ -2004,7 +2004,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "3.0.7"
+version = "3.1.0"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "liter_llm_nif"
-version = "3.0.7"
+version = "3.1.0"
 dependencies = [
  "alloc-no-stdlib",
  "alloc-stdlib",

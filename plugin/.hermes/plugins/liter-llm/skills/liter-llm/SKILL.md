@@ -11,7 +11,7 @@ name: liter-llm
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:b282037e3459b3489d51cd0252538e286cbe05e3ce2bdeebbc3751791a1ef085
-Source-Hash: blake3:a7218bb0b0e6419bd1d3eb1e9d55fd0d33dce7028dc851618dbfcfb01e2474ce
+Source-Hash: blake3:e5be3ce944323fdca9dc2fe3aa49e592a312a264aa18963d721ca7dcf397a878
 Schema-Version: v1
 -->
 

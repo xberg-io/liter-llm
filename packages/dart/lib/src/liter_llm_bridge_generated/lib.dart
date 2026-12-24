@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'lib.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item`, `try_convert_assistant_content_from_core`, `try_convert_assistant_part_from_core`, `try_convert_auth_header_format_from_core`, `try_convert_auth_type_from_core`, `try_convert_batch_status_from_core`, `try_convert_cache_backend_from_core`, `try_convert_cache_ttl_from_core`, `try_convert_cache_type_from_core`, `try_convert_content_part_from_core`, `try_convert_embedding_content_part_from_core`, `try_convert_embedding_format_from_core`, `try_convert_embedding_input_from_core`, `try_convert_enforcement_from_core`, `try_convert_file_purpose_from_core`, `try_convert_finish_reason_from_core`, `try_convert_image_detail_from_core`, `try_convert_message_from_core`, `try_convert_modality_from_core`, `try_convert_moderation_input_from_core`, `try_convert_ocr_document_from_core`, `try_convert_reasoning_effort_from_core`, `try_convert_refresh_outcome_from_core`, `try_convert_rerank_document_from_core`, `try_convert_response_format_from_core`, `try_convert_stop_sequence_from_core`, `try_convert_stream_format_from_core`, `try_convert_tool_choice_from_core`, `try_convert_tool_choice_mode_from_core`, `try_convert_tool_type_from_core`, `try_convert_user_content_from_core`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `IntentPrototype`, `SingleflightResult`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`
+// These functions are ignored because they are not marked as `pub`: `alef_dart_runtime`, `item`, `try_convert_assistant_content_from_core`, `try_convert_assistant_part_from_core`, `try_convert_auth_header_format_from_core`, `try_convert_auth_type_from_core`, `try_convert_batch_status_from_core`, `try_convert_cache_backend_from_core`, `try_convert_cache_ttl_from_core`, `try_convert_cache_type_from_core`, `try_convert_content_part_from_core`, `try_convert_embedding_content_part_from_core`, `try_convert_embedding_format_from_core`, `try_convert_embedding_input_from_core`, `try_convert_enforcement_from_core`, `try_convert_file_purpose_from_core`, `try_convert_finish_reason_from_core`, `try_convert_image_detail_from_core`, `try_convert_message_from_core`, `try_convert_modality_from_core`, `try_convert_moderation_input_from_core`, `try_convert_ocr_document_from_core`, `try_convert_reasoning_effort_from_core`, `try_convert_refresh_outcome_from_core`, `try_convert_rerank_document_from_core`, `try_convert_response_format_from_core`, `try_convert_stop_sequence_from_core`, `try_convert_stream_format_from_core`, `try_convert_tool_choice_from_core`, `try_convert_tool_choice_mode_from_core`, `try_convert_tool_type_from_core`, `try_convert_user_content_from_core`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AlefAsyncRuntime`, `FLUTTER_RUST_BRIDGE_HANDLER`, `IntentPrototype`, `SingleflightResult`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `initialize`, `spawn`, `try_from`, `try_from`
 
 /// Create a client from binding-friendly options.
 ///
@@ -962,11 +962,13 @@ class AssistantMessage {
   final String? reasoningContent;
 
   /// Reasoning blocks the provider requires back unchanged on the next turn: Anthropic
-  /// `thinking` blocks with their `signature`, and `redacted_thinking` blocks.
+  /// `thinking` blocks with their `signature`, and `redacted_thinking` blocks. Mistral's
+  /// thinking chunks are kept here too, as `mistral_thinking` blocks.
   ///
   /// Leave them on the message when you send the turn back: Anthropic requires thinking
   /// blocks to be returned unchanged, for example alongside tool results. Each block goes
-  /// back at its `index` in the turn. Other providers never receive them.
+  /// back at its `index` in the turn. A block only goes back to the provider family that
+  /// produced it.
   final List<ThinkingBlock>? thinkingBlocks;
 
   /// Gemini 3 `thoughtSignature`s that the provider requires back unchanged: one
@@ -2170,11 +2172,17 @@ class ChatCompletionTool {
 
   /// Function definition with name, description, and JSON schema parameters.
   final FunctionDefinition function;
+  final List<CacheControl>? alefCarriedCacheControl;
 
-  const ChatCompletionTool({required this.toolType, required this.function});
+  const ChatCompletionTool({
+    required this.toolType,
+    required this.function,
+    this.alefCarriedCacheControl,
+  });
 
   @override
-  int get hashCode => toolType.hashCode ^ function.hashCode;
+  int get hashCode =>
+      toolType.hashCode ^ function.hashCode ^ alefCarriedCacheControl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2182,7 +2190,8 @@ class ChatCompletionTool {
       other is ChatCompletionTool &&
           runtimeType == other.runtimeType &&
           toolType == other.toolType &&
-          function == other.function;
+          function == other.function &&
+          alefCarriedCacheControl == other.alefCarriedCacheControl;
 }
 
 /// A single completion choice.
@@ -5638,11 +5647,17 @@ class SystemMessage {
 
   /// Optional name for the system message source.
   final String? name;
+  final List<CacheControl>? alefCarriedCacheControl;
 
-  const SystemMessage({required this.content, this.name});
+  const SystemMessage({
+    required this.content,
+    this.name,
+    this.alefCarriedCacheControl,
+  });
 
   @override
-  int get hashCode => content.hashCode ^ name.hashCode;
+  int get hashCode =>
+      content.hashCode ^ name.hashCode ^ alefCarriedCacheControl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -5650,19 +5665,21 @@ class SystemMessage {
       other is SystemMessage &&
           runtimeType == other.runtimeType &&
           content == other.content &&
-          name == other.name;
+          name == other.name &&
+          alefCarriedCacheControl == other.alefCarriedCacheControl;
 }
 
 /// A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
-/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`.
+/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`. A Mistral
+/// thinking chunk is a `mistral_thinking` block.
 ///
 /// In a stream, each `thinking_blocks` entry is a fragment:
 /// the first carries `type` (and all of a `redacted_thinking` block), later ones carry
 /// `thinking` text to append and, once, the `signature`. In Rust,
 /// `ThinkingBlockAccumulator` merges them.
 class ThinkingBlock {
-  /// Block type: `thinking` or `redacted_thinking`. A stream sends it in the first
-  /// fragment of a block only.
+  /// Block type: `thinking`, `redacted_thinking` or `mistral_thinking`. An Anthropic stream
+  /// sends it in the first fragment of a block only.
   final String? blockType;
 
   /// The reasoning text (a summary, or empty, on models that do not return it).
@@ -6024,6 +6041,7 @@ class WaitForBatchConfig {
           timeoutSecs == other.timeoutSecs;
 }
 
+
 extension AssistantContentTextExt on AssistantContent {
   /// Returns the plain-text display value of this content.
   ///
@@ -6034,9 +6052,7 @@ extension AssistantContentTextExt on AssistantContent {
   String text() {
     return switch (this) {
       AssistantContent_Text(:final field0) => field0,
-      AssistantContent_Parts(:final field0) => _extractTextFromContentParts(
-        field0,
-      ),
+      AssistantContent_Parts(:final field0) => _extractTextFromContentParts(field0),
       _ => '',
     };
   }

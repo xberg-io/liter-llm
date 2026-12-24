@@ -510,6 +510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BatchObject> dco_decode_list_batch_object(dynamic raw);
 
   @protected
+  List<CacheControl> dco_decode_list_cache_control(dynamic raw);
+
+  @protected
   List<CatalogModel> dco_decode_list_catalog_model(dynamic raw);
 
   @protected
@@ -818,6 +821,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<CacheControl>? dco_decode_opt_list_cache_control(dynamic raw);
 
   @protected
   List<ChatCompletionTool>? dco_decode_opt_list_chat_completion_tool(
@@ -1618,6 +1624,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BatchObject> sse_decode_list_batch_object(SseDeserializer deserializer);
 
   @protected
+  List<CacheControl> sse_decode_list_cache_control(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CatalogModel> sse_decode_list_catalog_model(
     SseDeserializer deserializer,
   );
@@ -2024,6 +2035,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CacheControl>? sse_decode_opt_list_cache_control(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChatCompletionTool>? sse_decode_opt_list_chat_completion_tool(
@@ -3025,6 +3041,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_cache_control(
+    List<CacheControl> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_catalog_model(
     List<CatalogModel> self,
     SseSerializer serializer,
@@ -3533,6 +3555,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_cache_control(
+    List<CacheControl>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_chat_completion_tool(
