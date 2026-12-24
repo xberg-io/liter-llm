@@ -4,5 +4,5 @@ description: "Universal LLM API client for 174 providers — chat, streaming, to
 author: "Kreuzberg, Inc."
 kind: "standalone"
 python_dependencies:
-  - "mcp==1.28.1"
-  - "PyYAML==6.0.3"
+  - "mcp==1.30.0"
+  - "PyYAML==6.0.5"
