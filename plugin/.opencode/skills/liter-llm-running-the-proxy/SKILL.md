@@ -6,7 +6,7 @@ name: liter-llm-running-the-proxy
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
 Content-Hash: blake3:b0a0178eae0e6882ae032983d8927142b6db16add6ab9cab391538db2f202eb4
-Source-Hash: blake3:e5be3ce944323fdca9dc2fe3aa49e592a312a264aa18963d721ca7dcf397a878
+Source-Hash: blake3:aa3480a8a1427276a9a74211b97d09a36d2cd8320ee3bff4a3f869018f7dd5eb
 Schema-Version: v1
 -->
 
