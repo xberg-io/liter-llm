@@ -1132,8 +1132,8 @@ result_fields = [
 fields_method_calls = ["status_code"]
 
 [crates.e2e.harness_extras.wasm.dev_dependencies]
-rollup = "^4.64.6"
-vitest = "^5.0.4"
+rollup = "^5.2.1"
+vitest = "^5.1.2"
 
 [crates.e2e.snippets]
 output = "docs-site/src/snippets"
