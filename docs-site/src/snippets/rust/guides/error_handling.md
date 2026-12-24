@@ -40,7 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) if e.is_transient() => eprintln!("transient failure: {e}"),
         // Terminal errors — branch on specific variants where the response differs.
         Err(LiterLlmError::Authentication { message, .. }) => eprintln!("auth failed: {message}"),
-        Err(LiterLlmError::ContextWindowExceeded { message }) => {
+        Err(LiterLlmError::ContextWindowExceeded { message, .. }) => {
             eprintln!("prompt too long: {message}")
         }
         Err(LiterLlmError::BudgetExceeded { message, .. }) => {
