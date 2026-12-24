@@ -185,15 +185,18 @@ importers:
 
   .:
     devDependencies:
+      '@types/node':
+        specifier: ^26.0.0
+        version: 26.6.12
       '@xberg-io/liter-llm-wasm':
-        specifier: 3.0.7
-        version: 3.0.7
+        specifier: 3.1.0
+        version: 3.1.0
       rollup:
         specifier: ^5.2.0
         version: 5.2.0
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(vite@8.4.5)
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12))
 
 packages:
 
@@ -466,6 +469,9 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
     peerDependencies:
@@ -480,8 +486,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@xberg-io/liter-llm-wasm@3.0.7':
-    resolution: {integrity: sha512-qt2s7nEgzZH0xAhOqNZR6QPqmo6Yx3eseYZNw5ubQM1jvfL1cl4ZXHKRXJA5Ot86eGMOmwSlGXDVh5u0b7QF4w==}
+  '@xberg-io/liter-llm-wasm@3.1.0':
+    resolution: {integrity: sha512-u4WUUiwd5DmgZmniB99Pfx0h278v23a/rBMvpiN1kCdhYAkH2iTTUB75cqaJ0YAZ57cQV8SXziL/ZvANY6HA8w==}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -650,6 +656,9 @@ packages:
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
+
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
   vite@8.4.5:
     resolution: {integrity: sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==}
@@ -892,18 +901,22 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@vitest/mocker@5.1.2(vite@8.4.5)':
+  '@types/node@26.6.12':
+    dependencies:
+      undici-types: 8.9.0
+
+  '@vitest/mocker@5.1.2(vite@8.4.5(@types/node@26.6.12))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.5.2
     optionalDependencies:
-      vite: 8.4.5
+      vite: 8.4.5(@types/node@26.6.12)
 
   '@vitest/spy@5.1.2': {}
 
-  '@xberg-io/liter-llm-wasm@3.0.7': {}
+  '@xberg-io/liter-llm-wasm@3.1.0': {}
 
   assertion-error@2.0.1: {}
 
@@ -1060,7 +1073,9 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
 
-  vite@8.4.5:
+  undici-types@8.9.0: {}
+
+  vite@8.4.5(@types/node@26.6.12):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1068,13 +1083,14 @@ snapshots:
       rolldown: 1.5.1
       tinyglobby: 0.2.17
     optionalDependencies:
+      '@types/node': 26.6.12
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.2(vite@8.4.5):
+  vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.5)
+      '@vitest/mocker': 5.1.2(vite@8.4.5(@types/node@26.6.12))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1085,8 +1101,10 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: 8.4.5
+      vite: 8.4.5(@types/node@26.6.12)
       why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 26.6.12
     transitivePeerDependencies:
       - msw
 
