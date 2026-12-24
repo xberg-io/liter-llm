@@ -1,13 +1,13 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:a7218bb0b0e6419bd1d3eb1e9d55fd0d33dce7028dc851618dbfcfb01e2474ce",
+  "source_hash": "blake3:e5be3ce944323fdca9dc2fe3aa49e592a312a264aa18963d721ca7dcf397a878",
   "outputs": {
     ".claude-plugin/plugin.json": {
-      "content_hash": "blake3:3bbaee3c8d8524cf143b894db491027c95299ceced7ee26ea759679936937587",
+      "content_hash": "blake3:49319246ae1422ed04f8cc0176db0bbbf9361f54069271842a6aef6049b1ea19",
       "mode": "0644"
     },
     ".codex-plugin/plugin.json": {
-      "content_hash": "blake3:4463c5f7bce285470ac61fc2cc5815a19fe4f7f27639ac0c912bfd1a4bf5c2c4",
+      "content_hash": "blake3:c9291a915351894b037358b69041820b0506e529e70c9e2ac6f1e24c0d23804c",
       "mode": "0644"
     },
     ".cursor-plugin/commands/liter-llm-chat.md": {
@@ -19,7 +19,7 @@
       "mode": "0644"
     },
     ".cursor-plugin/plugin.json": {
-      "content_hash": "blake3:3994bd8379eeed8cbf3efaff30272418d8afb3ebcb363960617fc4730f4f492c",
+      "content_hash": "blake3:e8b0b83d0471c5ac16b3620851fe3431a7b8a179edcedc7a55ca16100533ceff",
       "mode": "0644"
     },
     ".cursor-plugin/skills/liter-llm-calling-llms/SKILL.md": {
@@ -79,15 +79,15 @@
       "mode": "0644"
     },
     ".factory-plugin/plugin.json": {
-      "content_hash": "blake3:1fdb317554da9c83338c4a452e497d62be85130df55b75898e8caeaf40ac12a4",
+      "content_hash": "blake3:c1b1670c472cdcb02924002a8d7a404b6475b1258868292bf4e0cf8652357581",
       "mode": "0644"
     },
     ".hermes/package/pyproject.toml": {
-      "content_hash": "blake3:feddf00bdbb7b996b8bd1ac22b5a0377a36cb65fe1d494b2822e3120c55bce7e",
+      "content_hash": "blake3:af9727c5933c6fea559a35bd30a0cd271a88db00c9abf205ff3bb1e600c3859c",
       "mode": "0644"
     },
     ".hermes/package/src/liter_llm_hermes_plugin/__init__.py": {
-      "content_hash": "blake3:47e199293540180d52fef6b48c78e42a5e0d68ad15bb00c0a49115169ab71b67",
+      "content_hash": "blake3:f2e557f3b8a6d78d4a0534a325334fb3008f12029fa2ab48bd18a3190ddfde49",
       "mode": "0644"
     },
     ".hermes/package/src/liter_llm_hermes_plugin/commands/liter-llm-chat.md": {
@@ -103,7 +103,7 @@
       "mode": "0644"
     },
     ".hermes/package/src/liter_llm_hermes_plugin/plugin.yaml": {
-      "content_hash": "blake3:ca4fd50ce16062dfacb7ab72bfc3fafc215800104356f49ec4d916d3ad24a2d2",
+      "content_hash": "blake3:fcb3cdd2c71349eb20ac3d0ff472739dac050f11af554c4c7188b72ba2f97bd6",
       "mode": "0644"
     },
     ".hermes/package/src/liter_llm_hermes_plugin/skills/liter-llm-calling-llms/SKILL.md": {
@@ -163,7 +163,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/liter-llm/__init__.py": {
-      "content_hash": "blake3:47e199293540180d52fef6b48c78e42a5e0d68ad15bb00c0a49115169ab71b67",
+      "content_hash": "blake3:f2e557f3b8a6d78d4a0534a325334fb3008f12029fa2ab48bd18a3190ddfde49",
       "mode": "0644"
     },
     ".hermes/plugins/liter-llm/commands/liter-llm-chat.md": {
@@ -179,7 +179,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/liter-llm/plugin.yaml": {
-      "content_hash": "blake3:ca4fd50ce16062dfacb7ab72bfc3fafc215800104356f49ec4d916d3ad24a2d2",
+      "content_hash": "blake3:fcb3cdd2c71349eb20ac3d0ff472739dac050f11af554c4c7188b72ba2f97bd6",
       "mode": "0644"
     },
     ".hermes/plugins/liter-llm/skills/liter-llm-calling-llms/SKILL.md": {
@@ -407,11 +407,11 @@
       "mode": "0644"
     },
     "gemini-extension.json": {
-      "content_hash": "blake3:312ab8ed0c943b895a825bfc733ad8ddbaad6a584f52c1e3fd957fd1230fda6c",
+      "content_hash": "blake3:aa9024d9f3d247559b12ae67f41a0690ec693a7cc066702059ee334cf58cf298",
       "mode": "0644"
     },
     "kimi.plugin.json": {
-      "content_hash": "blake3:2101c39e616a9cfd62a4051e67465f633f6530378158b7e8ee03f984ba788cdc",
+      "content_hash": "blake3:b1d297955b727c135bd62fa68031c09c8653179c9c19ebbe9035eafa800bee12",
       "mode": "0644"
     },
     "mcp.json": {
@@ -419,15 +419,15 @@
       "mode": "0644"
     },
     "package.json": {
-      "content_hash": "blake3:4d08995aaee0beba1c85a5c1b3df3b293d3fb55b09ca8fb8effc4493bbdaadcb",
+      "content_hash": "blake3:981e72ce9766a4fdb5a84154d44eab0e4ca58f822ef0b15211673e5d69b04c46",
       "mode": "0644"
     },
     "plugin.json": {
-      "content_hash": "blake3:ed053c29960bc4645b5e3263014d448ef6b26df97cd49a0ddc13b1d91932b625",
+      "content_hash": "blake3:03bb87d5a39a235edb592a27f04881cdd3bb3197b897356a859fe55fd951e36c",
       "mode": "0644"
     },
     "scripts/mcp-launch.sh": {
-      "content_hash": "blake3:af0db1091675e391053bbda81f277197e914870b7018bf90220d8a8e0bb6f774",
+      "content_hash": "blake3:944babb85b21f3f865e43c4b8e85ccf0482a1fe53c9493ecc65be4f00974c4d4",
       "mode": "0755"
     },
     "skills/liter-llm-calling-llms/SKILL.md": {

@@ -44,7 +44,7 @@ pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1331110127; //
 
 // Section: executor
 
-flutter_rust_bridge::frb_generated_default_handler!();
+pub use crate::FLUTTER_RUST_BRIDGE_HANDLER;
 
 // Section: wire_funcs
 
@@ -5881,6 +5881,7 @@ const _: fn() = || {
         let ChatCompletionTool = None::<crate::ChatCompletionTool>.unwrap();
         let _: crate::ToolType = ChatCompletionTool.tool_type;
         let _: crate::FunctionDefinition = ChatCompletionTool.function;
+        let _: Option<Vec<crate::CacheControl>> = ChatCompletionTool.__alef_carried_cache_control;
     }
     {
         let Choice = None::<crate::Choice>.unwrap();
@@ -6601,6 +6602,7 @@ const _: fn() = || {
         let SystemMessage = None::<crate::SystemMessage>.unwrap();
         let _: crate::UserContent = SystemMessage.content;
         let _: Option<String> = SystemMessage.name;
+        let _: Option<Vec<crate::CacheControl>> = SystemMessage.__alef_carried_cache_control;
     }
     {
         let ThinkingBlock = None::<crate::ThinkingBlock>.unwrap();
@@ -7407,9 +7409,11 @@ impl SseDecode for crate::ChatCompletionTool {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_toolType = <crate::ToolType>::sse_decode(deserializer);
         let mut var_function = <crate::FunctionDefinition>::sse_decode(deserializer);
+        let mut var_alefCarriedCacheControl = <Option<Vec<crate::CacheControl>>>::sse_decode(deserializer);
         return crate::ChatCompletionTool {
             tool_type: var_toolType,
             function: var_function,
+            __alef_carried_cache_control: var_alefCarriedCacheControl,
         };
     }
 }
@@ -8097,6 +8101,18 @@ impl SseDecode for Vec<crate::BatchObject> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::BatchObject>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::CacheControl> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::CacheControl>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -9555,6 +9571,17 @@ impl SseDecode for Option<Vec<String>> {
     }
 }
 
+impl SseDecode for Option<Vec<crate::CacheControl>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<crate::CacheControl>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<Vec<crate::ChatCompletionTool>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -10182,9 +10209,11 @@ impl SseDecode for crate::SystemMessage {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_content = <crate::UserContent>::sse_decode(deserializer);
         let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_alefCarriedCacheControl = <Option<Vec<crate::CacheControl>>>::sse_decode(deserializer);
         return crate::SystemMessage {
             content: var_content,
             name: var_name,
+            __alef_carried_cache_control: var_alefCarriedCacheControl,
         };
     }
 }
@@ -11296,6 +11325,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::ChatCompletionTool> {
         [
             self.0.tool_type.into_into_dart().into_dart(),
             self.0.function.into_into_dart().into_dart(),
+            self.0.__alef_carried_cache_control.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13136,6 +13166,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::SystemMessage> {
         [
             self.0.content.into_into_dart().into_dart(),
             self.0.name.into_into_dart().into_dart(),
+            self.0.__alef_carried_cache_control.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13922,6 +13953,7 @@ impl SseEncode for crate::ChatCompletionTool {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::ToolType>::sse_encode(self.tool_type, serializer);
         <crate::FunctionDefinition>::sse_encode(self.function, serializer);
+        <Option<Vec<crate::CacheControl>>>::sse_encode(self.__alef_carried_cache_control, serializer);
     }
 }
 
@@ -14455,6 +14487,16 @@ impl SseEncode for Vec<crate::BatchObject> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::BatchObject>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::CacheControl> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::CacheControl>::sse_encode(item, serializer);
         }
     }
 }
@@ -15618,6 +15660,16 @@ impl SseEncode for Option<Vec<String>> {
     }
 }
 
+impl SseEncode for Option<Vec<crate::CacheControl>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<crate::CacheControl>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<Vec<crate::ChatCompletionTool>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -16105,6 +16157,7 @@ impl SseEncode for crate::SystemMessage {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::UserContent>::sse_encode(self.content, serializer);
         <Option<String>>::sse_encode(self.name, serializer);
+        <Option<Vec<crate::CacheControl>>>::sse_encode(self.__alef_carried_cache_control, serializer);
     }
 }
 

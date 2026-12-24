@@ -187,9 +187,11 @@ owned_paths = [
   "docs-site/src/snippets/zig/rerank/edge-rerank-voyage-data-reply.md",
   "docs-site/src/snippets/zig/streaming/stream-error-rate-limited.md",
   "e2e/c/Makefile",
+  "e2e/homebrew/README.md",
   "e2e/java/.mvn/wrapper/maven-wrapper.properties",
   "e2e/node/.npmrc",
   "e2e/wasm/package.json",
+  "e2e/wasm/tsconfig.json",
   "packages/csharp/README.md",
   "packages/dart/README.md",
   "packages/elixir/README.md",
@@ -217,4 +219,5 @@ owned_paths = [
   "test_apps/java/.mvn/wrapper/maven-wrapper.properties",
   "test_apps/kotlin_android/gradle/wrapper/gradle-wrapper.jar",
   "test_apps/node/.npmrc",
+  "test_apps/wasm/tsconfig.json",
 ]

@@ -4,7 +4,6 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'package:liter_llm/src/native_loader.dart';
-
 import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:io';
@@ -26,7 +25,6 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   static final instance = RustLib._();
 
   RustLib._();
-
   /// Resolve the prebuilt native library from the environment, the package's bundled
   /// natives, or the versioned user cache — downloading it if the cache is cold.
   ///
@@ -120,9 +118,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
       final rid = computeRid();
       if (rid != null) {
-        final packageRoot = await Isolate.resolvePackageUri(
-          _DartCore.Uri.parse('package:liter_llm/liter_llm.dart'),
-        );
+        final packageRoot =
+            await Isolate.resolvePackageUri(_DartCore.Uri.parse('package:liter_llm/liter_llm.dart'));
         if (packageRoot != null) {
           final ridDir = packageRoot.resolve('src/native/$rid/');
           for (final candidate in candidates) {
@@ -136,9 +133,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
       }
 
       // Check legacy package-installed location as fallback.
-      final packageRoot = await Isolate.resolvePackageUri(
-        _DartCore.Uri.parse('package:liter_llm/liter_llm.dart'),
-      );
+      final packageRoot =
+          await Isolate.resolvePackageUri(_DartCore.Uri.parse('package:liter_llm/liter_llm.dart'));
       if (packageRoot != null) {
         final libDir = packageRoot.resolve('src/liter_llm_bridge_generated/');
         for (final candidate in candidates) {
@@ -164,8 +160,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
       try {
         final scriptPath = Platform.script.toFilePath();
         var dir = File(scriptPath).absolute.parent;
-        while (dir.parent.path != dir.path &&
-            !File('${dir.path}/pubspec.yaml').existsSync()) {
+        while (dir.parent.path != dir.path
+            && !File('${dir.path}/pubspec.yaml').existsSync()) {
           dir = dir.parent;
         }
         if (File('${dir.path}/pubspec.yaml').existsSync()) {
@@ -8005,11 +8001,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatCompletionTool dco_decode_chat_completion_tool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ChatCompletionTool(
       toolType: dco_decode_tool_type(arr[0]),
       function: dco_decode_function_definition(arr[1]),
+      alefCarriedCacheControl: dco_decode_opt_list_cache_control(arr[2]),
     );
   }
 
@@ -8544,6 +8541,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BatchObject> dco_decode_list_batch_object(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_batch_object).toList();
+  }
+
+  @protected
+  List<CacheControl> dco_decode_list_cache_control(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_cache_control).toList();
   }
 
   @protected
@@ -9490,6 +9493,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CacheControl>? dco_decode_opt_list_cache_control(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_cache_control(raw);
+  }
+
+  @protected
   List<ChatCompletionTool>? dco_decode_opt_list_chat_completion_tool(
     dynamic raw,
   ) {
@@ -9975,11 +9984,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SystemMessage dco_decode_system_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return SystemMessage(
       content: dco_decode_user_content(arr[0]),
       name: dco_decode_opt_String(arr[1]),
+      alefCarriedCacheControl: dco_decode_opt_list_cache_control(arr[2]),
     );
   }
 
@@ -11346,7 +11356,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_toolType = sse_decode_tool_type(deserializer);
     var var_function = sse_decode_function_definition(deserializer);
-    return ChatCompletionTool(toolType: var_toolType, function: var_function);
+    var var_alefCarriedCacheControl = sse_decode_opt_list_cache_control(
+      deserializer,
+    );
+    return ChatCompletionTool(
+      toolType: var_toolType,
+      function: var_function,
+      alefCarriedCacheControl: var_alefCarriedCacheControl,
+    );
   }
 
   @protected
@@ -11951,6 +11968,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BatchObject>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_batch_object(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CacheControl> sse_decode_list_cache_control(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CacheControl>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_cache_control(deserializer));
     }
     return ans_;
   }
@@ -13473,6 +13504,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CacheControl>? sse_decode_opt_list_cache_control(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_cache_control(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   List<ChatCompletionTool>? sse_decode_opt_list_chat_completion_tool(
     SseDeserializer deserializer,
   ) {
@@ -14057,7 +14101,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_content = sse_decode_user_content(deserializer);
     var var_name = sse_decode_opt_String(deserializer);
-    return SystemMessage(content: var_content, name: var_name);
+    var var_alefCarriedCacheControl = sse_decode_opt_list_cache_control(
+      deserializer,
+    );
+    return SystemMessage(
+      content: var_content,
+      name: var_name,
+      alefCarriedCacheControl: var_alefCarriedCacheControl,
+    );
   }
 
   @protected
@@ -15371,6 +15422,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_tool_type(self.toolType, serializer);
     sse_encode_function_definition(self.function, serializer);
+    sse_encode_opt_list_cache_control(self.alefCarriedCacheControl, serializer);
   }
 
   @protected
@@ -15852,6 +15904,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_batch_object(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_cache_control(
+    List<CacheControl> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_cache_control(item, serializer);
     }
   }
 
@@ -17181,6 +17245,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_cache_control(
+    List<CacheControl>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_cache_control(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_chat_completion_tool(
     List<ChatCompletionTool>? self,
     SseSerializer serializer,
@@ -17688,6 +17765,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_user_content(self.content, serializer);
     sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_list_cache_control(self.alefCarriedCacheControl, serializer);
   }
 
   @protected
@@ -17975,9 +18053,7 @@ class DefaultClientImpl extends RustOpaque implements DefaultClient {
 
 BigInt _alefCheckU64BeforeEncode(BigInt value) {
   if (value.isNegative || value.bitLength > 64) {
-    throw RangeError(
-      'u64 unsigned value must be between 0 and 18446744073709551615: $value',
-    );
+    throw RangeError('u64 unsigned value must be between 0 and 18446744073709551615: $value');
   }
   return value;
 }

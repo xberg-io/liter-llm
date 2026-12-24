@@ -723,7 +723,8 @@ typedef struct LITERLLMStreamToolCall LITERLLMStreamToolCall;
 typedef struct LITERLLMSystemMessage LITERLLMSystemMessage;
 /**
  * A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
- * with its `signature`, or a `redacted_thinking` block with its encrypted `data`.
+ * with its `signature`, or a `redacted_thinking` block with its encrypted `data`. A Mistral
+ * thinking chunk is a `mistral_thinking` block.
  *
  * In a stream, each `thinking_blocks` entry is a fragment:
  * the first carries `type` (and all of a `redacted_thinking` block), later ones carry
