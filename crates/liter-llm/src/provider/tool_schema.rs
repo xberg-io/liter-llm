@@ -11,7 +11,7 @@
 //!
 //! | Provider | Wire field | What the adapter does |
 //! | --- | --- | --- |
-//! | OpenAI, Azure, OpenAI-compatible, custom | `tools[].function.parameters` | With `strict: true`: `const` becomes a one-value `enum`, `oneOf` becomes `anyOf`, every object is closed with `additionalProperties: false`, every property is listed in `required`, and a property the caller left optional becomes nullable. A keyword strict mode has no equivalent for is rejected, and the advisory `format` is dropped. With `strict` absent or `false`: unchanged. |
+//! | OpenAI, Azure, OpenAI-compatible, custom, Vertex AI MaaS (except `google/`) | `tools[].function.parameters` | With `strict: true`: `const` becomes a one-value `enum`, `oneOf` becomes `anyOf`, every object is closed with `additionalProperties: false`, every property is listed in `required`, and a property the caller left optional becomes nullable. A keyword strict mode has no equivalent for is rejected, and the advisory `format` is dropped. With `strict` absent or `false`: unchanged. |
 //! | Anthropic | `input_schema` | Unchanged: the Messages API takes JSON Schema. |
 //! | Bedrock | `toolSpec.inputSchema.json` | Unchanged: Converse takes a JSON Schema document. |
 //! | Gemini, Vertex AI Gemini, Google AI | `parameters` | The OpenAPI 3.0 subset: local `$ref`s are inlined and `$defs`/`definitions` dropped, `const` becomes a one-value `enum`, `oneOf` becomes `anyOf`, a nullable type array becomes `type` plus `nullable: true`, a boolean `additionalProperties` is dropped, and a keyword the schema cannot express is rejected. |
@@ -35,6 +35,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::error::{LiterLlmError, Result};
+use crate::provider::vertex::is_maas_model;
 use crate::types::ChatCompletionTool;
 
 /// The JSON Schema subset a provider's tool parameters accept.
@@ -169,6 +170,8 @@ pub(crate) fn policy_for(provider: &str, model: &str) -> Policy {
         "vertex" | "vertex_ai" | "vertexai" | "vertex-ai" => {
             if model.starts_with("claude-") {
                 Policy::ANTHROPIC
+            } else if is_maas_model(model) && !model.starts_with("google/") {
+                Policy::OPENAI
             } else {
                 Policy::GEMINI
             }

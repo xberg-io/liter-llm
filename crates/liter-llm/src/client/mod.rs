@@ -389,6 +389,9 @@ fn parse_chat_stream_event(
     let mut state = state.lock().map_err(|_| LiterLlmError::InternalError {
         message: "chat stream state lock poisoned".into(),
     })?;
+    if provider.stream_is_openai(&state.model) {
+        return Ok(Some(chunk));
+    }
     let anthropic_stream = provider.stream_is_anthropic(&state.model);
     if !anthropic_stream {
         attribute_chat_model(provider, &mut chunk.model, &state.model);

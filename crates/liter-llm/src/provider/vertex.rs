@@ -12,10 +12,12 @@ mod gemini_request;
 mod gemini_response;
 mod gemini_stream;
 mod imagen;
+mod maas;
 
 pub(crate) use gemini_request::transform_gemini_request;
 pub(crate) use gemini_response::transform_gemini_response;
 pub(crate) use gemini_stream::parse_gemini_stream_event;
+pub(crate) use maas::is_maas_model;
 
 /// Default Vertex AI location when none is specified.
 const DEFAULT_LOCATION: &str = "us-central1";
@@ -64,6 +66,10 @@ fn reasoning_effort_to_thinking_budget(effort: &str) -> i64 {
 ///   (`publishers/anthropic/models/{model}:rawPredict`) and the Anthropic Messages
 ///   body, with `anthropic_version: "vertex-2023-10-16"` and no `model` field; their
 ///   request, response and stream transforms are the Anthropic provider's.
+/// - Publisher-qualified models (`{publisher}/{model}`, such as `meta/llama-...-maas`) use
+///   `{base}/endpoints/openapi/chat/completions` with the OpenAI body, reply and stream; the
+///   publisher stays in `model`. A model that is served only globally needs the `global`
+///   location.
 /// - Gemini and Imagen models use the native `generateContent` / `predict` formats,
 ///   not the OpenAI `/chat/completions` path. Request and response are translated
 ///   accordingly.
@@ -249,6 +255,7 @@ impl Provider for VertexAiProvider {
 
     /// Build the full URL for a Vertex AI request.
     ///
+    /// MaaS chat        → `{base}/endpoints/openapi/chat/completions`
     /// Claude chat      → `{base}/publishers/anthropic/models/{model}:rawPredict`
     /// Gemini chat      → `{base}/publishers/google/models/{model}:generateContent`
     /// Embeddings       → `{base}/publishers/google/models/{model}:predict`
@@ -262,7 +269,9 @@ impl Provider for VertexAiProvider {
         }
         let base = base.trim_end_matches('/');
         if endpoint_path.contains("chat/completions") {
-            if is_claude_model(model) {
+            if is_maas_model(model) {
+                format!("{base}/endpoints/openapi/chat/completions")
+            } else if is_claude_model(model) {
                 format!("{base}/publishers/anthropic/models/{model}:rawPredict")
             } else {
                 format!("{base}/publishers/google/models/{model}:generateContent")
@@ -300,10 +309,16 @@ impl Provider for VertexAiProvider {
         if body.get("model").and_then(Value::as_str).is_some_and(is_claude_model) {
             return transform_claude_request(body);
         }
+        if body.get("model").and_then(Value::as_str).is_some_and(is_maas_model) {
+            return maas::transform_maas_request(body);
+        }
         transform_gemini_request(body)
     }
 
     fn transform_response(&self, body: &mut serde_json::Value) -> Result<()> {
+        if maas::is_openai_payload(body) {
+            return Ok(());
+        }
         if is_anthropic_message(body) {
             return AnthropicProvider::default().transform_response(body);
         }
@@ -331,7 +346,7 @@ impl Provider for VertexAiProvider {
     /// Build the streaming URL.
     ///
     /// Gemini: `:streamGenerateContent` plus `?alt=sse`. Claude: `:streamRawPredict`,
-    /// which is already SSE.
+    /// which is already SSE. MaaS: the chat URL, with `stream` in the body.
     ///
     /// ~keep Streaming is a DISTINCT method, not `generateContent` with a flag.
     /// ~keep `:generateContent` ignores `alt=sse` and returns one ordinary JSON
@@ -340,7 +355,7 @@ impl Provider for VertexAiProvider {
     /// ~keep hint that the endpoint was wrong.
     fn build_stream_url(&self, endpoint_path: &str, model: &str) -> String {
         let url = self.build_url(endpoint_path, model);
-        if url.is_empty() {
+        if url.is_empty() || is_maas_model(model) {
             return url;
         }
         if is_claude_model(model) {
@@ -351,6 +366,9 @@ impl Provider for VertexAiProvider {
     }
 
     fn parse_stream_event(&self, event_data: &str) -> Result<Option<ChatCompletionChunk>> {
+        if serde_json::from_str::<Value>(event_data).is_ok_and(|event| maas::is_openai_payload(&event)) {
+            return super::parse_openai_stream_event(event_data, true);
+        }
         if is_anthropic_stream_event(event_data) {
             return AnthropicProvider::default().parse_stream_event(event_data);
         }
@@ -359,6 +377,10 @@ impl Provider for VertexAiProvider {
 
     fn stream_is_anthropic(&self, model: &str) -> bool {
         is_claude_model(self.strip_model_prefix(model))
+    }
+
+    fn stream_is_openai(&self, model: &str) -> bool {
+        is_maas_model(self.strip_model_prefix(model))
     }
 }
 
@@ -642,6 +664,8 @@ fn translate_tool_choice(tool_choice: Option<&serde_json::Value>) -> Option<serd
 
 #[cfg(test)]
 mod claude_tests;
+#[cfg(test)]
+mod maas_tests;
 #[cfg(test)]
 mod response_tests;
 #[cfg(test)]

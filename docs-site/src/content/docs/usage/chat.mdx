@@ -142,6 +142,20 @@ let reply = client.chat(ChatCompletionRequest {
 }).await?;
 ```
 
+### Open and partner models on Vertex AI (MaaS)
+
+A publisher-qualified model, `vertex_ai/{publisher}/{model}`, goes to the OpenAI-compatible endpoint of Vertex AI, `endpoints/openapi/chat/completions`, under the configured project and location. The publisher stays in the request's `model`, and the request, reply and stream use the OpenAI format with the Vertex AI credentials. Which models exist, and in which locations, is listed in [Google's MaaS documentation](https://docs.cloud.google.com/gemini/platform/models/maas/use-open-models). Set `VERTEXAI_LOCATION=global` for a model that is served only globally.
+
+```rust
+let model = "vertex_ai/deepseek-ai/deepseek-v4.1-flash-maas";
+let client = DefaultClient::new(config, Some(model))?;
+let reply = client.chat(ChatCompletionRequest {
+    model: model.into(),
+    messages: vec![/* ... */],
+    ..Default::default()
+}).await?;
+```
+
 ## Message Roles
 
 | Role        | Purpose                                                |

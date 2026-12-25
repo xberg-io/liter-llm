@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Vertex AI: publisher-qualified models, `vertex_ai/{publisher}/{model}` (for example
+  `vertex_ai/deepseek-ai/deepseek-v4.1-flash-maas`), use the OpenAI-compatible MaaS endpoint
+  `endpoints/openapi/chat/completions` with Vertex AI credentials, for chat and streaming chat
+  ([#683](https://github.com/xberg-io/liter-llm/issues/683)). Such a name was sent to the Google publisher route.
+
 ## [3.1.0] - 2026-12-24
 
 ### Breaking changes

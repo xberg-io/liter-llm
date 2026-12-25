@@ -1,8 +1,9 @@
-//! Claude models on Vertex AI use the Anthropic publisher route: the URL, the body
-//! markers and the Anthropic transforms, while Gemini models keep their own route.
+//! Vertex AI chat routes: Claude models on the Anthropic publisher, Gemini models on the
+//! Google publisher, and publisher-qualified MaaS models on the OpenAPI endpoint. Each has
+//! its own URL, body and reply handling.
 //!
-//! A `base_url` names the mock host and the project scope; the publisher path, the
-//! request body and the reply parsing are the Vertex provider's.
+//! A `base_url` names the mock host and the project scope; the route under it, the request
+//! body and the reply parsing are the Vertex provider's.
 
 #![cfg(feature = "native-http")]
 
@@ -14,7 +15,9 @@ use std::thread;
 
 use futures_util::StreamExt;
 use liter_llm::client::{ClientConfigBuilder, DefaultClient, LlmClient};
-use liter_llm::types::{ChatCompletionRequest, ChatStreamAccumulator, Message, UserMessage};
+use liter_llm::types::{
+    ChatCompletionRequest, ChatStreamAccumulator, JsonSchemaFormat, Message, ResponseFormat, UserMessage,
+};
 use serde_json::{Value, json};
 
 /// The project scope the mock server stands in for.
@@ -22,6 +25,8 @@ const PROJECT_PATH: &str = "/v1/projects/test-project/locations/us-central1";
 
 const CLAUDE_MODEL: &str = "vertex_ai/claude-sonnet-4-5";
 const GEMINI_MODEL: &str = "vertex_ai/gemini-2.0-flash";
+const MAAS_MODEL: &str = "vertex_ai/deepseek-ai/deepseek-v4.1-flash-maas";
+const GLOBAL_PROJECT_PATH: &str = "/v1/projects/test-project/locations/global";
 
 struct Captured {
     request_line: String,
@@ -295,4 +300,107 @@ async fn gemini_stream_on_vertex_keeps_alt_sse() {
         "/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-2.0-flash:streamGenerateContent?alt=sse"
     );
     assert!(captured.body.get("anthropic_version").is_none());
+}
+
+fn maas_client(host: &str) -> DefaultClient {
+    let config = ClientConfigBuilder::new("ya29.test-token")
+        .base_url(format!("{host}{GLOBAL_PROJECT_PATH}"))
+        .build();
+    DefaultClient::new(config, Some(MAAS_MODEL)).expect("client construction")
+}
+
+#[tokio::test]
+async fn maas_chat_uses_the_openapi_endpoint_and_openai_body() {
+    let response = json!({
+        "id": "chatcmpl-maas-1",
+        "object": "chat.completion",
+        "created": 1_790_000_000,
+        "model": "deepseek-ai/deepseek-v4.1-flash-maas",
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": "{\"city\":\"Paris\"}"},
+            "finish_reason": "stop"
+        }],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18}
+    });
+    let (host, server) = serve(response.to_string(), "application/json");
+    let client = maas_client(&host);
+    let schema = json!({
+        "type": "object",
+        "properties": {"city": {"type": "string"}},
+        "required": ["city"],
+        "additionalProperties": false
+    });
+    let mut req = request(MAAS_MODEL);
+    req.response_format = Some(ResponseFormat::JsonSchema {
+        json_schema: JsonSchemaFormat {
+            name: "city".to_owned(),
+            description: None,
+            schema: schema.clone(),
+            strict: Some(true),
+        },
+    });
+
+    let reply = client.chat(req).await.expect("chat succeeds");
+    let captured = server.join().expect("response server completed");
+
+    assert_eq!(
+        captured.path(),
+        "/v1/projects/test-project/locations/global/endpoints/openapi/chat/completions"
+    );
+    assert_eq!(captured.header("authorization"), Some("Bearer ya29.test-token"));
+    assert_eq!(captured.body["model"], "deepseek-ai/deepseek-v4.1-flash-maas");
+    assert_eq!(
+        captured.body["messages"],
+        json!([{"role": "user", "content": "Weather in Paris?"}])
+    );
+    assert_eq!(
+        captured.body["response_format"],
+        json!({"type": "json_schema", "json_schema": {"name": "city", "schema": schema, "strict": true}})
+    );
+    assert!(captured.body.get("contents").is_none());
+    assert!(captured.body.get("anthropic_version").is_none());
+
+    assert_eq!(reply.model, "deepseek-ai/deepseek-v4.1-flash-maas");
+    assert_eq!(reply.choices[0].message.text().as_deref(), Some("{\"city\":\"Paris\"}"));
+    let usage = reply.usage.expect("usage");
+    assert_eq!(
+        (usage.prompt_tokens, usage.completion_tokens, usage.total_tokens),
+        (12, 6, 18)
+    );
+}
+
+#[tokio::test]
+async fn maas_stream_keeps_openai_tool_call_deltas_and_usage() {
+    let body = sse(&[
+        r#"{"id":"c1","object":"chat.completion.chunk","created":1,"model":"deepseek-ai/deepseek-v4.1-flash-maas","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":"}}]}}]}"#,
+        r#"{"id":"c1","object":"chat.completion.chunk","created":1,"model":"deepseek-ai/deepseek-v4.1-flash-maas","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Paris\"}"}}]}}]}"#,
+        r#"{"id":"c1","object":"chat.completion.chunk","created":1,"model":"deepseek-ai/deepseek-v4.1-flash-maas","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":6,"total_tokens":18}}"#,
+        "[DONE]",
+    ]);
+    let (host, server) = serve(body, "text/event-stream");
+    let client = maas_client(&host);
+
+    let stream = client.chat_stream(request(MAAS_MODEL)).await.expect("stream opens");
+    let reply = ChatStreamAccumulator::collect_response(stream)
+        .await
+        .expect("stream completes");
+    let captured = server.join().expect("response server completed");
+
+    assert_eq!(
+        captured.path(),
+        "/v1/projects/test-project/locations/global/endpoints/openapi/chat/completions"
+    );
+    assert_eq!(captured.body["stream"], true);
+    assert_eq!(captured.body["model"], "deepseek-ai/deepseek-v4.1-flash-maas");
+
+    let tool_calls = reply.choices[0].message.tool_calls.as_ref().expect("tool calls");
+    assert_eq!(tool_calls.len(), 1);
+    assert_eq!(tool_calls[0].id, "call_1");
+    assert_eq!(tool_calls[0].function.arguments, r#"{"city":"Paris"}"#);
+    let usage = reply.usage.expect("usage");
+    assert_eq!(
+        (usage.prompt_tokens, usage.completion_tokens, usage.total_tokens),
+        (12, 6, 18)
+    );
 }

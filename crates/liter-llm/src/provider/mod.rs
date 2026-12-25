@@ -898,6 +898,15 @@ pub(crate) trait Provider: Send + Sync {
         false
     }
 
+    /// Whether a chat stream for `model` is in the OpenAI format although the provider's other
+    /// models stream a native one. Its chunks then reach the caller as parsed, with their own
+    /// tool call indexes.
+    ///
+    /// Default: `false`.
+    fn stream_is_openai(&self, _model: &str) -> bool {
+        false
+    }
+
     /// Whether every complete chat stream from this provider ends with an event that carries a
     /// finish reason, so a stream that ends without one was cut off.
     ///
