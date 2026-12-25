@@ -8,17 +8,14 @@ require "fileutils"
 platform = ARGV[0] or abort("Usage: #{$PROGRAM_NAME} <platform>")
 
 VALID_PLATFORMS = %w[x86_64-linux aarch64-linux arm64-darwin].freeze
-unless VALID_PLATFORMS.include?(platform)
-  abort("ERROR: Invalid platform '#{platform}'. Valid: #{VALID_PLATFORMS.join(", ")}")
-end
+valid = VALID_PLATFORMS.join(", ")
+abort("ERROR: Invalid platform '#{platform}'. Valid: #{valid}") unless VALID_PLATFORMS.include?(platform)
 
 gem_dir = File.expand_path("../../../packages/ruby", __dir__)
 Dir.chdir(gem_dir)
 
 native_extensions = Dir.glob("lib/**/*.{so,bundle,dylib}")
-if native_extensions.empty?
-  abort("ERROR: No compiled native extensions found in lib/. Run 'rake compile' first.")
-end
+abort("ERROR: No compiled native extensions found in lib/. Run 'rake compile' first.") if native_extensions.empty?
 
 puts("Found native extensions: #{native_extensions.join(", ")}")
 
