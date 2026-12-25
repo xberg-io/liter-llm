@@ -905,6 +905,461 @@ impl ContentPart {
     }
 }
 
+/// The type discriminator for tool/tool-call objects.
+///
+/// Per the OpenAI spec this is always `"function"`. Using an enum enforces
+/// that constraint at the type level and rejects any other value on
+/// deserialization.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToolType {
+    #[default]
+    #[serde(rename = "function")]
+    Function,
+}
+
+/// A tool the model can invoke (currently, all tools are functions).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCompletionTool {
+    /// Tool type (always "function" in OpenAI spec).
+    #[serde(rename = "type")]
+    pub tool_type: ToolType,
+    /// Function definition with name, description, and JSON schema parameters.
+    pub function: FunctionDefinition,
+    /// Prompt-cache breakpoint after this tool definition.
+    ///
+    /// Only providers with prompt caching read it; the client drops it from the
+    /// request sent to the others.
+    #[cfg_attr(alef, alef(skip))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<CacheControl>,
+}
+
+/// Function definition exposed to the model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FunctionDefinition {
+    /// Name of the function. Required and must be alphanumeric + underscores.
+    pub name: String,
+    /// Human-readable description explaining what the function does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// JSON Schema defining the function's parameters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<serde_json::Value>,
+    /// If true, enforce strict JSON schema validation for arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict: Option<bool>,
+}
+
+/// A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
+/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`. A Mistral
+/// thinking chunk is a `mistral_thinking` block.
+///
+/// In a stream, each [`crate::types::StreamDelta::thinking_blocks`] entry is a fragment:
+/// the first carries `type` (and all of a `redacted_thinking` block), later ones carry
+/// `thinking` text to append and, once, the `signature`. In Rust,
+/// [`crate::types::ThinkingBlockAccumulator`] merges them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThinkingBlock {
+    /// Block type: `thinking`, `redacted_thinking` or `mistral_thinking`. An Anthropic stream
+    /// sends it in the first fragment of a block only.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub block_type: Option<String>,
+    /// The reasoning text (a summary, or empty, on models that do not return it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
+    /// Opaque token that verifies the block; required when the block is sent back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
+    /// Encrypted reasoning of a `redacted_thinking` block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    /// Position of the block among the content blocks of the provider's turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// UTF-8 bytes of the turn's text `content` that come before the block. With
+    /// `tool_call_offset`, it puts the block back between the right text and tool calls.
+    /// Replies without streaming set both, and so does the Rust
+    /// [`crate::types::ThinkingBlockAccumulator`]; stream fragments do not. Blocks without
+    /// both offsets, or with offsets that do not fit the text, are put back in `index` order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<u32>,
+    /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_offset: Option<u32>,
+}
+
+/// A block a provider ran on its own side (a hosted tool), kept for the next turn.
+///
+/// In a stream, each [server tool block fragment](crate::types::StreamDelta::server_tool_blocks)
+/// is a fragment: an opening or whole block carries the block, and the input of a streamed
+/// `server_tool_use` block follows as [fragment strings](crate::types::ServerToolBlock::partial_json)
+/// to append. The Rust [`crate::types::ChatStreamAccumulator`] merges them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServerToolBlock {
+    /// The content block as the provider returned it. It is the compact JSON text of the
+    /// block; the Anthropic request puts the block itself back.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::types::raw_json::option::deserialize"
+    )]
+    pub block: Option<String>,
+    /// Part of the `input` JSON of a streamed `server_tool_use` block, appended in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_json: Option<String>,
+    /// Position of the block among the content blocks of the provider's turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// UTF-8 bytes of the turn's text `content` that come before the block. With
+    /// `tool_call_offset`, it puts the block back between the right text and tool calls.
+    /// Replies without streaming set both, and so does the Rust
+    /// [`crate::types::ChatStreamAccumulator`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<u32>,
+    /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_offset: Option<u32>,
+}
+
+/// One citation of the turn's text, with the text block it belongs to.
+///
+/// Anthropic requires a web search citation's `encrypted_index` back in later turns, so the
+/// block a citation was returned on is kept with it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CitationEntry {
+    /// The citation as the provider returned it, as compact JSON text.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::types::raw_json::option::deserialize"
+    )]
+    pub citation: Option<String>,
+    /// UTF-8 byte offset in the turn's `content` of the text block the citation belongs to.
+    ///
+    /// A reply without streaming records the end of that block. A raw stream chunk leaves
+    /// this unset; [`crate::types::ChatStreamAccumulator`] fills it with the text streamed
+    /// before the citation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<u32>,
+}
+
+/// A tool call the model wants to execute.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCall {
+    /// Unique ID for this call, used to reference in tool result messages.
+    pub id: String,
+    /// Tool type (always "function").
+    #[serde(rename = "type")]
+    pub call_type: ToolType,
+    /// Function name and arguments.
+    pub function: FunctionCall,
+}
+
+/// Function call details.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FunctionCall {
+    /// Function name.
+    pub name: String,
+    /// Arguments as a JSON string (parse with serde_json::from_str).
+    pub arguments: String,
+}
+
+/// Tool usage mode or a specific tool to call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ToolChoice {
+    /// Predefined mode: auto, required, or none.
+    Mode(ToolChoiceMode),
+    /// Force a specific tool to be called.
+    Specific(SpecificToolChoice),
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl Default for ToolChoice {
+    fn default() -> Self {
+        Self::Mode(ToolChoiceMode::default())
+    }
+}
+
+/// Tool choice mode.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolChoiceMode {
+    /// Model may or may not call tools; default behavior.
+    #[default]
+    Auto,
+    /// Model must call at least one tool.
+    Required,
+    /// Model must not call any tools.
+    None,
+}
+
+/// Directive to call a specific tool.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpecificToolChoice {
+    /// Tool type (always "function").
+    #[serde(rename = "type")]
+    pub choice_type: ToolType,
+    /// The specific function to invoke.
+    pub function: SpecificFunction,
+}
+
+/// Name of the specific function to invoke.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpecificFunction {
+    /// Function name.
+    pub name: String,
+}
+
+/// Wire format for the chat completions `response_format` field.
+///
+/// # Provider mapping
+///
+/// - **OpenAI** (and OpenAI-compatible providers): emitted verbatim as
+///   `{"type": "json_schema", "json_schema": {...}}` per the
+///   chat-completions spec.
+/// - **Gemini / Vertex AI**: translated to
+///   `generationConfig.responseMimeType = "application/json"` and
+///   `generationConfig.responseJsonSchema = <schema>`. The `name`,
+///   `description`, and `strict` fields are dropped — Gemini's
+///   structured-output API does not consume them.
+/// - **Anthropic**: no native JSON mode. A system instruction is
+///   prepended asking the model to respond with valid JSON.
+///   `strict` is advisory only; callers should still validate the
+///   returned JSON if the schema is load-bearing.
+///
+/// # Example
+///
+/// ```no_run
+/// # use liter_llm::types::{ResponseFormat, ChatCompletionRequest};
+/// # use serde_json::json;
+/// let request = ChatCompletionRequest {
+///     model: "gpt-4o".into(),
+///     messages: vec![],
+///     response_format: Some(ResponseFormat::json_schema(
+///         "PersonSchema",
+///         json!({ "type": "object", "properties": { "name": { "type": "string" } } }),
+///     )),
+///     ..Default::default()
+/// };
+/// # let _ = request;
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ResponseFormat {
+    /// Plain text output (default).
+    #[default]
+    #[serde(rename = "text")]
+    Text,
+    /// Output must be valid JSON object (no schema validation).
+    #[serde(rename = "json_object")]
+    JsonObject,
+    /// Output must conform to the specified JSON schema.
+    #[serde(rename = "json_schema")]
+    JsonSchema { json_schema: JsonSchemaFormat },
+}
+
+impl ResponseFormat {
+    /// Construct a `json_schema` response format with `strict = true`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::ResponseFormat;
+    /// # use serde_json::json;
+    /// let fmt = ResponseFormat::json_schema("MySchema", json!({"type": "object"}));
+    /// ```
+    pub fn json_schema(name: impl Into<String>, schema: serde_json::Value) -> Self {
+        Self::JsonSchema {
+            json_schema: JsonSchemaFormat::new(name, schema),
+        }
+    }
+
+    /// Construct a `json_object` response format (unvalidated JSON).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::ResponseFormat;
+    /// let fmt = ResponseFormat::json_object();
+    /// ```
+    pub fn json_object() -> Self {
+        Self::JsonObject
+    }
+
+    /// Construct a plain-text response format (the default).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::ResponseFormat;
+    /// let fmt = ResponseFormat::text();
+    /// ```
+    pub fn text() -> Self {
+        Self::Text
+    }
+}
+
+/// JSON Schema specification for constrained output.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JsonSchemaFormat {
+    /// Name of the schema (must be unique in the request).
+    pub name: String,
+    /// Description of what the schema represents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// JSON Schema object defining the output structure.
+    pub schema: serde_json::Value,
+    /// If true, enforce strict schema validation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict: Option<bool>,
+}
+
+impl JsonSchemaFormat {
+    /// Create a strict `json_schema` response format with the given name and schema.
+    ///
+    /// Defaults: `strict = Some(true)`, `description = None`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::JsonSchemaFormat;
+    /// # use serde_json::json;
+    /// let fmt = JsonSchemaFormat::new("PersonSchema", json!({"type": "object"}));
+    /// assert_eq!(fmt.strict, Some(true));
+    /// ```
+    pub fn new(name: impl Into<String>, schema: serde_json::Value) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            schema,
+            strict: Some(true),
+        }
+    }
+
+    /// Override the strict-mode flag.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::JsonSchemaFormat;
+    /// # use serde_json::json;
+    /// let fmt = JsonSchemaFormat::new("S", json!({})).strict(false);
+    /// assert_eq!(fmt.strict, Some(false));
+    /// ```
+    // ~keep Owned-self builder methods are skipped because they are not FFI-expressible.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn strict(mut self, on: bool) -> Self {
+        self.strict = Some(on);
+        self
+    }
+
+    /// Attach a description shown to the model.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use liter_llm::types::JsonSchemaFormat;
+    /// # use serde_json::json;
+    /// let fmt = JsonSchemaFormat::new("S", json!({})).description("A person object");
+    /// assert_eq!(fmt.description.as_deref(), Some("A person object"));
+    /// ```
+    // ~keep Owned-self builder methods are skipped because they are not FFI-expressible.
+    // ~keep The method name also collides with the `description` field.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn description(mut self, d: impl Into<String>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+}
+
+/// Deserialize a token counter, treating an explicit JSON `null` as 0.
+///
+/// `#[serde(default)]` only covers an absent key; some providers send `null`
+/// for counters they do not track.
+fn u64_or_null<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<u64>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Token-usage accounting returned by the provider on each completion / embedding call.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    /// Prompt tokens used. Defaults to 0 when absent (some providers omit this).
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub prompt_tokens: u64,
+    /// Completion tokens used. Defaults to 0 when absent (e.g. embedding responses).
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub completion_tokens: u64,
+    /// Total tokens used. Defaults to 0 when absent (some providers omit this).
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub total_tokens: u64,
+    /// Breakdown of tokens used in the prompt, including cached tokens served
+    /// at the provider's discounted cache-read rate. Absent when the provider
+    /// does not return prompt-token details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_tokens_details: Option<PromptTokensDetails>,
+    /// Breakdown of tokens used in the completion, including reasoning tokens.
+    /// Absent when the provider does not return completion-token details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion_tokens_details: Option<CompletionTokensDetails>,
+}
+
+/// Breakdown of tokens used in the prompt portion of a request.
+///
+/// `cached_tokens` is included in `Usage::prompt_tokens` — it is *not* an
+/// additional charge on top of the prompt token count. When pricing supports
+/// a `cache_read_input_token_cost`, the cached portion is billed at the
+/// discounted rate and the remainder at the regular input rate.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromptTokensDetails {
+    /// Cached tokens present in the prompt. Defaults to 0 when absent.
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub cached_tokens: u64,
+    /// Tokens written to the provider prompt cache. Defaults to 0 when absent.
+    /// Also accepts `cache_write_tokens`, the key used by OpenAI and OpenRouter.
+    #[serde(default, alias = "cache_write_tokens", deserialize_with = "u64_or_null")]
+    pub cache_creation_tokens: u64,
+    /// Audio input tokens present in the prompt. Defaults to 0 when absent.
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub audio_tokens: u64,
+}
+
+/// Breakdown of tokens used in the completion portion of a request.
+///
+/// `reasoning_tokens` is included in `Usage::completion_tokens` — it is not
+/// additional usage on top of the completion token count.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompletionTokensDetails {
+    /// Reasoning or thinking tokens present in the completion. Defaults to 0 when absent.
+    #[serde(default, deserialize_with = "u64_or_null")]
+    pub reasoning_tokens: u64,
+}
+
+/// Stop sequence(s) that cause the model to stop generating.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum StopSequence {
+    /// Single stop sequence.
+    Single(String),
+    /// Multiple stop sequences.
+    Multiple(Vec<String>),
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl Default for StopSequence {
+    fn default() -> Self {
+        Self::Single(String::new())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1522,460 +1977,5 @@ mod tests {
             usage.completion_tokens_details,
             Some(CompletionTokensDetails::default())
         );
-    }
-}
-
-/// The type discriminator for tool/tool-call objects.
-///
-/// Per the OpenAI spec this is always `"function"`. Using an enum enforces
-/// that constraint at the type level and rejects any other value on
-/// deserialization.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ToolType {
-    #[default]
-    #[serde(rename = "function")]
-    Function,
-}
-
-/// A tool the model can invoke (currently, all tools are functions).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ChatCompletionTool {
-    /// Tool type (always "function" in OpenAI spec).
-    #[serde(rename = "type")]
-    pub tool_type: ToolType,
-    /// Function definition with name, description, and JSON schema parameters.
-    pub function: FunctionDefinition,
-    /// Prompt-cache breakpoint after this tool definition.
-    ///
-    /// Only providers with prompt caching read it; the client drops it from the
-    /// request sent to the others.
-    #[cfg_attr(alef, alef(skip))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-}
-
-/// Function definition exposed to the model.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FunctionDefinition {
-    /// Name of the function. Required and must be alphanumeric + underscores.
-    pub name: String,
-    /// Human-readable description explaining what the function does.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    /// JSON Schema defining the function's parameters.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<serde_json::Value>,
-    /// If true, enforce strict JSON schema validation for arguments.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strict: Option<bool>,
-}
-
-/// A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
-/// with its `signature`, or a `redacted_thinking` block with its encrypted `data`. A Mistral
-/// thinking chunk is a `mistral_thinking` block.
-///
-/// In a stream, each [`crate::types::StreamDelta::thinking_blocks`] entry is a fragment:
-/// the first carries `type` (and all of a `redacted_thinking` block), later ones carry
-/// `thinking` text to append and, once, the `signature`. In Rust,
-/// [`crate::types::ThinkingBlockAccumulator`] merges them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThinkingBlock {
-    /// Block type: `thinking`, `redacted_thinking` or `mistral_thinking`. An Anthropic stream
-    /// sends it in the first fragment of a block only.
-    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
-    pub block_type: Option<String>,
-    /// The reasoning text (a summary, or empty, on models that do not return it).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thinking: Option<String>,
-    /// Opaque token that verifies the block; required when the block is sent back.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
-    /// Encrypted reasoning of a `redacted_thinking` block.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
-    /// Position of the block among the content blocks of the provider's turn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<u32>,
-    /// UTF-8 bytes of the turn's text `content` that come before the block. With
-    /// `tool_call_offset`, it puts the block back between the right text and tool calls.
-    /// Replies without streaming set both, and so does the Rust
-    /// [`crate::types::ThinkingBlockAccumulator`]; stream fragments do not. Blocks without
-    /// both offsets, or with offsets that do not fit the text, are put back in `index` order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_offset: Option<u32>,
-    /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_call_offset: Option<u32>,
-}
-
-/// A block a provider ran on its own side (a hosted tool), kept for the next turn.
-///
-/// In a stream, each [server tool block fragment](crate::types::StreamDelta::server_tool_blocks)
-/// is a fragment: an opening or whole block carries the block, and the input of a streamed
-/// `server_tool_use` block follows as [fragment strings](crate::types::ServerToolBlock::partial_json)
-/// to append. The Rust [`crate::types::ChatStreamAccumulator`] merges them.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct ServerToolBlock {
-    /// The content block as the provider returned it. It is the compact JSON text of the
-    /// block; the Anthropic request puts the block itself back.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::types::raw_json::option::deserialize"
-    )]
-    pub block: Option<String>,
-    /// Part of the `input` JSON of a streamed `server_tool_use` block, appended in order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub partial_json: Option<String>,
-    /// Position of the block among the content blocks of the provider's turn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<u32>,
-    /// UTF-8 bytes of the turn's text `content` that come before the block. With
-    /// `tool_call_offset`, it puts the block back between the right text and tool calls.
-    /// Replies without streaming set both, and so does the Rust
-    /// [`crate::types::ChatStreamAccumulator`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_offset: Option<u32>,
-    /// Number of the turn's `tool_calls` that come before the block (see `text_offset`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_call_offset: Option<u32>,
-}
-
-/// One citation of the turn's text, with the text block it belongs to.
-///
-/// Anthropic requires a web search citation's `encrypted_index` back in later turns, so the
-/// block a citation was returned on is kept with it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct CitationEntry {
-    /// The citation as the provider returned it, as compact JSON text.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::types::raw_json::option::deserialize"
-    )]
-    pub citation: Option<String>,
-    /// UTF-8 byte offset in the turn's `content` of the text block the citation belongs to.
-    ///
-    /// A reply without streaming records the end of that block. A raw stream chunk leaves
-    /// this unset; [`crate::types::ChatStreamAccumulator`] fills it with the text streamed
-    /// before the citation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_offset: Option<u32>,
-}
-
-/// A tool call the model wants to execute.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ToolCall {
-    /// Unique ID for this call, used to reference in tool result messages.
-    pub id: String,
-    /// Tool type (always "function").
-    #[serde(rename = "type")]
-    pub call_type: ToolType,
-    /// Function name and arguments.
-    pub function: FunctionCall,
-}
-
-/// Function call details.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FunctionCall {
-    /// Function name.
-    pub name: String,
-    /// Arguments as a JSON string (parse with serde_json::from_str).
-    pub arguments: String,
-}
-
-/// Tool usage mode or a specific tool to call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ToolChoice {
-    /// Predefined mode: auto, required, or none.
-    Mode(ToolChoiceMode),
-    /// Force a specific tool to be called.
-    Specific(SpecificToolChoice),
-}
-
-#[cfg_attr(alef, alef(skip))]
-impl Default for ToolChoice {
-    fn default() -> Self {
-        Self::Mode(ToolChoiceMode::default())
-    }
-}
-
-/// Tool choice mode.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ToolChoiceMode {
-    /// Model may or may not call tools; default behavior.
-    #[default]
-    Auto,
-    /// Model must call at least one tool.
-    Required,
-    /// Model must not call any tools.
-    None,
-}
-
-/// Directive to call a specific tool.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct SpecificToolChoice {
-    /// Tool type (always "function").
-    #[serde(rename = "type")]
-    pub choice_type: ToolType,
-    /// The specific function to invoke.
-    pub function: SpecificFunction,
-}
-
-/// Name of the specific function to invoke.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct SpecificFunction {
-    /// Function name.
-    pub name: String,
-}
-
-/// Wire format for the chat completions `response_format` field.
-///
-/// # Provider mapping
-///
-/// - **OpenAI** (and OpenAI-compatible providers): emitted verbatim as
-///   `{"type": "json_schema", "json_schema": {...}}` per the
-///   chat-completions spec.
-/// - **Gemini / Vertex AI**: translated to
-///   `generationConfig.responseMimeType = "application/json"` and
-///   `generationConfig.responseJsonSchema = <schema>`. The `name`,
-///   `description`, and `strict` fields are dropped — Gemini's
-///   structured-output API does not consume them.
-/// - **Anthropic**: no native JSON mode. A system instruction is
-///   prepended asking the model to respond with valid JSON.
-///   `strict` is advisory only; callers should still validate the
-///   returned JSON if the schema is load-bearing.
-///
-/// # Example
-///
-/// ```no_run
-/// # use liter_llm::types::{ResponseFormat, ChatCompletionRequest};
-/// # use serde_json::json;
-/// let request = ChatCompletionRequest {
-///     model: "gpt-4o".into(),
-///     messages: vec![],
-///     response_format: Some(ResponseFormat::json_schema(
-///         "PersonSchema",
-///         json!({ "type": "object", "properties": { "name": { "type": "string" } } }),
-///     )),
-///     ..Default::default()
-/// };
-/// # let _ = request;
-/// ```
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-pub enum ResponseFormat {
-    /// Plain text output (default).
-    #[default]
-    #[serde(rename = "text")]
-    Text,
-    /// Output must be valid JSON object (no schema validation).
-    #[serde(rename = "json_object")]
-    JsonObject,
-    /// Output must conform to the specified JSON schema.
-    #[serde(rename = "json_schema")]
-    JsonSchema { json_schema: JsonSchemaFormat },
-}
-
-impl ResponseFormat {
-    /// Construct a `json_schema` response format with `strict = true`.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::ResponseFormat;
-    /// # use serde_json::json;
-    /// let fmt = ResponseFormat::json_schema("MySchema", json!({"type": "object"}));
-    /// ```
-    pub fn json_schema(name: impl Into<String>, schema: serde_json::Value) -> Self {
-        Self::JsonSchema {
-            json_schema: JsonSchemaFormat::new(name, schema),
-        }
-    }
-
-    /// Construct a `json_object` response format (unvalidated JSON).
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::ResponseFormat;
-    /// let fmt = ResponseFormat::json_object();
-    /// ```
-    pub fn json_object() -> Self {
-        Self::JsonObject
-    }
-
-    /// Construct a plain-text response format (the default).
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::ResponseFormat;
-    /// let fmt = ResponseFormat::text();
-    /// ```
-    pub fn text() -> Self {
-        Self::Text
-    }
-}
-
-/// JSON Schema specification for constrained output.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct JsonSchemaFormat {
-    /// Name of the schema (must be unique in the request).
-    pub name: String,
-    /// Description of what the schema represents.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    /// JSON Schema object defining the output structure.
-    pub schema: serde_json::Value,
-    /// If true, enforce strict schema validation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strict: Option<bool>,
-}
-
-impl JsonSchemaFormat {
-    /// Create a strict `json_schema` response format with the given name and schema.
-    ///
-    /// Defaults: `strict = Some(true)`, `description = None`.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::JsonSchemaFormat;
-    /// # use serde_json::json;
-    /// let fmt = JsonSchemaFormat::new("PersonSchema", json!({"type": "object"}));
-    /// assert_eq!(fmt.strict, Some(true));
-    /// ```
-    pub fn new(name: impl Into<String>, schema: serde_json::Value) -> Self {
-        Self {
-            name: name.into(),
-            description: None,
-            schema,
-            strict: Some(true),
-        }
-    }
-
-    /// Override the strict-mode flag.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::JsonSchemaFormat;
-    /// # use serde_json::json;
-    /// let fmt = JsonSchemaFormat::new("S", json!({})).strict(false);
-    /// assert_eq!(fmt.strict, Some(false));
-    /// ```
-    // ~keep Owned-self builder methods are skipped because they are not FFI-expressible.
-    #[cfg_attr(alef, alef(skip))]
-    #[must_use]
-    pub fn strict(mut self, on: bool) -> Self {
-        self.strict = Some(on);
-        self
-    }
-
-    /// Attach a description shown to the model.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use liter_llm::types::JsonSchemaFormat;
-    /// # use serde_json::json;
-    /// let fmt = JsonSchemaFormat::new("S", json!({})).description("A person object");
-    /// assert_eq!(fmt.description.as_deref(), Some("A person object"));
-    /// ```
-    // ~keep Owned-self builder methods are skipped because they are not FFI-expressible.
-    // ~keep The method name also collides with the `description` field.
-    #[cfg_attr(alef, alef(skip))]
-    #[must_use]
-    pub fn description(mut self, d: impl Into<String>) -> Self {
-        self.description = Some(d.into());
-        self
-    }
-}
-
-/// Deserialize a token counter, treating an explicit JSON `null` as 0.
-///
-/// `#[serde(default)]` only covers an absent key; some providers send `null`
-/// for counters they do not track.
-fn u64_or_null<'de, D>(deserializer: D) -> Result<u64, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    Ok(Option::<u64>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-/// Token-usage accounting returned by the provider on each completion / embedding call.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Usage {
-    /// Prompt tokens used. Defaults to 0 when absent (some providers omit this).
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub prompt_tokens: u64,
-    /// Completion tokens used. Defaults to 0 when absent (e.g. embedding responses).
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub completion_tokens: u64,
-    /// Total tokens used. Defaults to 0 when absent (some providers omit this).
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub total_tokens: u64,
-    /// Breakdown of tokens used in the prompt, including cached tokens served
-    /// at the provider's discounted cache-read rate. Absent when the provider
-    /// does not return prompt-token details.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_tokens_details: Option<PromptTokensDetails>,
-    /// Breakdown of tokens used in the completion, including reasoning tokens.
-    /// Absent when the provider does not return completion-token details.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completion_tokens_details: Option<CompletionTokensDetails>,
-}
-
-/// Breakdown of tokens used in the prompt portion of a request.
-///
-/// `cached_tokens` is included in `Usage::prompt_tokens` — it is *not* an
-/// additional charge on top of the prompt token count. When pricing supports
-/// a `cache_read_input_token_cost`, the cached portion is billed at the
-/// discounted rate and the remainder at the regular input rate.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PromptTokensDetails {
-    /// Cached tokens present in the prompt. Defaults to 0 when absent.
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub cached_tokens: u64,
-    /// Tokens written to the provider prompt cache. Defaults to 0 when absent.
-    /// Also accepts `cache_write_tokens`, the key used by OpenAI and OpenRouter.
-    #[serde(default, alias = "cache_write_tokens", deserialize_with = "u64_or_null")]
-    pub cache_creation_tokens: u64,
-    /// Audio input tokens present in the prompt. Defaults to 0 when absent.
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub audio_tokens: u64,
-}
-
-/// Breakdown of tokens used in the completion portion of a request.
-///
-/// `reasoning_tokens` is included in `Usage::completion_tokens` — it is not
-/// additional usage on top of the completion token count.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CompletionTokensDetails {
-    /// Reasoning or thinking tokens present in the completion. Defaults to 0 when absent.
-    #[serde(default, deserialize_with = "u64_or_null")]
-    pub reasoning_tokens: u64,
-}
-
-/// Stop sequence(s) that cause the model to stop generating.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum StopSequence {
-    /// Single stop sequence.
-    Single(String),
-    /// Multiple stop sequences.
-    Multiple(Vec<String>),
-}
-
-#[cfg_attr(alef, alef(skip))]
-impl Default for StopSequence {
-    fn default() -> Self {
-        Self::Single(String::new())
     }
 }
