@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#683](https://github.com/xberg-io/liter-llm/issues/683)). Such a name was sent to the Google publisher route.
   The reply's `model` carries the `vertex_ai/` prefix.
 
+### Changed
+
+- Updated the Rust and development dependencies, including tokenizers 1.0.1 and wasm-bindgen 0.2.131.
+- Ruby is linted and formatted by rbcop through poly 0.40.0; the Ruby development bundle no longer installs RuboCop.
+- The repository builds with Rust 1.101.0.
+
 ## [3.1.0] - 2026-12-24
 
 ### Breaking changes
