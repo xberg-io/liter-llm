@@ -144,7 +144,7 @@ let reply = client.chat(ChatCompletionRequest {
 
 ### Open and partner models on Vertex AI (MaaS)
 
-A publisher-qualified model, `vertex_ai/{publisher}/{model}`, goes to the OpenAI-compatible endpoint of Vertex AI, `endpoints/openapi/chat/completions`, under the configured project and location. The publisher stays in the request's `model`, and the request, reply and stream use the OpenAI format with the Vertex AI credentials. Which models exist, and in which locations, is listed in [Google's MaaS documentation](https://docs.cloud.google.com/gemini/platform/models/maas/use-open-models). Set `VERTEXAI_LOCATION=global` for a model that is served only globally.
+A publisher-qualified model, `vertex_ai/{publisher}/{model}`, goes to the OpenAI-compatible endpoint of Vertex AI, `endpoints/openapi/chat/completions`, under the configured project and location. The publisher stays in the request's `model`, and the request, reply and stream use the OpenAI format with the Vertex AI credentials. Which models exist, and in which locations, is listed in [Google's MaaS documentation](https://docs.cloud.google.com/gemini/platform/models/maas/use-open-models). Set `VERTEXAI_LOCATION=global` for a model that is served only globally. Claude is not a MaaS model: name it `vertex_ai/claude-*`, without a publisher. The reply's `model` carries the `vertex_ai/` prefix, so `estimated_cost()` finds its price.
 
 ```rust
 let model = "vertex_ai/deepseek-ai/deepseek-v4.1-flash-maas";
@@ -405,7 +405,7 @@ provider accepts. The caller's request is never modified.
 
 | Provider | Dialect | Adaptation |
 | --- | --- | --- |
-| OpenAI, Azure, custom, OpenAI-compatible | `function.parameters` | With `strict: true`: objects are closed with `additionalProperties: false`, every property is listed in `required`, and properties the caller left optional become nullable. `const` becomes a one-value `enum`, `oneOf` becomes `anyOf`, the advisory `format` is dropped, and a keyword strict mode cannot express is rejected with a `BadRequest` naming the tool and the keyword. |
+| OpenAI, Azure, custom, OpenAI-compatible, Vertex AI MaaS (except `google/`) | `function.parameters` | With `strict: true`: objects are closed with `additionalProperties: false`, every property is listed in `required`, and properties the caller left optional become nullable. `const` becomes a one-value `enum`, `oneOf` becomes `anyOf`, the advisory `format` is dropped, and a keyword strict mode cannot express is rejected with a `BadRequest` naming the tool and the keyword. |
 | Anthropic, Bedrock, Cohere, Mistral, Ollama | JSON Schema | Unchanged. |
 | Gemini, Vertex AI Gemini, Google AI | `parameters` (OpenAPI 3.0 subset) | Local `$ref`s are inlined and `$defs`/`definitions` dropped; `const` becomes a one-value `enum`; `oneOf` becomes `anyOf`; a nullable type array becomes `type` plus `nullable: true`; a boolean `additionalProperties` is dropped. A recursive `$ref`, a multi-type array or another keyword the subset cannot express is a `BadRequest` naming the tool and the keyword. |
 

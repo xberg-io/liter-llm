@@ -304,6 +304,16 @@ struct ChatStreamState {
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn attribute_chat_model(provider: &dyn Provider, model: &mut String, fallback_model: &str) {
+    // ~keep A MaaS reply names `publisher/model`, which has no price without the provider prefix.
+    if provider.serves_openai_format(fallback_model) {
+        let named = if model.is_empty() {
+            fallback_model
+        } else {
+            model.as_str()
+        };
+        *model = format!("{}/{}", provider.name(), provider.strip_model_prefix(named));
+        return;
+    }
     if model.is_empty() && matches!(provider.name(), "google_ai" | "vertex_ai") {
         tracing::debug!(
             provider = provider.name(),
@@ -389,7 +399,8 @@ fn parse_chat_stream_event(
     let mut state = state.lock().map_err(|_| LiterLlmError::InternalError {
         message: "chat stream state lock poisoned".into(),
     })?;
-    if provider.stream_is_openai(&state.model) {
+    if provider.serves_openai_format(&state.model) {
+        attribute_chat_model(provider, &mut chunk.model, &state.model);
         return Ok(Some(chunk));
     }
     let anthropic_stream = provider.stream_is_anthropic(&state.model);

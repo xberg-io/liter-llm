@@ -379,7 +379,7 @@ impl Provider for VertexAiProvider {
         is_claude_model(self.strip_model_prefix(model))
     }
 
-    fn stream_is_openai(&self, model: &str) -> bool {
+    fn serves_openai_format(&self, model: &str) -> bool {
         is_maas_model(self.strip_model_prefix(model))
     }
 }

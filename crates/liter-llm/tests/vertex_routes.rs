@@ -361,7 +361,8 @@ async fn maas_chat_uses_the_openapi_endpoint_and_openai_body() {
     assert!(captured.body.get("contents").is_none());
     assert!(captured.body.get("anthropic_version").is_none());
 
-    assert_eq!(reply.model, "deepseek-ai/deepseek-v4.1-flash-maas");
+    assert_eq!(reply.model, MAAS_MODEL);
+    assert!(reply.estimated_cost().is_some(), "the reply model has a price");
     assert_eq!(reply.choices[0].message.text().as_deref(), Some("{\"city\":\"Paris\"}"));
     let usage = reply.usage.expect("usage");
     assert_eq!(
@@ -394,6 +395,8 @@ async fn maas_stream_keeps_openai_tool_call_deltas_and_usage() {
     assert_eq!(captured.body["stream"], true);
     assert_eq!(captured.body["model"], "deepseek-ai/deepseek-v4.1-flash-maas");
 
+    assert_eq!(reply.model, MAAS_MODEL);
+    assert!(reply.estimated_cost().is_some(), "the stream model has a price");
     let tool_calls = reply.choices[0].message.tool_calls.as_ref().expect("tool calls");
     assert_eq!(tool_calls.len(), 1);
     assert_eq!(tool_calls[0].id, "call_1");

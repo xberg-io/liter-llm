@@ -5,6 +5,7 @@ use serde_json::json;
 use super::VertexAiProvider;
 use super::tests::provider;
 use crate::provider::Provider;
+use crate::provider::tool_schema::policy_for;
 
 const MODEL: &str = "meta/llama-4-scout-17b-16e-instruct-maas";
 
@@ -80,9 +81,6 @@ fn maas_stream_error_event_is_an_error() {
 fn maas_tool_schemas_use_the_openai_dialect_except_for_google_models() {
     let policy = |model| provider().tool_schema_policy(model);
 
-    assert_eq!(policy(MODEL), Some(crate::provider::tool_schema::Policy::OPENAI));
-    assert_eq!(
-        policy("google/gemma-4-26b-a4b-it-maas"),
-        Some(crate::provider::tool_schema::Policy::GEMINI)
-    );
+    assert_eq!(policy(MODEL), Some(policy_for("openai", "")));
+    assert_eq!(policy("google/gemma-4-26b-a4b-it-maas"), Some(policy_for("gemini", "")));
 }

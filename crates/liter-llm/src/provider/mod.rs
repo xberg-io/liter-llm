@@ -898,12 +898,12 @@ pub(crate) trait Provider: Send + Sync {
         false
     }
 
-    /// Whether a chat stream for `model` is in the OpenAI format although the provider's other
-    /// models stream a native one. Its chunks then reach the caller as parsed, with their own
-    /// tool call indexes.
+    /// Whether `model` is served in the OpenAI format although the provider's other models use a
+    /// native one. Its stream chunks reach the caller with their own tool call indexes, and the
+    /// reply's `model` gets the provider prefix, which cost lookup needs.
     ///
     /// Default: `false`.
-    fn stream_is_openai(&self, _model: &str) -> bool {
+    fn serves_openai_format(&self, _model: &str) -> bool {
         false
     }
 
