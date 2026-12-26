@@ -5,7 +5,7 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .liter_llm = .{
-            .url = "https://github.com/xberg-io/liter-llm/releases/download/v3.1.0/liter-llm-zig-v3.1.0.tar.gz",
+            .url = "https://github.com/xberg-io/liter-llm/releases/download/v3.2.0/liter-llm-zig-v3.2.0.tar.gz",
         },
     },
     .paths = .{
