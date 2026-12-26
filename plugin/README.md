@@ -84,15 +84,15 @@ Set provider API keys via environment variables (`OPENAI_API_KEY`,
 
 ## Skills shipped
 
-| Skill | Trigger |
-|-------|---------|
-| **liter-llm** | Universal LLM client surface — chat, streaming, tools, embeddings, image/audio, moderation, search, OCR, reranking — across 174 providers and 14 language bindings. Use when writing LLM code in any supported language or choosing between the SDK, proxy, and MCP server. |
-| **liter-llm-calling-llms** | Use when sending chat completions and routing to a specific provider via the `provider/model` prefix. |
-| **liter-llm-streaming-responses** | Use when streaming tokens incrementally over SSE or async iterators. |
-| **liter-llm-tool-calling** | Use when defining functions/tools for the model to call, or requesting structured outputs. |
-| **liter-llm-embeddings-and-search** | Use when generating embeddings, calling the web-search providers, or running OCR over documents. |
-| **liter-llm-running-the-proxy** | Use when running the `liter-llm api` OpenAI-compatible gateway with virtual keys, rate limits, and budgets. |
-| **liter-llm-using-the-mcp-server** | Use when calling LLM APIs through the 22 MCP tools, and to decide when MCP beats the CLI or SDK. |
+| Skill                               | Trigger                                                                                                                                                                                                                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **liter-llm**                       | Universal LLM client surface — chat, streaming, tools, embeddings, image/audio, moderation, search, OCR, reranking — across 174 providers and 14 language bindings. Use when writing LLM code in any supported language or choosing between the SDK, proxy, and MCP server. |
+| **liter-llm-calling-llms**          | Use when sending chat completions and routing to a specific provider via the `provider/model` prefix.                                                                                                                                                                       |
+| **liter-llm-streaming-responses**   | Use when streaming tokens incrementally over SSE or async iterators.                                                                                                                                                                                                        |
+| **liter-llm-tool-calling**          | Use when defining functions/tools for the model to call, or requesting structured outputs.                                                                                                                                                                                  |
+| **liter-llm-embeddings-and-search** | Use when generating embeddings, calling the web-search providers, or running OCR over documents.                                                                                                                                                                            |
+| **liter-llm-running-the-proxy**     | Use when running the `liter-llm api` OpenAI-compatible gateway with virtual keys, rate limits, and budgets.                                                                                                                                                                 |
+| **liter-llm-using-the-mcp-server**  | Use when calling LLM APIs through the 22 MCP tools, and to decide when MCP beats the CLI or SDK.                                                                                                                                                                            |
 
 ## CLI release compatibility
 
@@ -135,7 +135,7 @@ through to the next on any failure (override with
 3. `uvx --from liter-llm-cli liter-llm` — the published PyPI CLI proxy package
    (probed first; falls through if not published yet).
 4. `brew install xberg-io/tap/liter-llm` if Homebrew is available.
-5. A prebuilt binary from the tool's *latest* GitHub release
+5. A prebuilt binary from the tool's _latest_ GitHub release
    (`liter-llm-<latest-version>-<target>.tar.gz`). Its hash is checked against
    `SHA256SUMS-<latest-version>.txt` when the manifest and a hashing tool are available.
    Missing checksums cause an explicit warning and HTTPS-only download fallback;

@@ -34,8 +34,8 @@ Each request creates a `gen_ai` span. The following attributes are populated acc
 | `gen_ai.response.id`             | string | Successful chat responses.                                                                                                                                |
 | `gen_ai.response.model`          | string | Successful chat and embedding responses.                                                                                                                  |
 | `gen_ai.response.finish_reasons` | string | Successful chat responses. Space-separated finish reason names (e.g. `"stop"` or `"length tool_calls"`).                                                  |
-| `gen_ai.usage.input_tokens`      | int    | Successful chat and embedding responses when usage data is present, and streamed chat responses once the stream ends.                                      |
-| `gen_ai.usage.output_tokens`     | int    | Successful chat responses when usage data is present, and streamed chat responses once the stream ends.                                                    |
+| `gen_ai.usage.input_tokens`      | int    | Successful chat and embedding responses when usage data is present, and streamed chat responses once the stream ends.                                     |
+| `gen_ai.usage.output_tokens`     | int    | Successful chat responses when usage data is present, and streamed chat responses once the stream ends.                                                   |
 | `gen_ai.usage.cost`              | float  | Set by `CostTrackingLayer` when the model appears in the pricing registry. Value is USD.                                                                  |
 | `error.type`                     | string | On error. Set to the `LiterLlmError` variant name (e.g. `"RateLimited"`, `"Timeout"`).                                                                    |
 
@@ -150,28 +150,28 @@ cost for billing, dashboards, or analytics.
 
 ### UsageEvent fields
 
-| Field | Type | When set | Notes |
-|-------|------|----------|-------|
-| `request_id` | string | Always | Idempotency key or monotonic counter; use for deduplication |
-| `tenant_id` | Option<TenantId> | When tenant context attached | Populated by `LlmRequest::with_context` |
-| `user_id` | Option<String> | When the context carries an end-user id | Not the caller-controlled `user` request field |
-| `api_key_id` | Option<String> | When the context carries a key id | Stable, non-secret; the proxy uses the redacted key id |
-| `model` | string | Always | Model name as submitted in the request |
-| `provider` | string | Always | Provider prefix (part before `/`); empty if no prefix |
-| `prompt_tokens` | u64 | Always | Zero for request types that do not report token counts |
-| `completion_tokens` | u64 | Always | Zero for request types that do not report token counts; for streams, populated when the stream ends |
-| `cached_tokens` | u64 | Always | Provider-reported cached prompt tokens; zero if not reported |
-| `cache_creation_tokens` | u64 | Always | Provider-reported prompt tokens written to the cache; zero if not reported |
-| `reasoning_tokens` | u64 | Always | Provider-reported reasoning tokens included in `completion_tokens`; zero if not reported |
-| `total_tokens` | u64 | Always | prompt + completion tokens |
-| `cost_usd` | Decimal | Always | Estimated USD cost; zero if model has no pricing entry |
-| `effective_model` | Option<String> | Sometimes | Provider-echoed model name from response when available |
-| `finish_reason` | Option<String> | Sometimes | Finish reason string from chat response choice |
-| `cache_state` | CacheState | Always | `Bypass`, `Miss`, `ExactHit`, `SemanticHit`, or `StaleHit` |
-| `outcome` | UsageEventOutcome | Always | `Success`, `Error`, `Cancelled`, or `TimedOut` |
-| `latency_ms` | u64 | Always | Request latency measured by the hooks layer, milliseconds |
-| `metadata` | HashMap | Always | Free-form attributes; sinks can inspect without adding struct fields |
-| `received_at` | SystemTime | Always | Wall-clock time event was created |
+| Field                   | Type              | When set                                | Notes                                                                                               |
+| ----------------------- | ----------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `request_id`            | string            | Always                                  | Idempotency key or monotonic counter; use for deduplication                                         |
+| `tenant_id`             | Option<TenantId>  | When tenant context attached            | Populated by `LlmRequest::with_context`                                                             |
+| `user_id`               | Option<String>    | When the context carries an end-user id | Not the caller-controlled `user` request field                                                      |
+| `api_key_id`            | Option<String>    | When the context carries a key id       | Stable, non-secret; the proxy uses the redacted key id                                              |
+| `model`                 | string            | Always                                  | Model name as submitted in the request                                                              |
+| `provider`              | string            | Always                                  | Provider prefix (part before `/`); empty if no prefix                                               |
+| `prompt_tokens`         | u64               | Always                                  | Zero for request types that do not report token counts                                              |
+| `completion_tokens`     | u64               | Always                                  | Zero for request types that do not report token counts; for streams, populated when the stream ends |
+| `cached_tokens`         | u64               | Always                                  | Provider-reported cached prompt tokens; zero if not reported                                        |
+| `cache_creation_tokens` | u64               | Always                                  | Provider-reported prompt tokens written to the cache; zero if not reported                          |
+| `reasoning_tokens`      | u64               | Always                                  | Provider-reported reasoning tokens included in `completion_tokens`; zero if not reported            |
+| `total_tokens`          | u64               | Always                                  | prompt + completion tokens                                                                          |
+| `cost_usd`              | Decimal           | Always                                  | Estimated USD cost; zero if model has no pricing entry                                              |
+| `effective_model`       | Option<String>    | Sometimes                               | Provider-echoed model name from response when available                                             |
+| `finish_reason`         | Option<String>    | Sometimes                               | Finish reason string from chat response choice                                                      |
+| `cache_state`           | CacheState        | Always                                  | `Bypass`, `Miss`, `ExactHit`, `SemanticHit`, or `StaleHit`                                          |
+| `outcome`               | UsageEventOutcome | Always                                  | `Success`, `Error`, `Cancelled`, or `TimedOut`                                                      |
+| `latency_ms`            | u64               | Always                                  | Request latency measured by the hooks layer, milliseconds                                           |
+| `metadata`              | HashMap           | Always                                  | Free-form attributes; sinks can inspect without adding struct fields                                |
+| `received_at`           | SystemTime        | Always                                  | Wall-clock time event was created                                                                   |
 
 ### Effective_model
 

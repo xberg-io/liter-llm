@@ -46,12 +46,12 @@ pub struct CatalogRefreshConfig {
 }
 ```
 
-| Field         | Default                                                                                 | Notes                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `enabled`     | `false`                                                                                   | When `false`, `refresh_catalog` is a no-op: no network, filesystem, or overlay activity. |
-| `source_url`  | `https://github.com/xberg-io/liter-llm/releases/download/model-catalog/catalog.json`     | Must use `https`; the rolling `model-catalog` release artifact by default. |
-| `ttl_seconds` | `86400`                                                                                   | Cache age threshold before a network refetch is attempted.             |
-| `cache_path`  | `None` (resolves to `<temp_dir>/liter-llm/catalog.json`)                                 | Override to control where the fetched catalog is cached on disk.       |
+| Field         | Default                                                                              | Notes                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `enabled`     | `false`                                                                              | When `false`, `refresh_catalog` is a no-op: no network, filesystem, or overlay activity. |
+| `source_url`  | `https://github.com/xberg-io/liter-llm/releases/download/model-catalog/catalog.json` | Must use `https`; the rolling `model-catalog` release artifact by default.               |
+| `ttl_seconds` | `86400`                                                                              | Cache age threshold before a network refetch is attempted.                               |
+| `cache_path`  | `None` (resolves to `<temp_dir>/liter-llm/catalog.json`)                             | Override to control where the fetched catalog is cached on disk.                         |
 
 `CatalogRefreshConfig` is plain data — no `Duration` or `PathBuf` fields — so it translates directly across FFI and language bindings.
 
@@ -65,7 +65,7 @@ Set `source_url` to a self-hosted mirror if your deployment can't reach `github.
 
 1. **Disabled** — `config.enabled == false`. Returns `Ok(RefreshOutcome::Disabled)` immediately.
 2. **From cache** — the on-disk cache at `cache_path` exists and is younger than `ttl_seconds`. Reads and installs it without a network request. Returns `Ok(RefreshOutcome::FromCache)`.
-3. **Fetched** — otherwise, validates `source_url` is `https` (`CatalogRefreshError::InsecureUrl` if not), fetches it, installs the overlay, and best-effort writes it to the cache path. A cache *write* failure never fails the refresh. Returns `Ok(RefreshOutcome::Fetched)`.
+3. **Fetched** — otherwise, validates `source_url` is `https` (`CatalogRefreshError::InsecureUrl` if not), fetches it, installs the overlay, and best-effort writes it to the cache path. A cache _write_ failure never fails the refresh. Returns `Ok(RefreshOutcome::Fetched)`.
 
 ## Air-gap guarantee
 

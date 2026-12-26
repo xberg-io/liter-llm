@@ -7,12 +7,12 @@ Liter-llm supports several enterprise credential flows in addition to plain API 
 
 Feature flags gate each provider at compile time:
 
-| Feature flag   | Provider         | Credential type                                                       |
-| -------------- | ---------------- | --------------------------------------------------------------------- |
-| `azure-auth`   | Azure OpenAI     | Bearer token (client secret, managed identity, workload identity, certificate) |
-| `bedrock-auth` | AWS Bedrock      | AWS SigV4 credentials (STS web identity)                              |
-| `bedrock-credentials` | AWS Bedrock | AWS SigV4 credentials from the default AWS chain                     |
-| `vertex-auth`  | Google Vertex AI | Bearer token (service-account JWT assertion)                          |
+| Feature flag          | Provider         | Credential type                                                                |
+| --------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `azure-auth`          | Azure OpenAI     | Bearer token (client secret, managed identity, workload identity, certificate) |
+| `bedrock-auth`        | AWS Bedrock      | AWS SigV4 credentials (STS web identity)                                       |
+| `bedrock-credentials` | AWS Bedrock      | AWS SigV4 credentials from the default AWS chain                               |
+| `vertex-auth`         | Google Vertex AI | Bearer token (service-account JWT assertion)                                   |
 
 Enable the relevant flag when adding liter-llm to `Cargo.toml`:
 
@@ -48,14 +48,14 @@ All three built-in providers implement read-lock caching with a write-lock refre
 
 ### Environment variables
 
-| Variable               | Required | Description                                                               |
-| ---------------------- | -------- | ------------------------------------------------------------------------- |
-| `AZURE_TENANT_ID`      | yes      | Azure AD tenant ID.                                                       |
-| `AZURE_CLIENT_ID`      | yes      | Application (client) ID.                                                  |
-| `AZURE_CLIENT_SECRET`  | yes      | Client secret value.                                                      |
-| `AZURE_AD_TOKEN`       | no       | Static bearer token. When set, skips the OAuth flow entirely.             |
+| Variable               | Required | Description                                                                           |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `AZURE_TENANT_ID`      | yes      | Azure AD tenant ID.                                                                   |
+| `AZURE_CLIENT_ID`      | yes      | Application (client) ID.                                                              |
+| `AZURE_CLIENT_SECRET`  | yes      | Client secret value.                                                                  |
+| `AZURE_AD_TOKEN`       | no       | Static bearer token. When set, skips the OAuth flow entirely.                         |
 | `AZURE_AUTHORITY_HOST` | no       | Authority host for sovereign clouds. Defaults to `https://login.microsoftonline.com`. |
-| `AZURE_AD_SCOPE`       | no       | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`. |
+| `AZURE_AD_SCOPE`       | no       | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`.             |
 
 `AZURE_AD_TOKEN` takes precedence. If it is set, none of the other three variables are read.
 
@@ -85,12 +85,12 @@ let provider = AzureAdCredentialProvider::new(tenant, client_id, secret)
 
 `AzureManagedIdentityCredentialProvider` authenticates with the identity Azure gives the workload, so no secret is stored in configuration. It uses the App Service / Container Apps `IDENTITY_ENDPOINT` with `IDENTITY_HEADER` when the platform sets them, and the Instance Metadata Service (`169.254.169.254`) otherwise. Tokens are cached and refreshed five minutes before expiry.
 
-| Variable            | Required | Description                                                        |
-| ------------------- | -------- | ------------------------------------------------------------------ |
-| `IDENTITY_ENDPOINT` | no       | App Service / Container Apps token endpoint.                       |
-| `IDENTITY_HEADER`   | with the endpoint | Header value the identity endpoint requires.              |
-| `AZURE_CLIENT_ID`   | no       | Selects a user-assigned identity.                                  |
-| `AZURE_AD_SCOPE`    | no       | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`. |
+| Variable            | Required          | Description                                                               |
+| ------------------- | ----------------- | ------------------------------------------------------------------------- |
+| `IDENTITY_ENDPOINT` | no                | App Service / Container Apps token endpoint.                              |
+| `IDENTITY_HEADER`   | with the endpoint | Header value the identity endpoint requires.                              |
+| `AZURE_CLIENT_ID`   | no                | Selects a user-assigned identity.                                         |
+| `AZURE_AD_SCOPE`    | no                | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`. |
 
 ```rust
 use liter_llm::auth::azure_identity::AzureManagedIdentityCredentialProvider;
@@ -108,13 +108,13 @@ The well-known metadata endpoints are the only private addresses the `DenyPrivat
 
 `AzureWorkloadIdentityCredentialProvider` exchanges the federated token projected into `AZURE_FEDERATED_TOKEN_FILE` for an access token, the AKS workload identity flow. The token file is read again on every refresh, so platform rotation is picked up without rebuilding the provider.
 
-| Variable                       | Required | Description                                                       |
-| ------------------------------ | -------- | ----------------------------------------------------------------- |
-| `AZURE_TENANT_ID`              | yes      | Azure AD tenant ID.                                               |
-| `AZURE_CLIENT_ID`              | yes      | Application (client) ID of the federated credential.              |
-| `AZURE_FEDERATED_TOKEN_FILE`   | yes      | Path to the projected federated token.                            |
-| `AZURE_AUTHORITY_HOST`         | no       | Authority host. Defaults to `https://login.microsoftonline.com`.  |
-| `AZURE_AD_SCOPE`               | no       | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`. |
+| Variable                     | Required | Description                                                               |
+| ---------------------------- | -------- | ------------------------------------------------------------------------- |
+| `AZURE_TENANT_ID`            | yes      | Azure AD tenant ID.                                                       |
+| `AZURE_CLIENT_ID`            | yes      | Application (client) ID of the federated credential.                      |
+| `AZURE_FEDERATED_TOKEN_FILE` | yes      | Path to the projected federated token.                                    |
+| `AZURE_AUTHORITY_HOST`       | no       | Authority host. Defaults to `https://login.microsoftonline.com`.          |
+| `AZURE_AD_SCOPE`             | no       | OAuth2 scope. Defaults to `https://cognitiveservices.azure.com/.default`. |
 
 ```rust
 use liter_llm::auth::azure_identity::AzureWorkloadIdentityCredentialProvider;
@@ -313,7 +313,7 @@ When using the proxy server, credential providers are configured per `[[models]]
 [[models]]
 name = "gpt-4o"
 provider_model = "azure/gpt-4o"
-api_key = "${AZURE_AD_TOKEN}"   # static token
+api_key = "${AZURE_AD_TOKEN}" # static token
 
 [[models]]
 name = "claude-3-opus"

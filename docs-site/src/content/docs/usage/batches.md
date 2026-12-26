@@ -69,12 +69,12 @@ pub async fn wait_for_batch(
 
 `WaitForBatchConfig` controls polling behaviour:
 
-| Field | Default | Purpose |
-|-------|---------|---------|
-| `initial_interval` | 5 seconds | First poll delay |
-| `max_interval` | 60 seconds | Maximum delay between polls (backoff plateau) |
-| `backoff_multiplier` | 1.5 | Exponential backoff factor |
-| `timeout` | None | Optional total timeout (no limit if `None`) |
+| Field                | Default    | Purpose                                       |
+| -------------------- | ---------- | --------------------------------------------- |
+| `initial_interval`   | 5 seconds  | First poll delay                              |
+| `max_interval`       | 60 seconds | Maximum delay between polls (backoff plateau) |
+| `backoff_multiplier` | 1.5        | Exponential backoff factor                    |
+| `timeout`            | None       | Optional total timeout (no limit if `None`)   |
 
 Example with custom delays:
 

@@ -3049,8 +3049,8 @@ class EmbeddingResponse {
   const EmbeddingResponse({
     required this.object,
     required this.data,
-    required this.model,
-    this.usage,
+    this.model = "",
+    this.usage = null,
   });
 
   @override
@@ -3262,9 +3262,9 @@ class FunctionDefinition {
 
   const FunctionDefinition({
     required this.name,
-    this.description,
-    this.parameters,
-    this.strict,
+    this.description = null,
+    this.parameters = null,
+    this.strict = null,
   });
 
   @override
@@ -4530,7 +4530,7 @@ class OcrImage {
   /// Base64-encoded image data (if `include_image_base64` was true).
   final String? imageBase64;
 
-  const OcrImage({required this.id, this.imageBase64});
+  const OcrImage({required this.id, this.imageBase64 = null});
 
   @override
   int get hashCode => id.hashCode ^ imageBase64.hashCode;
@@ -4561,8 +4561,8 @@ class OcrPage {
   const OcrPage({
     required this.index,
     required this.markdown,
-    this.images,
-    this.dimensions,
+    this.images = null,
+    this.dimensions = null,
   });
 
   @override
@@ -4640,7 +4640,11 @@ class OcrResponse {
   /// Token usage, if reported by the provider.
   final Usage? usage;
 
-  const OcrResponse({required this.pages, required this.model, this.usage});
+  const OcrResponse({
+    required this.pages,
+    required this.model,
+    this.usage = null,
+  });
 
   @override
   int get hashCode => pages.hashCode ^ model.hashCode ^ usage.hashCode;
@@ -4989,7 +4993,7 @@ class RerankResponse {
   /// Optional metadata about the reranking operation.
   final String? meta;
 
-  const RerankResponse({this.id, required this.results, this.meta});
+  const RerankResponse({this.id, required this.results, this.meta = null});
 
   @override
   int get hashCode => id.hashCode ^ results.hashCode ^ meta.hashCode;
@@ -5018,7 +5022,7 @@ class RerankResult {
   const RerankResult({
     required this.index,
     required this.relevanceScore,
-    this.document,
+    this.document = null,
   });
 
   @override
@@ -5299,7 +5303,7 @@ class SearchResult {
     required this.title,
     required this.url,
     required this.snippet,
-    this.date,
+    this.date = null,
   });
 
   @override

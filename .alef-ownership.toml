@@ -190,6 +190,7 @@ owned_paths = [
   "e2e/homebrew/README.md",
   "e2e/java/.mvn/wrapper/maven-wrapper.properties",
   "e2e/node/.npmrc",
+  "e2e/ruby/Gemfile",
   "e2e/wasm/package.json",
   "e2e/wasm/tsconfig.json",
   "packages/csharp/README.md",
@@ -219,5 +220,6 @@ owned_paths = [
   "test_apps/java/.mvn/wrapper/maven-wrapper.properties",
   "test_apps/kotlin_android/gradle/wrapper/gradle-wrapper.jar",
   "test_apps/node/.npmrc",
+  "test_apps/ruby/Gemfile",
   "test_apps/wasm/tsconfig.json",
 ]

@@ -3,13 +3,9 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
-import 'package:liter_llm/src/native_loader.dart';
+import 'package:liter_llm/src/library_resolver_io.dart'
+    if (dart.library.js_interop) 'package:liter_llm/src/library_resolver_web.dart';
 
-import 'dart:ffi';
-import 'dart:isolate';
-import 'dart:io';
-import 'dart:core' as _DartCore;
-import 'dart:core';
 import 'dart:async';
 import 'dart:convert';
 
@@ -27,214 +23,6 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   RustLib._();
 
-  /// Resolve the prebuilt native library from the environment, the package's bundled
-  /// natives, or the versioned user cache — downloading it if the cache is cold.
-  ///
-  /// Never returns `null`. The return type stays nullable to match flutter_rust_bridge's
-  /// `init` signature, but an unresolvable native throws a descriptive `StateError`
-  /// instead of deferring to FRB's default loader, whose relative-path dlopen would fail
-  /// anyway under a hardened runtime.
-  ///
-  /// Checks in order:
-  /// 1. The `nativeLibDirEnv` environment variable
-  ///    (allows test harnesses to point to development build paths)
-  /// 2. Package-installed location with RID subdirectory (lib/src/native/<rid>/)
-  ///    (for published pub.dev packages with platform-specific bundled native libraries)
-  /// 3. Package-installed location (lib/src/liter_llm_bridge_generated/)
-  ///    (legacy fallback for development or packages without per-platform binaries)
-  /// 4. Versioned user cache populated by `dart run liter_llm:download_libs`
-  ///    (`<cache>/liter_llm/<version>/<rid>/`), shared with the download script
-  ///    via `nativeCachedLibPath()` in `native_loader.dart`.
-  /// 5. On a cache miss, downloads and caches the release asset via
-  ///    `nativeDownloadAndCacheLibrary()` and opens the result.
-  /// 6. Throws a StateError naming the expected release asset URL, the
-  ///    download command, and the env-var override (never a silent null miss).
-  static Future<ExternalLibrary?> _alefResolveExternalLibrary() async {
-    try {
-      const candidates = <String>[
-        // macOS: framework bundle (preferred modern packaging)
-        'liter_llm_dart.framework',
-        // macOS: bare dylib fallback
-        'libliter_llm_dart.dylib',
-        // Linux
-        'libliter_llm_dart.so',
-        // Windows
-        'liter_llm_dart.dll',
-      ];
-
-      // Helper to open a native library by absolute path.
-      // Normalizes path to absolute to avoid hardened-runtime "relative path rejected" errors.
-      ExternalLibrary? tryOpenAbsolute(String libPath) {
-        try {
-          final absPath = File(libPath).absolute.path;
-          return ExternalLibrary.open(absPath);
-        } catch (_) {
-          return null;
-        }
-      }
-
-      bool candidateExists(String libPath) {
-        return File(libPath).existsSync() || Directory(libPath).existsSync();
-      }
-
-      // Check the env-var override first, so test harnesses can point at a development
-      // build path. Read through `nativeLibDirEnv` rather than repeating the literal, so
-      // this and the error message below can never name different variables.
-      final envDir = Platform.environment[nativeLibDirEnv];
-      if (envDir != null && envDir.isNotEmpty) {
-        final absEnvDir = Directory(envDir).absolute.path;
-        final libDir = Directory(absEnvDir);
-        if (libDir.existsSync()) {
-          for (final candidate in candidates) {
-            final libPath = '$absEnvDir/$candidate';
-            if (candidateExists(libPath)) {
-              final result = tryOpenAbsolute(libPath);
-              if (result != null) return result;
-            }
-          }
-        }
-      }
-
-      // Compute RID (runtime identifier) from platform and architecture using Abi.current().
-      // This is more reliable than parsing Platform.version.
-      String? computeRid() {
-        final abi = Abi.current();
-        final os = Platform.operatingSystem;
-
-        // Map from (os, Abi) to RID string.
-        String? ridFromAbi() {
-          if (os == 'linux') {
-            if (abi == Abi.linuxX64) return 'linux-x64';
-            if (abi == Abi.linuxArm64) return 'linux-arm64';
-          } else if (os == 'macos') {
-            if (abi == Abi.macosArm64) return 'macos-arm64';
-          } else if (os == 'windows') {
-            if (abi == Abi.windowsX64) return 'windows-x64';
-            if (abi == Abi.windowsArm64) return 'windows-arm64';
-          }
-          return null;
-        }
-
-        return ridFromAbi();
-      }
-
-      final rid = computeRid();
-      if (rid != null) {
-        final packageRoot = await Isolate.resolvePackageUri(
-          _DartCore.Uri.parse('package:liter_llm/liter_llm.dart'),
-        );
-        if (packageRoot != null) {
-          final ridDir = packageRoot.resolve('src/native/$rid/');
-          for (final candidate in candidates) {
-            final libPath = ridDir.resolve(candidate).toFilePath();
-            if (candidateExists(libPath)) {
-              final result = tryOpenAbsolute(libPath);
-              if (result != null) return result;
-            }
-          }
-        }
-      }
-
-      // Check legacy package-installed location as fallback.
-      final packageRoot = await Isolate.resolvePackageUri(
-        _DartCore.Uri.parse('package:liter_llm/liter_llm.dart'),
-      );
-      if (packageRoot != null) {
-        final libDir = packageRoot.resolve('src/liter_llm_bridge_generated/');
-        for (final candidate in candidates) {
-          final libPath = libDir.resolve(candidate).toFilePath();
-          if (candidateExists(libPath)) {
-            final result = tryOpenAbsolute(libPath);
-            if (result != null) return result;
-          }
-        }
-      }
-
-      // As a last resort, resolve the running test/script's package root via
-      // `Platform.script` and search standard RID-relative locations there.
-      // Critical on macOS: `Directory.current` under hardened-runtime `dart` is
-      // the dart binary's own bin dir (relative-path dlopen rejected), whereas
-      // `Platform.script` resolves to the running .dart file's absolute URI,
-      // from which we can walk up to find the package root (the dir containing
-      // `pubspec.yaml`) and look for the bundled native library at standard
-      // paths. This handles the case where `Isolate.resolvePackageUri`
-      // resolution did not yield the actual staging location (e.g., a path
-      // dependency in local development, or a test_app whose host package
-      // contains the native lib directly rather than via the bridged package).
-      try {
-        final scriptPath = Platform.script.toFilePath();
-        var dir = File(scriptPath).absolute.parent;
-        while (dir.parent.path != dir.path &&
-            !File('${dir.path}/pubspec.yaml').existsSync()) {
-          dir = dir.parent;
-        }
-        if (File('${dir.path}/pubspec.yaml').existsSync()) {
-          final rid = computeRid();
-          final absRootPath = dir.absolute.path;
-          final searchRoots = <String>[
-            if (rid != null) '$absRootPath/lib/src/native/$rid',
-            '$absRootPath/lib',
-            absRootPath,
-          ];
-          for (final root in searchRoots) {
-            final absRoot = Directory(root).absolute.path;
-            for (final candidate in candidates) {
-              final libPath = '$absRoot/$candidate';
-              if (candidateExists(libPath)) {
-                final result = tryOpenAbsolute(libPath);
-                if (result != null) return result;
-              }
-            }
-          }
-        }
-      } catch (_) {
-        // fall through to the versioned-cache lookup below
-      }
-
-      // Versioned user cache populated by `dart run liter_llm:download_libs`.
-      // Shares its cache-path logic with the download script via
-      // `nativeCachedLibPath()` so the two can never disagree on the location.
-      final cachedLibPath = nativeCachedLibPath();
-      if (cachedLibPath != null && candidateExists(cachedLibPath)) {
-        final result = tryOpenAbsolute(cachedLibPath);
-        if (result != null) return result;
-      }
-
-      // Cache miss: download and cache the release asset, then open it. Any
-      // failure here (network, checksum mismatch) falls through to the loud
-      // StateError below rather than propagating a raw download exception.
-      try {
-        final downloadedPath = await nativeDownloadAndCacheLibrary();
-        final result = tryOpenAbsolute(downloadedPath);
-        if (result != null) return result;
-      } catch (_) {
-        // fall through to the descriptive miss below
-      }
-    } catch (_) {
-      // Fall through to the descriptive miss below on any resolution failure.
-    }
-
-    // Nothing bundled and nothing staged in the cache: fail loudly rather than
-    // let flutter_rust_bridge attempt a doomed relative-path dlopen. Name the
-    // exact release asset, the fetch command, and the env-var override so the
-    // consumer can recover.
-    final rid = nativeComputeRid();
-    if (rid == null) {
-      throw UnsupportedError(
-        'Native library for liter_llm is unavailable on ${Platform.operatingSystem}/${Abi.current()}. '
-        'Intel macOS (x86_64) is not supported; only Apple Silicon (arm64) builds are published.',
-      );
-    }
-    throw StateError(
-      'Native library for liter_llm ($rid) was not found. '
-      'Expected it in the versioned cache (${nativeCacheDir() ?? '<unresolved cache dir>'}) '
-      'or bundled with the package. Download it with '
-      '`dart run liter_llm:download_libs`, which fetches '
-      '${nativeAssetUrlBase()}.tar.gz and verifies its SHA-256, '
-      'or point $nativeLibDirEnv at a directory containing the native library.',
-    );
-  }
-
   /// Initialize flutter_rust_bridge
   static Future<void> init({
     RustLibApi? api,
@@ -242,7 +30,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
     ExternalLibrary? externalLibrary,
     bool forceSameCodegenVersion = true,
   }) async {
-    externalLibrary ??= await _alefResolveExternalLibrary();
+    externalLibrary ??= await alefResolveExternalLibrary();
     await instance.initImpl(
       api: api,
       handler: handler,
@@ -2100,8 +1888,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(model, serializer);
-          sse_encode_u_64(promptTokens, serializer);
-          sse_encode_u_64(completionTokens, serializer);
+          sse_encode_u_64(
+            _alefCheckNamedU64(promptTokens, 'promptTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(completionTokens, 'completionTokens'),
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2137,9 +1931,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(model, serializer);
-          sse_encode_u_64(promptTokens, serializer);
-          sse_encode_u_64(cachedTokens, serializer);
-          sse_encode_u_64(completionTokens, serializer);
+          sse_encode_u_64(
+            _alefCheckNamedU64(promptTokens, 'promptTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(cachedTokens, 'cachedTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(completionTokens, 'completionTokens'),
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2177,10 +1980,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(model, serializer);
-          sse_encode_u_64(promptTokens, serializer);
-          sse_encode_u_64(cachedTokens, serializer);
-          sse_encode_u_64(cacheCreationTokens, serializer);
-          sse_encode_u_64(completionTokens, serializer);
+          sse_encode_u_64(
+            _alefCheckNamedU64(promptTokens, 'promptTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(cachedTokens, 'cachedTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(cacheCreationTokens, 'cacheCreationTokens'),
+            serializer,
+          );
+          sse_encode_u_64(
+            _alefCheckNamedU64(completionTokens, 'completionTokens'),
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3196,7 +3011,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(apiKey, serializer);
           sse_encode_opt_String(baseUrl, serializer);
-          sse_encode_opt_box_autoadd_u_64(timeoutSecs, serializer);
+          sse_encode_opt_box_autoadd_u_64(
+            _alefCheckNamedOptionalU64(timeoutSecs, 'timeoutSecs'),
+            serializer,
+          );
           sse_encode_opt_box_autoadd_i_64(maxRetries, serializer);
           sse_encode_opt_String(modelHint, serializer);
           pdeCallFfi(
@@ -14609,10 +14427,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_batch_status(self.status, serializer);
     sse_encode_opt_String(self.outputFileId, serializer);
     sse_encode_opt_String(self.errorFileId, serializer);
-    sse_encode_u_64(self.createdAt, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.completedAt, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.failedAt, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.expiredAt, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.createdAt, 'createdAt'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.completedAt, 'completedAt'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.failedAt, 'failedAt'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.expiredAt, 'expiredAt'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_batch_request_counts(
       self.requestCounts,
       serializer,
@@ -14626,9 +14456,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.total, serializer);
-    sse_encode_u_64(self.completed, serializer);
-    sse_encode_u_64(self.failed, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.total, 'total'), serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.completed, 'completed'),
+      serializer,
+    );
+    sse_encode_u_64(_alefCheckNamedU64(self.failed, 'failed'), serializer);
   }
 
   @protected
@@ -15281,7 +15114,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.sourceSha256, serializer);
     sse_encode_String(self.fetched, serializer);
     sse_encode_String(self.libraryVersion, serializer);
-    sse_encode_u_64(self.schemaVersion, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.schemaVersion, 'schemaVersion'),
+      serializer,
+    );
     sse_encode_String(self.origin, serializer);
   }
 
@@ -15292,9 +15128,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.provider, serializer);
     sse_encode_String(self.model, serializer);
     sse_encode_opt_String(self.mode, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxTokens, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxInputTokens, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxOutputTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxTokens, 'maxTokens'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxInputTokens, 'maxInputTokens'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxOutputTokens, 'maxOutputTokens'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_bool(self.supportsVision, serializer);
     sse_encode_opt_box_autoadd_bool(self.supportsFunctionCalling, serializer);
     sse_encode_opt_box_autoadd_bool(self.supportsReasoning, serializer);
@@ -15312,7 +15157,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.enabled, serializer);
     sse_encode_String(self.sourceUrl, serializer);
-    sse_encode_u_64(self.ttlSeconds, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.ttlSeconds, 'ttlSeconds'),
+      serializer,
+    );
     sse_encode_opt_String(self.cachePath, serializer);
   }
 
@@ -15353,7 +15201,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.object, serializer);
-    sse_encode_u_64(self.created, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.created, 'created'), serializer);
     sse_encode_String(self.model, serializer);
     sse_encode_list_stream_choice(self.choices, serializer);
     sse_encode_opt_box_autoadd_usage(self.usage, serializer);
@@ -15374,7 +15222,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.n, serializer);
     sse_encode_opt_box_autoadd_bool(self.stream, serializer);
     sse_encode_opt_box_autoadd_stop_sequence(self.stop, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxTokens, 'maxTokens'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_f_64(self.presencePenalty, serializer);
     sse_encode_opt_box_autoadd_f_64(self.frequencyPenalty, serializer);
     sse_encode_opt_Map_String_f_64_None(self.logitBias, serializer);
@@ -15392,7 +15243,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_list_modality(self.modalities, serializer);
     sse_encode_opt_box_autoadd_bool(self.logprobs, serializer);
     sse_encode_opt_box_autoadd_i_64(self.topLogprobs, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxCompletionTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(
+        self.maxCompletionTokens,
+        'maxCompletionTokens',
+      ),
+      serializer,
+    );
     sse_encode_opt_String(self.serviceTier, serializer);
     sse_encode_opt_box_autoadd_bool(self.store, serializer);
     sse_encode_opt_Map_String_String_None(self.metadata, serializer);
@@ -15410,7 +15267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.object, serializer);
-    sse_encode_u_64(self.created, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.created, 'created'), serializer);
     sse_encode_String(self.model, serializer);
     sse_encode_list_choice(self.choices, serializer);
     sse_encode_opt_box_autoadd_usage(self.usage, serializer);
@@ -15456,10 +15313,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.apiKey, serializer);
     sse_encode_opt_String(self.baseUrl, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.timeoutSecs, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.connectTimeoutSecs, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.timeoutSecs, 'timeoutSecs'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.connectTimeoutSecs, 'connectTimeoutSecs'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_i_64(self.maxRetries, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxResponseBytes, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxResponseBytes, 'maxResponseBytes'),
+      serializer,
+    );
     sse_encode_opt_String(self.modelHint, serializer);
     sse_encode_opt_list_String(self.blockedNetworks, serializer);
   }
@@ -15470,7 +15336,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.reasoningTokens, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.reasoningTokens, 'reasoningTokens'),
+      serializer,
+    );
   }
 
   @protected
@@ -15556,7 +15425,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.instructions, serializer);
     sse_encode_opt_list_response_tool(self.tools, serializer);
     sse_encode_opt_box_autoadd_f_64(self.temperature, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxOutputTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxOutputTokens, 'maxOutputTokens'),
+      serializer,
+    );
     sse_encode_opt_String(self.metadata, serializer);
     sse_encode_opt_String(self.extraBody, serializer);
     sse_encode_opt_box_autoadd_bool(self.stream, serializer);
@@ -15770,8 +15642,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.object, serializer);
-    sse_encode_u_64(self.bytes, serializer);
-    sse_encode_u_64(self.createdAt, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.bytes, 'bytes'), serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.createdAt, 'createdAt'),
+      serializer,
+    );
     sse_encode_String(self.filename, serializer);
     sse_encode_String(self.purpose, serializer);
     sse_encode_opt_String(self.status, serializer);
@@ -15853,7 +15728,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.created, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.created, 'created'), serializer);
     sse_encode_list_image(self.data, serializer);
   }
 
@@ -16451,7 +16326,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_i_64(self.maxEntries, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.ttlSeconds, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.ttlSeconds, 'ttlSeconds'),
+      serializer,
+    );
     sse_encode_opt_String(self.backend, serializer);
     sse_encode_opt_Map_String_String_None(self.backendConfig, serializer);
   }
@@ -16463,13 +16341,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.apiKey, serializer);
     sse_encode_opt_String(self.baseUrl, serializer);
     sse_encode_opt_String(self.modelHint, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.timeoutSecs, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.connectTimeoutSecs, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.timeoutSecs, 'timeoutSecs'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.connectTimeoutSecs, 'connectTimeoutSecs'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_i_64(self.maxRetries, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxResponseBytes, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxResponseBytes, 'maxResponseBytes'),
+      serializer,
+    );
     sse_encode_opt_list_String(self.blockedNetworks, serializer);
     sse_encode_opt_box_autoadd_f_64(self.temperature, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxTokens, 'maxTokens'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_bool(self.loadEnv, serializer);
     sse_encode_opt_Map_String_String_None(self.headers, serializer);
     sse_encode_opt_list_llm_provider_config(self.providers, serializer);
@@ -16485,8 +16375,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_opt_box_autoadd_bool(self.costTracking, serializer);
     sse_encode_opt_box_autoadd_bool(self.tracing, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.cooldownSecs, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.healthCheckSecs, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.cooldownSecs, 'cooldownSecs'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.healthCheckSecs, 'healthCheckSecs'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_bedrock_config(self.bedrock, serializer);
   }
 
@@ -16518,8 +16414,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_i_64(self.rpm, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.tpm, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.windowSeconds, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.tpm, 'tpm'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.windowSeconds, 'windowSeconds'),
+      serializer,
+    );
   }
 
   @protected
@@ -16569,9 +16471,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.outputCostPerReasoningToken,
       serializer,
     );
-    sse_encode_opt_box_autoadd_u_64(self.maxTokens, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxInputTokens, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.maxOutputTokens, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxTokens, 'maxTokens'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxInputTokens, 'maxInputTokens'),
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxOutputTokens, 'maxOutputTokens'),
+      serializer,
+    );
     sse_encode_opt_String(self.mode, serializer);
     sse_encode_opt_box_autoadd_bool(self.supportsVision, serializer);
     sse_encode_opt_box_autoadd_bool(self.supportsFunctionCalling, serializer);
@@ -16588,14 +16499,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.object, serializer);
-    sse_encode_u_64(self.created, serializer);
+    sse_encode_u_64(_alefCheckNamedU64(self.created, 'created'), serializer);
     sse_encode_String(self.ownedBy, serializer);
   }
 
   @protected
   void sse_encode_model_tier(ModelTier self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.minContextTokens, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.minContextTokens, 'minContextTokens'),
+      serializer,
+    );
     sse_encode_f_64(self.inputCostPerToken, serializer);
     sse_encode_f_64(self.outputCostPerToken, serializer);
     sse_encode_opt_box_autoadd_f_64(self.cacheReadInputTokenCost, serializer);
@@ -17433,9 +17347,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.cachedTokens, serializer);
-    sse_encode_u_64(self.cacheCreationTokens, serializer);
-    sse_encode_u_64(self.audioTokens, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.cachedTokens, 'cachedTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.cacheCreationTokens, 'cacheCreationTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.audioTokens, 'audioTokens'),
+      serializer,
+    );
   }
 
   @protected
@@ -17475,7 +17398,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_i_64(self.rpm, serializer);
-    sse_encode_opt_box_autoadd_u_64(self.tpm, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.tpm, 'tpm'),
+      serializer,
+    );
     sse_encode_i_64(self.window, serializer);
   }
 
@@ -17600,7 +17526,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.object, serializer);
-    sse_encode_u_64(self.createdAt, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.createdAt, 'createdAt'),
+      serializer,
+    );
     sse_encode_String(self.model, serializer);
     sse_encode_String(self.status, serializer);
     sse_encode_list_response_output_item(self.output, serializer);
@@ -17628,9 +17557,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_response_usage(ResponseUsage self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.inputTokens, serializer);
-    sse_encode_u_64(self.outputTokens, serializer);
-    sse_encode_u_64(self.totalTokens, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.inputTokens, 'inputTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.outputTokens, 'outputTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.totalTokens, 'totalTokens'),
+      serializer,
+    );
   }
 
   @protected
@@ -17873,9 +17811,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_usage(Usage self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.promptTokens, serializer);
-    sse_encode_u_64(self.completionTokens, serializer);
-    sse_encode_u_64(self.totalTokens, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.promptTokens, 'promptTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.completionTokens, 'completionTokens'),
+      serializer,
+    );
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.totalTokens, 'totalTokens'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_prompt_tokens_details(
       self.promptTokensDetails,
       serializer,
@@ -18062,4 +18009,24 @@ BigInt _alefCheckU64BeforeEncode(BigInt value) {
     );
   }
   return value;
+}
+
+BigInt _alefCheckNamedU64(BigInt value, String name) {
+  if (value.isNegative || value.bitLength > 64) {
+    throw RangeError(
+      '`$name`: u64 unsigned value must be between 0 and 18446744073709551615: $value',
+    );
+  }
+  return value;
+}
+
+BigInt? _alefCheckNamedOptionalU64(BigInt? value, String name) {
+  return value == null ? null : _alefCheckNamedU64(value, name);
+}
+
+List<BigInt?> _alefCheckNamedU64List(List<BigInt?> values, String name) {
+  for (final value in values) {
+    _alefCheckNamedOptionalU64(value, name);
+  }
+  return values;
 }

@@ -44,11 +44,11 @@ Gemini, Groq, Mistral, Cohere, AWS Bedrock, Azure, and many more).
 
 ## When to use the MCP server vs the SDK vs the proxy
 
-| Use the … | When you want to … | Entry point |
-|-----------|--------------------|-------------|
-| **MCP server** | Let the agent call LLM APIs directly as tools, with no glue code | `liter-llm mcp --transport stdio` (this plugin auto-registers it) |
-| **SDK / binding** | Write application code that calls LLMs in a specific language | `pip install liter-llm`, `cargo add liter-llm`, etc. |
-| **Proxy** | Give many apps/teams a shared OpenAI-compatible endpoint with keys, budgets, and rate limits | `liter-llm api --config liter-llm-proxy.toml` |
+| Use the …         | When you want to …                                                                           | Entry point                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **MCP server**    | Let the agent call LLM APIs directly as tools, with no glue code                             | `liter-llm mcp --transport stdio` (this plugin auto-registers it) |
+| **SDK / binding** | Write application code that calls LLMs in a specific language                                | `pip install liter-llm`, `cargo add liter-llm`, etc.              |
+| **Proxy**         | Give many apps/teams a shared OpenAI-compatible endpoint with keys, budgets, and rate limits | `liter-llm api --config liter-llm-proxy.toml`                     |
 
 Rule of thumb: reach for the MCP server inside an agent session; the SDK when
 building software; the proxy when centralizing access for multiple consumers.
@@ -73,16 +73,16 @@ docker pull ghcr.io/xberg-io/liter-llm
 
 ### Language bindings
 
-| Language | Install |
-|----------|---------|
-| Python | `pip install liter-llm` |
-| Node.js | `pnpm add @xberg-io/liter-llm` |
-| Rust | `cargo add liter-llm` |
-| Go | `go get github.com/xberg-io/liter-llm/packages/go/v3` |
-| Ruby | `gem install liter_llm` |
-| PHP | `composer require xberg-io/liter-llm` |
-| C# | `dotnet add package XbergIo.LiterLlm` |
-| WASM | `pnpm add @xberg-io/liter-llm-wasm` |
+| Language | Install                                               |
+| -------- | ----------------------------------------------------- |
+| Python   | `pip install liter-llm`                               |
+| Node.js  | `pnpm add @xberg-io/liter-llm`                        |
+| Rust     | `cargo add liter-llm`                                 |
+| Go       | `go get github.com/xberg-io/liter-llm/packages/go/v3` |
+| Ruby     | `gem install liter_llm`                               |
+| PHP      | `composer require xberg-io/liter-llm`                 |
+| C#       | `dotnet add package XbergIo.LiterLlm`                 |
+| WASM     | `pnpm add @xberg-io/liter-llm-wasm`                   |
 
 ## Quick start (Python, async)
 
@@ -147,19 +147,19 @@ rpm = 60
 tpm = 100000
 ```
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `api_key` | required | Provider key, wrapped in `SecretString` (never logged). |
-| `base_url` | from registry | Override the provider base URL. |
-| `model_hint` | none | Full provider/model used to select the client provider and credentials. |
-| `timeout_secs` | 60 | Request timeout in seconds. |
-| `connect_timeout_secs` | 10 | Connect timeout in seconds. A connection that does not open in time is retried up to `max_retries` times. Zero is an error on every target. `wasm32` ignores any other value. |
-| `max_retries` | 3 | Retries on 429/5xx with exponential backoff. |
-| `cache` | none | `max_entries`, `ttl_seconds`. |
-| `budget` | none | `global_limit`, `model_limits`, `enforcement`. |
-| `rate_limit` | none | `rpm`, `tpm`. |
-| `cost_tracking` | false | Per-request cost tracking. |
-| `tracing` | false | OpenTelemetry spans. |
+| Option                 | Default       | Description                                                                                                                                                                   |
+| ---------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api_key`              | required      | Provider key, wrapped in `SecretString` (never logged).                                                                                                                       |
+| `base_url`             | from registry | Override the provider base URL.                                                                                                                                               |
+| `model_hint`           | none          | Full provider/model used to select the client provider and credentials.                                                                                                       |
+| `timeout_secs`         | 60            | Request timeout in seconds.                                                                                                                                                   |
+| `connect_timeout_secs` | 10            | Connect timeout in seconds. A connection that does not open in time is retried up to `max_retries` times. Zero is an error on every target. `wasm32` ignores any other value. |
+| `max_retries`          | 3             | Retries on 429/5xx with exponential backoff.                                                                                                                                  |
+| `cache`                | none          | `max_entries`, `ttl_seconds`.                                                                                                                                                 |
+| `budget`               | none          | `global_limit`, `model_limits`, `enforcement`.                                                                                                                                |
+| `rate_limit`           | none          | `rpm`, `tpm`.                                                                                                                                                                 |
+| `cost_tracking`        | false         | Per-request cost tracking.                                                                                                                                                    |
+| `tracing`              | false         | OpenTelemetry spans.                                                                                                                                                          |
 
 ## Proxy server
 

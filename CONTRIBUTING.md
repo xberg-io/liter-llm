@@ -37,14 +37,14 @@ This will install the pinned toolchain from `mise.toml`, the dependencies, and p
 
 ## Quick reference
 
-| Command             | What it does                                    |
-| ------------------- | ----------------------------------------------- |
-| `mise run setup`    | Install all dependencies (idempotent)           |
-| `mise run build`    | Build the project                               |
-| `mise run test`     | Run all test suites                             |
-| `mise run lint`     | Run all linters (with auto-fix)                 |
-| `mise run format`   | Format all code                                 |
-| `mise run check`    | Combined lint + format check (no modifications) |
+| Command           | What it does                                    |
+| ----------------- | ----------------------------------------------- |
+| `mise run setup`  | Install all dependencies (idempotent)           |
+| `mise run build`  | Build the project                               |
+| `mise run test`   | Run all test suites                             |
+| `mise run lint`   | Run all linters (with auto-fix)                 |
+| `mise run format` | Format all code                                 |
+| `mise run check`  | Combined lint + format check (no modifications) |
 
 For language-specific commands, use the namespace pattern: `mise run rust:test`, `mise run node:test`, `mise run python:e2e:test`, etc. `mise tasks` lists them all.
 

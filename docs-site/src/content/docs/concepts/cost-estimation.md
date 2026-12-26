@@ -147,12 +147,12 @@ The proxy server's budget system (`[budget]` in the config file) uses the same p
 
 ```toml
 [budget]
-global_limit = 50.0       # USD; rejects requests once exceeded in hard mode
-enforcement = "hard"      # "hard" or "soft"
+global_limit = 50.0 # USD; rejects requests once exceeded in hard mode
+enforcement = "hard" # "hard" or "soft"
 
 [[keys]]
 key = "vk-..."
-budget_limit = 5.0        # per-key cap
+budget_limit = 5.0 # per-key cap
 ```
 
 See [Proxy Configuration](/server/proxy-configuration/) for the full `[budget]` and `[[keys]]` field reference.
