@@ -1,10 +1,10 @@
 %{
-  "libliter_llm_nif-v3.1.0-nif-2.16-aarch64-apple-darwin.so.tar.gz" => "sha256:8c3446541cc8df7c0624455d5d0edb186e422e2a5206205ae8571bf26b1c784b",
-  "libliter_llm_nif-v3.1.0-nif-2.16-aarch64-unknown-linux-gnu.so.tar.gz" => "sha256:acdb52039abe2693935a9e3047d244bcaa62a6bcd6039bbcdb76bf3019ed0ff6",
-  "libliter_llm_nif-v3.1.0-nif-2.16-x86_64-pc-windows-gnu.dll.tar.gz" => "sha256:5428f31f74f4a86f1214ccd74eef9ce718152493a15d4f680d6eb3d4c4af2984",
-  "libliter_llm_nif-v3.1.0-nif-2.16-x86_64-unknown-linux-gnu.so.tar.gz" => "sha256:185e724edb2adcd2519db6d257f9ae50bee1a8f3dba5709c1cdce6bd03ff3a82",
-  "libliter_llm_nif-v3.1.0-nif-2.17-aarch64-apple-darwin.so.tar.gz" => "sha256:a2925f6fcc28fc928a32f8c8d4d161cd73c7936118d4ea6edd786392d8d61cfe",
-  "libliter_llm_nif-v3.1.0-nif-2.17-aarch64-unknown-linux-gnu.so.tar.gz" => "sha256:7bde95a16a044211705a96ec7c89241a9eccf1b57adfa965187c8fe604350ba3",
-  "libliter_llm_nif-v3.1.0-nif-2.17-x86_64-pc-windows-gnu.dll.tar.gz" => "sha256:49110a66479984546a1d05dc9ee833219c7e57252b5fda24d17e1364577abc08",
-  "libliter_llm_nif-v3.1.0-nif-2.17-x86_64-unknown-linux-gnu.so.tar.gz" => "sha256:43fcab2b091d0a3aecb7aef3b2c62fa7766894415bc4baa126389632b3a6d2d9",
+  "libliter_llm_nif-v3.2.0-nif-2.16-aarch64-apple-darwin.so.tar.gz" => "sha256:8daaf301fa3ce1a835c5f5a8e5dc4b4a2c1aafd8463cfa0a4b6471a6b2519c08",
+  "libliter_llm_nif-v3.2.0-nif-2.16-aarch64-unknown-linux-gnu.so.tar.gz" => "sha256:a04f6285fd76cfaff6e5f27f6ba746848d6e77ca58d8adc7edd73bb74c0f886c",
+  "libliter_llm_nif-v3.2.0-nif-2.16-x86_64-pc-windows-gnu.dll.tar.gz" => "sha256:0232005dfc0c338667cca441c2a0848eddad7a0c02263c3f2003211044a765e0",
+  "libliter_llm_nif-v3.2.0-nif-2.16-x86_64-unknown-linux-gnu.so.tar.gz" => "sha256:b8b8910efc7b934f4bb78cd914986df0a07be5ee529877929a9ffe14f1cf3f97",
+  "libliter_llm_nif-v3.2.0-nif-2.17-aarch64-apple-darwin.so.tar.gz" => "sha256:2a2ccddc763dcc079590c6502f849aa9ebeaed64c153e3339751a1910c32f15b",
+  "libliter_llm_nif-v3.2.0-nif-2.17-aarch64-unknown-linux-gnu.so.tar.gz" => "sha256:8115ca1df4685353d39df8c43a9af20a762253d2b3f70803d1ae6765cd741616",
+  "libliter_llm_nif-v3.2.0-nif-2.17-x86_64-pc-windows-gnu.dll.tar.gz" => "sha256:5fef7645dad372f16587c31b9f8353d7db2ae2bcedd3e8e2b9998d72685dedf9",
+  "libliter_llm_nif-v3.2.0-nif-2.17-x86_64-unknown-linux-gnu.so.tar.gz" => "sha256:1329abda31655f07fc7959ffc71d59b21a7ad81e4d2628014b104b88e2dd8348",
 }
