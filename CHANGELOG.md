@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- GMI Cloud (`gmi/`) requests go to `https://api.gmi-serving.com/v1`, the base URL GMI Cloud documents. The previous
+  host, `inference.gmicloud.ai`, has no address record.
+- Cost lookup, model info and the catalog listing accept the `gmi` provider name for the catalog's `gmicloud` entries.
+
 ## [3.2.1] - 2026-12-27
 
 ### Breaking changes

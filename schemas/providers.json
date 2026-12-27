@@ -1485,7 +1485,7 @@
     {
       "name": "gmi",
       "display_name": "GMI Cloud",
-      "base_url": "https://inference.gmicloud.ai/v1",
+      "base_url": "https://api.gmi-serving.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GMI_API_KEY"

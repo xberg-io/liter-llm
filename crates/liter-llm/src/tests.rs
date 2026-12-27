@@ -1435,6 +1435,18 @@ mod provider_tests {
     }
 
     #[test]
+    fn gmi_chat_requests_go_to_the_documented_host() {
+        let model = "gmi/deepseek-ai/DeepSeek-V4-Pro";
+        let p = detect_provider(model).expect("provider should be detected");
+        assert_eq!(
+            p.build_url("/chat/completions", model),
+            "https://api.gmi-serving.com/v1/chat/completions"
+        );
+        assert_eq!(p.env_var(), Some("GMI_API_KEY"));
+        assert_eq!(p.strip_model_prefix(model), "deepseek-ai/DeepSeek-V4-Pro");
+    }
+
+    #[test]
     fn dashscope_family_rerank_uses_the_compatible_api_route() {
         for (model, url) in [
             (

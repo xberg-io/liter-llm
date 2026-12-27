@@ -750,6 +750,7 @@ fn lookup_in<'a>(models: &'a HashMap<String, ModelPricing>, model: &str) -> Opti
 fn catalog_provider_id(provider: &str) -> &str {
     match provider {
         "gemini" | "google_ai" => "google",
+        "gmi" => "gmicloud",
         "vertex_ai" => "google-vertex",
         other => other,
     }

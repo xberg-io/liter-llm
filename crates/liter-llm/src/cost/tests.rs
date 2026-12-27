@@ -752,6 +752,18 @@ fn should_resolve_gemini_routing_prefixes_to_their_catalog_provider() {
     assert_eq!(lookup_in(&models, "unknown/gemini-test").map(|(key, _)| key), None);
 }
 
+#[test]
+fn should_resolve_the_gmi_routing_prefix_to_the_gmicloud_catalog_provider() {
+    let gmi = ModelPricing {
+        input_cost_per_token: 1.0,
+        ..Default::default()
+    };
+    let models = HashMap::from([("gmicloud/deepseek-ai/model-test".to_owned(), gmi)]);
+    let (key, pricing) = lookup_in(&models, "gmi/deepseek-ai/model-test").expect("routing alias resolves");
+    assert_eq!(key, "gmicloud/deepseek-ai/model-test");
+    assert_eq!(pricing.input_cost_per_token, 1.0);
+}
+
 /// A Gemini model the catalog lists under `google` but not under
 /// `google-vertex` still resolves through the Vertex routing prefixes, so a
 /// Vertex-routed request is priced rather than reported as unknown.
