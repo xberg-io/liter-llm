@@ -2013,9 +2013,9 @@ mod tests {
                 },
                 RegionalEndpointConfig {
                     region: "cn_zh".into(),
-                    openai_base_url: "https://api.minimaxi.com/v1".into(),
-                    anthropic_base_url: "https://api.minimaxi.com/anthropic".into(),
-                    docs_root: "https://platform.minimaxi.com/docs".into(),
+                    openai_base_url: "https://api.minimax.cn/v1".into(),
+                    anthropic_base_url: "https://api.minimax.cn/anthropic".into(),
+                    docs_root: "https://platform.minimax.cn/docs".into(),
                 },
             ]
         );
