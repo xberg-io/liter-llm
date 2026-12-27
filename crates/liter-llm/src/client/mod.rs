@@ -1299,6 +1299,8 @@ pub struct DefaultClient {
     cached_auth_header: Option<(String, String)>,
     /// An implicit key belongs only to its original endpoint. Explicit keys are client-wide.
     api_key_from_env: bool,
+    /// Application Default Credentials belong to the original Vertex provider only.
+    vertex_adc: Option<Arc<dyn CredentialProvider>>,
     /// Pre-computed static extra headers — avoids converting `&'static str` pairs
     /// to `(String, String)` on every request.
     cached_extra_headers: Vec<(String, String)>,
@@ -1399,9 +1401,9 @@ impl DefaultClient {
     ///
     /// When `config.load_env` is true (the default), and no API key was provided,
     /// the client reads the provider's designated environment variable
-    /// (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) at construction time. A request
-    /// routed to another built-in provider reads that provider's own variable instead. With a
-    /// `base_url`, only a hint in the `provider/model` form (`"anthropic/claude-3-5-sonnet"`)
+    /// (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) at construction time. If the client loaded a key
+    /// this way, rerouting to another built-in provider reads that provider's own variable.
+    /// With a `base_url`, only a hint in the `provider/model` form (`"anthropic/claude-3-5-sonnet"`)
     /// reads a key from the environment. A bare name (`"anthropic"`) or a model
     /// name (`"claude-3-5-sonnet"`) reads none, so no key from the environment goes to the
     /// `base_url` host.
@@ -1496,13 +1498,17 @@ impl DefaultClient {
         // ~keep Auto-install Vertex ADC only when Vertex AI has no explicit api_key or credential_provider.
         // ~keep Explicit tokens and credential providers stay authoritative over Workload Identity defaults.
         #[cfg(all(feature = "native-http", not(target_arch = "wasm32")))]
-        if config.credential_provider.is_none()
+        let vertex_adc: Option<Arc<dyn CredentialProvider>> = if config.credential_provider.is_none()
             && environment_keys
             && config.api_key.expose_secret().is_empty()
             && provider.name() == "vertex_ai"
         {
-            config.credential_provider = Some(Arc::new(crate::auth::vertex_adc::VertexAdcCredentialProvider::new()));
-        }
+            Some(Arc::new(crate::auth::vertex_adc::VertexAdcCredentialProvider::new()))
+        } else {
+            None
+        };
+        #[cfg(not(all(feature = "native-http", not(target_arch = "wasm32"))))]
+        let vertex_adc = None;
 
         let mut header_map = reqwest::header::HeaderMap::new();
         for (k, v) in config.headers() {
@@ -1583,6 +1589,7 @@ impl DefaultClient {
             hint_pins_provider,
             cached_auth_header,
             api_key_from_env,
+            vertex_adc,
             cached_extra_headers,
             prefixed_model_provider,
             network_rule,
@@ -1698,8 +1705,8 @@ impl DefaultClient {
         };
         // A runtime registration can shadow a built-in prefix. Only the built-in endpoint
         // may implicitly receive that provider's environment credential on a reroute.
-        let builtin = provider::route_builtin_hint(prov.name())?;
-        if self.provider.env_var() == Some(name) || !builtin.as_deref().is_some_and(same_binding) {
+        let builtin = provider::route_builtin_hint(&format!("{}/", prov.name()))?;
+        if !builtin.as_deref().is_some_and(same_binding) {
             return Err(LiterLlmError::Authentication {
                 message: "provider override requires an explicit credential".into(),
                 status: 401,
@@ -1747,13 +1754,14 @@ impl DefaultClient {
 
     /// The credential provider for a request to `prov`.
     ///
-    /// An explicit `credential_provider` applies client-wide. The chain installed
-    /// automatically for a Bedrock client is only for Bedrock requests, so a
-    /// `provider/model` request to another provider keeps the static `api_key`
-    /// instead of resolving (or failing on) the AWS chain.
+    /// An explicit `credential_provider` applies client-wide. Automatic Vertex
+    /// and Bedrock credentials stay on their respective providers.
     fn credential_provider_for(&self, prov: &dyn Provider) -> Option<&Arc<dyn CredentialProvider>> {
         if let Some(provider) = &self.config.credential_provider {
             return Some(provider);
+        }
+        if prov.name() == "vertex_ai" && std::ptr::addr_eq(prov, self.provider.as_ref()) {
+            return self.vertex_adc.as_ref();
         }
         if prov.name() == "bedrock" {
             return self.config.automatic_credential_provider.as_ref();
@@ -4315,14 +4323,14 @@ mod build_provider_tests {
         let client = DefaultClient::new(config, Some("vertex_ai")).expect("client should build");
         assert_eq!(client.provider.name(), "vertex_ai");
         assert!(
-            client.config.credential_provider.is_none(),
+            client.credential_provider_for(client.provider.as_ref()).is_none(),
             "a bare hint at a base_url installs no default Google token source"
         );
 
         let config = ClientConfigBuilder::new("").base_url("http://gateway.test/v1").build();
         let client = DefaultClient::new(config, Some("vertex_ai/gemini-2.0-flash")).expect("client should build");
         assert!(
-            client.config.credential_provider.is_some(),
+            client.credential_provider_for(client.provider.as_ref()).is_some(),
             "a `vertex_ai/` hint at a base_url installs the default Google token source"
         );
     }
@@ -5045,9 +5053,12 @@ mod build_provider_tests {
             .expect("DefaultClient::new should succeed for vertex with empty api_key");
 
         assert!(
-            client.config.credential_provider.is_some(),
+            client.credential_provider_for(client.provider.as_ref()).is_some(),
             "DefaultClient::new should auto-install VertexAdcCredentialProvider for vertex_ai when no credentials are configured"
         );
+        let other = client.resolve_provider_for_model("greenpt/glm-5.4").expect("route");
+        assert_eq!(other.name(), "greenpt");
+        assert!(client.credential_provider_for(other.as_ref()).is_none());
     }
 
     /// When the caller already supplied an `api_key`, the auto-install does
@@ -5081,7 +5092,7 @@ mod build_provider_tests {
             .expect("DefaultClient::new should succeed");
 
         assert!(
-            client.config.credential_provider.is_none(),
+            client.credential_provider_for(client.provider.as_ref()).is_none(),
             "auto-install must not fire when api_key is non-empty"
         );
     }
@@ -5136,6 +5147,13 @@ mod build_provider_tests {
             installed_marker, explicit_marker,
             "auto-install must not overwrite an explicitly-supplied credential_provider"
         );
+        let other = client.resolve_provider_for_model("greenpt/glm-5.4").expect("route");
+        assert!(Arc::ptr_eq(
+            client
+                .credential_provider_for(other.as_ref())
+                .expect("explicit provider"),
+            &explicit
+        ));
 
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -6268,6 +6286,32 @@ mod build_provider_tests {
         }
         let original = client.static_header_for_provider(client.provider.as_ref(), |_| panic!("cached"));
         assert_eq!(original.expect("default header"), client.cached_auth_header);
+    }
+
+    #[test]
+    fn environment_credentials_use_exact_builtin_prefixes_even_when_keys_are_shared() {
+        for (hint, route, variable) in [
+            ("ai21/jamba-mini", "ai21_chat/jamba-mini", "AI21_API_KEY"),
+            ("greenpt/glm-5.4", "text-completion-openai/gpt-4o", "OPENAI_API_KEY"),
+            (
+                "greenpt/glm-5.4",
+                "text-completion-codestral/codestral",
+                "CODESTRAL_API_KEY",
+            ),
+        ] {
+            let config = ClientConfigBuilder::new("source-test").load_env(false).build();
+            let mut client = DefaultClient::new(config, Some(hint)).expect("client");
+            client.api_key_from_env = true;
+            let target = client.resolve_provider_for_model(route).expect("route");
+            assert_eq!(target.name(), route.split_once('/').expect("prefix").0);
+            let header = client
+                .static_header_for_provider(target.as_ref(), |name| {
+                    assert_eq!(name, variable);
+                    Some("target-test".into())
+                })
+                .expect("header");
+            assert_eq!(header, Some(("Authorization".into(), "Bearer target-test".into())));
+        }
     }
 
     #[test]
