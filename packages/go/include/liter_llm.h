@@ -939,7 +939,7 @@ LiterllmHandle literllm_default_client_chat_stream_start(LiterllmHandle client,
 /**
  * Start a streaming chat completion that a cancel token can abort, and return an opaque iterator handle.
  *
- * Behaves exactly like `literllm_default_client_chat_stream_start`, and additionally tripping `alef_cancel_token` (created by
+ * Behaves exactly like `literllm_default_client_chat_stream_start`, and additionally tripping `cancel_token` (created by
  * `literllm_cancel_token_new`, `0` for none) aborts both the stream-open request and any later
  * blocking `literllm_default_client_chat_stream_next` call on the returned handle: each returns null with last-error code
  * `Cancelled`. The handle keeps its own reference to the token, so the token may be freed
@@ -950,7 +950,7 @@ LiterllmHandle literllm_default_client_chat_stream_start(LiterllmHandle client,
  */
 LiterllmHandle literllm_default_client_chat_stream_start_cancellable(LiterllmHandle client,
                                                                      LiterllmHandle req,
-                                                                     LiterllmHandle alef_cancel_token);
+                                                                     LiterllmHandle cancel_token);
 
 /**
  * Advance the stream and return a heap-allocated chunk, or null.
@@ -4042,7 +4042,7 @@ LiterllmHandle literllm_default_client_chat(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_chat`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4050,7 +4050,7 @@ LiterllmHandle literllm_default_client_chat(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_chat_cancellable(LiterllmHandle this_,
                                                         LiterllmHandle req,
-                                                        LiterllmHandle alef_cancel_token);
+                                                        LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4077,7 +4077,7 @@ LiterllmHandle literllm_default_client_embed(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_embed`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4085,7 +4085,7 @@ LiterllmHandle literllm_default_client_embed(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_embed_cancellable(LiterllmHandle this_,
                                                          LiterllmHandle req,
-                                                         LiterllmHandle alef_cancel_token);
+                                                         LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4100,14 +4100,14 @@ LiterllmHandle literllm_default_client_list_models(LiterllmHandle this_);
 /**
  * Cancellable variant of `literllm_default_client_list_models`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
  * freed with the appropriate free function.
  */
 LiterllmHandle literllm_default_client_list_models_cancellable(LiterllmHandle this_,
-                                                               LiterllmHandle alef_cancel_token);
+                                                               LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4123,7 +4123,7 @@ LiterllmHandle literllm_default_client_image_generate(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_image_generate`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4131,7 +4131,7 @@ LiterllmHandle literllm_default_client_image_generate(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_image_generate_cancellable(LiterllmHandle this_,
                                                                   LiterllmHandle req,
-                                                                  LiterllmHandle alef_cancel_token);
+                                                                  LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4150,7 +4150,7 @@ int32_t literllm_default_client_speech(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_speech`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4161,7 +4161,7 @@ int32_t literllm_default_client_speech_cancellable(LiterllmHandle this_,
                                                    uint8_t **out_ptr,
                                                    uintptr_t *out_len,
                                                    uintptr_t *out_cap,
-                                                   LiterllmHandle alef_cancel_token);
+                                                   LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4177,7 +4177,7 @@ LiterllmHandle literllm_default_client_transcribe(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_transcribe`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4185,7 +4185,7 @@ LiterllmHandle literllm_default_client_transcribe(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_transcribe_cancellable(LiterllmHandle this_,
                                                               LiterllmHandle req,
-                                                              LiterllmHandle alef_cancel_token);
+                                                              LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4201,7 +4201,7 @@ LiterllmHandle literllm_default_client_moderate(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_moderate`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4209,7 +4209,7 @@ LiterllmHandle literllm_default_client_moderate(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_moderate_cancellable(LiterllmHandle this_,
                                                             LiterllmHandle req,
-                                                            LiterllmHandle alef_cancel_token);
+                                                            LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4225,7 +4225,7 @@ LiterllmHandle literllm_default_client_rerank(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_rerank`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4233,7 +4233,7 @@ LiterllmHandle literllm_default_client_rerank(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_rerank_cancellable(LiterllmHandle this_,
                                                           LiterllmHandle req,
-                                                          LiterllmHandle alef_cancel_token);
+                                                          LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4249,7 +4249,7 @@ LiterllmHandle literllm_default_client_search(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_search`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4257,7 +4257,7 @@ LiterllmHandle literllm_default_client_search(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_search_cancellable(LiterllmHandle this_,
                                                           LiterllmHandle req,
-                                                          LiterllmHandle alef_cancel_token);
+                                                          LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4273,7 +4273,7 @@ LiterllmHandle literllm_default_client_ocr(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_ocr`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4281,7 +4281,7 @@ LiterllmHandle literllm_default_client_ocr(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_ocr_cancellable(LiterllmHandle this_,
                                                        LiterllmHandle req,
-                                                       LiterllmHandle alef_cancel_token);
+                                                       LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4297,7 +4297,7 @@ LiterllmHandle literllm_default_client_create_file(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_create_file`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4305,7 +4305,7 @@ LiterllmHandle literllm_default_client_create_file(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_create_file_cancellable(LiterllmHandle this_,
                                                                LiterllmHandle req,
-                                                               LiterllmHandle alef_cancel_token);
+                                                               LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4321,7 +4321,7 @@ LiterllmHandle literllm_default_client_retrieve_file(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_retrieve_file`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4329,7 +4329,7 @@ LiterllmHandle literllm_default_client_retrieve_file(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_retrieve_file_cancellable(LiterllmHandle this_,
                                                                  const char *file_id,
-                                                                 LiterllmHandle alef_cancel_token);
+                                                                 LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4345,7 +4345,7 @@ LiterllmHandle literllm_default_client_delete_file(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_delete_file`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4353,7 +4353,7 @@ LiterllmHandle literllm_default_client_delete_file(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_delete_file_cancellable(LiterllmHandle this_,
                                                                const char *file_id,
-                                                               LiterllmHandle alef_cancel_token);
+                                                               LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4369,7 +4369,7 @@ LiterllmHandle literllm_default_client_list_files(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_list_files`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4377,7 +4377,7 @@ LiterllmHandle literllm_default_client_list_files(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_list_files_cancellable(LiterllmHandle this_,
                                                               LiterllmHandle query,
-                                                              LiterllmHandle alef_cancel_token);
+                                                              LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4396,7 +4396,7 @@ int32_t literllm_default_client_file_content(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_file_content`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4407,7 +4407,7 @@ int32_t literllm_default_client_file_content_cancellable(LiterllmHandle this_,
                                                          uint8_t **out_ptr,
                                                          uintptr_t *out_len,
                                                          uintptr_t *out_cap,
-                                                         LiterllmHandle alef_cancel_token);
+                                                         LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4423,7 +4423,7 @@ LiterllmHandle literllm_default_client_create_batch(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_create_batch`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4431,7 +4431,7 @@ LiterllmHandle literllm_default_client_create_batch(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_create_batch_cancellable(LiterllmHandle this_,
                                                                 LiterllmHandle req,
-                                                                LiterllmHandle alef_cancel_token);
+                                                                LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4447,7 +4447,7 @@ LiterllmHandle literllm_default_client_retrieve_batch(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_retrieve_batch`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4455,7 +4455,7 @@ LiterllmHandle literllm_default_client_retrieve_batch(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_retrieve_batch_cancellable(LiterllmHandle this_,
                                                                   const char *batch_id,
-                                                                  LiterllmHandle alef_cancel_token);
+                                                                  LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4471,7 +4471,7 @@ LiterllmHandle literllm_default_client_list_batches(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_list_batches`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4479,7 +4479,7 @@ LiterllmHandle literllm_default_client_list_batches(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_list_batches_cancellable(LiterllmHandle this_,
                                                                 LiterllmHandle query,
-                                                                LiterllmHandle alef_cancel_token);
+                                                                LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4495,7 +4495,7 @@ LiterllmHandle literllm_default_client_cancel_batch(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_cancel_batch`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4503,7 +4503,7 @@ LiterllmHandle literllm_default_client_cancel_batch(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_cancel_batch_cancellable(LiterllmHandle this_,
                                                                 const char *batch_id,
-                                                                LiterllmHandle alef_cancel_token);
+                                                                LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4519,7 +4519,7 @@ LiterllmHandle literllm_default_client_fetch_batch_for_polling(LiterllmHandle th
 /**
  * Cancellable variant of `literllm_default_client_fetch_batch_for_polling`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4527,7 +4527,7 @@ LiterllmHandle literllm_default_client_fetch_batch_for_polling(LiterllmHandle th
  */
 LiterllmHandle literllm_default_client_fetch_batch_for_polling_cancellable(LiterllmHandle this_,
                                                                            const char *batch_id,
-                                                                           LiterllmHandle alef_cancel_token);
+                                                                           LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4561,7 +4561,7 @@ LiterllmHandle literllm_default_client_wait_for_batch(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_wait_for_batch`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  *
@@ -4588,7 +4588,7 @@ LiterllmHandle literllm_default_client_wait_for_batch(LiterllmHandle this_,
 LiterllmHandle literllm_default_client_wait_for_batch_cancellable(LiterllmHandle this_,
                                                                   const char *batch_id,
                                                                   LiterllmHandle config,
-                                                                  LiterllmHandle alef_cancel_token);
+                                                                  LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4604,7 +4604,7 @@ LiterllmHandle literllm_default_client_create_response(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_create_response`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4612,7 +4612,7 @@ LiterllmHandle literllm_default_client_create_response(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_create_response_cancellable(LiterllmHandle this_,
                                                                    LiterllmHandle req,
-                                                                   LiterllmHandle alef_cancel_token);
+                                                                   LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4628,7 +4628,7 @@ LiterllmHandle literllm_default_client_retrieve_response(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_retrieve_response`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4636,7 +4636,7 @@ LiterllmHandle literllm_default_client_retrieve_response(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_retrieve_response_cancellable(LiterllmHandle this_,
                                                                      const char *response_id,
-                                                                     LiterllmHandle alef_cancel_token);
+                                                                     LiterllmHandle cancel_token);
 #endif
 
 #if (defined(LITERLLM_FEATURE_NATIVE_HTTP) || defined(LITERLLM_FEATURE_WASM_HTTP))
@@ -4652,7 +4652,7 @@ LiterllmHandle literllm_default_client_cancel_response(LiterllmHandle this_,
 /**
  * Cancellable variant of `literllm_default_client_cancel_response`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must be
@@ -4660,7 +4660,7 @@ LiterllmHandle literllm_default_client_cancel_response(LiterllmHandle this_,
  */
 LiterllmHandle literllm_default_client_cancel_response_cancellable(LiterllmHandle this_,
                                                                    const char *response_id,
-                                                                   LiterllmHandle alef_cancel_token);
+                                                                   LiterllmHandle cancel_token);
 #endif
 
 /**
@@ -11379,7 +11379,7 @@ LiterllmHandle literllm_refresh_catalog(LiterllmHandle config);
 /**
  * Cancellable variant of `literllm_refresh_catalog`.
  *
- * Takes a trailing `alef_cancel_token` created by `literllm_cancel_token_new`. Tripping it with
+ * Takes a trailing `cancel_token` created by `literllm_cancel_token_new`. Tripping it with
  * `literllm_cancel_token_cancel` from any thread aborts the blocking call, which then fails with the
  * `Cancelled` error code. Pass `0` for a call that is never cancelled.
  *
@@ -11408,7 +11408,7 @@ LiterllmHandle literllm_refresh_catalog(LiterllmHandle config);
  * freed with the appropriate free function.
  */
 LiterllmHandle literllm_refresh_catalog_cancellable(LiterllmHandle config,
-                                                    LiterllmHandle alef_cancel_token);
+                                                    LiterllmHandle cancel_token);
 
 /**
  * Register a custom provider in the global runtime registry.
