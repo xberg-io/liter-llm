@@ -1,7 +1,7 @@
 {
   "name": "liter-llm",
   "version": "3.2.1",
-  "description": "Universal LLM API client for 386 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
+  "description": "Universal LLM API client for 382 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "author": {
     "name": "Kreuzberg, Inc.",
     "email": "contact@xberg.io",

@@ -13,7 +13,7 @@ x-ai-rulez:
 
 The `liter-llm` MCP server exposes 22 tools that mirror the proxy's REST
 endpoints, so an MCP-compatible client (Claude Code, Claude Desktop) can call
-386 LLM providers as tools with no glue code.
+382 LLM providers as tools with no glue code.
 
 ## Standalone skill installation
 

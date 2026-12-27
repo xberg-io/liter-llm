@@ -1,9 +1,9 @@
 ---
-description: "Complete list of 386 supported LLM providers"
+description: "Complete list of 382 supported LLM providers"
 title: "Supported Providers"
 ---
 
-Liter-llm supports **386 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic. No extra configuration is needed beyond setting the provider's API key.
+Liter-llm supports **382 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic. No extra configuration is needed beyond setting the provider's API key.
 
 | Provider | Prefix | Chat | Embeddings | Image | Audio | Moderation |
 | --- | --- | :---: | :---: | :---: | :---: | :---: |
@@ -21,7 +21,6 @@ Liter-llm supports **386 providers** out of the box. Route requests to any provi
 | AI Power Grid | `aipg/` | :white_check_mark: | -- | -- | -- | -- |
 | AI Stupid Level | `aistupidlevel/` | :white_check_mark: | -- | -- | -- | -- |
 | ai& | `aiand/` | :white_check_mark: | -- | -- | -- | -- |
-| AI-ROUTER | `ai-router/` | :white_check_mark: | -- | -- | -- | -- |
 | AI/ML API | `aiml/` | :white_check_mark: | :white_check_mark: | :white_check_mark: | -- | -- |
 | AI21 | `ai21/` | :white_check_mark: | -- | -- | -- | -- |
 | AI21 Chat | `ai21_chat/` | :white_check_mark: | -- | -- | -- | -- |
@@ -78,7 +77,6 @@ Liter-llm supports **386 providers** out of the box. Route requests to any provi
 | Clarifai | `clarifai/` | :white_check_mark: | -- | -- | -- | -- |
 | Claudinio | `claudinio/` | :white_check_mark: | -- | -- | -- | -- |
 | ClinePass | `cline-pass/` | :white_check_mark: | -- | -- | -- | -- |
-| CloudCode.ONE | `cloudcode/` | :white_check_mark: | -- | -- | -- | -- |
 | Cloudflare AI Workers | `cloudflare/` | :white_check_mark: | -- | -- | -- | -- |
 | Codestral | `codestral/` | :white_check_mark: | -- | -- | -- | -- |
 | Cognition | `cognition/` | :white_check_mark: | -- | -- | -- | -- |
@@ -250,7 +248,6 @@ Liter-llm supports **386 providers** out of the box. Route requests to any provi
 | OpenAI-like | `openai_like/` | -- | :white_check_mark: | -- | -- | -- |
 | OpenCode Go | `opencode-go/` | :white_check_mark: | -- | -- | -- | -- |
 | OpenCode Zen | `opencode/` | :white_check_mark: | -- | -- | -- | -- |
-| OpenReason | `openreason/` | :white_check_mark: | -- | -- | -- | -- |
 | OpenRouter | `openrouter/` | :white_check_mark: | :white_check_mark: | -- | :white_check_mark: | -- |
 | Opper | `opper/` | :white_check_mark: | -- | -- | -- | -- |
 | OrcaRouter | `orcarouter/` | :white_check_mark: | -- | -- | -- | -- |
@@ -335,7 +332,6 @@ Liter-llm supports **386 providers** out of the box. Route requests to any provi
 | Tencent TokenHub | `tencent-tokenhub/` | :white_check_mark: | -- | -- | -- | -- |
 | Tensormesh | `tensormesh/` | :white_check_mark: | -- | -- | -- | -- |
 | TensorX | `tensorx/` | :white_check_mark: | -- | -- | -- | -- |
-| Tenstorrent | `tenstorrent/` | :white_check_mark: | -- | -- | -- | -- |
 | Text Completion Codestral | `text-completion-codestral/` | :white_check_mark: | -- | -- | -- | -- |
 | Text Completion OpenAI | `text-completion-openai/` | :white_check_mark: | -- | -- | :white_check_mark: | :white_check_mark: |
 | The Grid AI | `the-grid-ai/` | :white_check_mark: | -- | -- | -- | -- |
@@ -394,7 +390,7 @@ Liter-llm supports **386 providers** out of the box. Route requests to any provi
 | Zhipu AI Coding Plan | `zhipuai-coding-plan/` | :white_check_mark: | -- | -- | -- | -- |
 | Zro | `zro/` | :white_check_mark: | -- | -- | -- | -- |
 
-*386 providers total.*
+*382 providers total.*
 
 ## Usage
 
@@ -474,6 +470,7 @@ A client created with a provider hint keeps a model whose prefix names a provide
 
 | models.dev id | Why there is no built-in route |
 | --- | --- |
+| `ai-router` | base URL not confirmed in provider docs |
 | `ainetcafe` | The API host and the provider's name or documentation point to different owners. |
 | `alibaba-token-plan` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `alibaba-token-plan-cn` | The provider's documentation did not confirm the base URL that models.dev lists. |
@@ -482,6 +479,7 @@ A client created with a provider hint keeps a model whose prefix names a provide
 | `bailing` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `bothub` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `cedarllm` | The provider's documentation did not confirm the base URL that models.dev lists. |
+| `cloudcode` | base URL not confirmed in provider docs |
 | `cloudferro-sherlock` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `cloudflare-ai-gateway` | The endpoint URL holds an account identifier. Set base_url to your endpoint. |
 | `cloudflare-workers-ai` | The endpoint URL holds an account identifier. Set base_url to your endpoint. |
@@ -511,6 +509,7 @@ A client created with a provider hint keeps a model whose prefix names a provide
 | `neon` | The endpoint URL holds an account identifier. Set base_url to your endpoint. |
 | `neosmith` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `oci` | OCI Generative AI needs a regional endpoint. Set base_url to it. |
+| `openreason` | base URL not confirmed in provider docs |
 | `perplexity-agent` | Serves the Responses API only, at a path liter-llm does not route chat to. |
 | `privatemode-ai` | Runs on the local machine. Set base_url to the server's address. |
 | `qihang-ai` | The provider's documentation did not confirm the base URL that models.dev lists. |
@@ -525,6 +524,7 @@ A client created with a provider hint keeps a model whose prefix names a provide
 | `subconscious` | Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model. |
 | `teapot-router` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `tencent-token-plan-intl` | The provider's documentation did not confirm the base URL that models.dev lists. |
+| `tenstorrent` | base URL not confirmed in provider docs |
 | `thinkingmachines` | Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model. |
 | `tokenrouter` | The provider's documentation did not confirm the base URL that models.dev lists. |
 | `unbiased` | The provider's documentation did not confirm the base URL that models.dev lists. |

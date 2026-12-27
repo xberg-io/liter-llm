@@ -1,7 +1,7 @@
 {
   "name": "liter-llm",
   "version": "3.2.1",
-  "description": "Universal LLM API client for 386 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
+  "description": "Universal LLM API client for 382 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "author": {
     "name": "Kreuzberg, Inc.",
     "email": "contact@xberg.io",
@@ -29,8 +29,8 @@
   },
   "interface": {
     "displayName": "Liter-LLM",
-    "shortDescription": "Universal LLM client for 386 providers with proxy and MCP server",
-    "longDescription": "Call 386 LLM providers through one unified interface — chat, streaming, tool calling, embeddings, image generation, audio, moderation, web search, OCR, and reranking. Routes by `provider/model` prefix with built-in caching, rate limiting, cost tracking, budgets, and fallback. Ships an OpenAI-compatible proxy server and an auto-installing MCP server exposing 22 tools. The plugin's MCP launcher locates an installed `liter-llm` binary or installs an available CLI on first run.",
+    "shortDescription": "Universal LLM client for 382 providers with proxy and MCP server",
+    "longDescription": "Call 382 LLM providers through one unified interface — chat, streaming, tool calling, embeddings, image generation, audio, moderation, web search, OCR, and reranking. Routes by `provider/model` prefix with built-in caching, rate limiting, cost tracking, budgets, and fallback. Ships an OpenAI-compatible proxy server and an auto-installing MCP server exposing 22 tools. The plugin's MCP launcher locates an installed `liter-llm` binary or installs an available CLI on first run.",
     "developerName": "Kreuzberg, Inc.",
     "category": "developer-tools",
     "capabilities": [

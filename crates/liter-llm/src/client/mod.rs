@@ -887,7 +887,7 @@ fn unsupported_options<T: 'static>(method: &'static str) -> BoxFuture<'static, R
 
 /// Core LLM client trait.
 ///
-/// Provides unified access to LLM and multimodal APIs across 386 providers.
+/// Provides unified access to LLM and multimodal APIs across 382 providers.
 /// Requests are routed to the correct provider based on the model name prefix
 /// (e.g. `anthropic/claude-3-5-sonnet` routes to Anthropic) or via explicit
 /// `base_url` override.
@@ -1269,7 +1269,7 @@ pub trait ResponseClient: MaybeSendSync {
 
 /// Default client implementation backed by `reqwest`.
 ///
-/// Sends requests to 386 LLM providers with automatic provider detection
+/// Sends requests to 382 LLM providers with automatic provider detection
 /// and per-request routing. The provider is resolved at construction time
 /// from `model_hint` (or defaults to OpenAI), but individual requests can
 /// override the provider via model name prefix (e.g. `"anthropic/claude-3-5-sonnet"`

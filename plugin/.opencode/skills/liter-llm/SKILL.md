@@ -1,5 +1,5 @@
 ---
-description: Universal LLM API client for 386 providers with native bindings for 14 languages. Use when writing code that calls LLM APIs via liter-llm in Python, TypeScript, Rust, Go, Java, C#, Ruby, PHP, Elixir, WASM, or C, when running the OpenAI-compatible proxy, or when calling LLMs through the MCP server. Covers chat, streaming, tool calling, embeddings, image generation, speech, transcription, moderation, web search, OCR, reranking, provider routing, middleware, and configuration.
+description: Universal LLM API client for 382 providers with native bindings for 14 languages. Use when writing code that calls LLM APIs via liter-llm in Python, TypeScript, Rust, Go, Java, C#, Ruby, PHP, Elixir, WASM, or C, when running the OpenAI-compatible proxy, or when calling LLMs through the MCP server. Covers chat, streaming, tool calling, embeddings, image generation, speech, transcription, moderation, web search, OCR, reranking, provider routing, middleware, and configuration.
 license: MIT
 metadata:
     author: xberg-io
@@ -10,8 +10,8 @@ name: liter-llm
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:ada51cc634f68b487b6b5196acfddfb16b149e265be3981a6f524b16803b4748
-Source-Hash: blake3:84c7240878e6d3e82ff757e5eddacb868c60874a0dbcf4aa32fc3d6e980d8bbd
+Content-Hash: blake3:739c5385ffaa61fbee8b83bf1e088026bf7254d9470dec0a7bb28a1475a5b0f9
+Source-Hash: blake3:809f9b9d1c52881a720c0b4635c969d2a38345852370e2ff2512955952baf761
 Schema-Version: v1
 -->
 
@@ -19,7 +19,7 @@ Schema-Version: v1
 
 Liter-LLM is a universal LLM API client with a Rust core and native bindings for
 Python, TypeScript/Node.js, Go, Java, C#, Ruby, PHP, Elixir, WebAssembly, and C
-(FFI). One unified interface reaches 386 providers (OpenAI, Anthropic, Google
+(FFI). One unified interface reaches 382 providers (OpenAI, Anthropic, Google
 Gemini, Groq, Mistral, Cohere, AWS Bedrock, Azure, and many more).
 
 ## Capability map

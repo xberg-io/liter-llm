@@ -216,28 +216,6 @@
       "streaming_format": "sse"
     },
     {
-      "name": "ai-router",
-      "display_name": "AI-ROUTER",
-      "base_url": "https://api.ai-router.dev/v1",
-      "auth": {
-        "type": "bearer",
-        "env_var": "AI_ROUTER_API_KEY"
-      },
-      "endpoints": ["chat"],
-      "model_prefixes": ["ai-router/"],
-      "from_catalog": true,
-      "capabilities": {
-        "vision": true,
-        "reasoning": true,
-        "structured_output": true,
-        "function_calling": true,
-        "audio_in": false,
-        "audio_out": false,
-        "video_in": false
-      },
-      "streaming_format": "sse"
-    },
-    {
       "name": "ai21",
       "display_name": "AI21",
       "base_url": "https://api.ai21.com/studio/v1",
@@ -1472,28 +1450,6 @@
         "structured_output": true,
         "function_calling": true,
         "audio_in": true,
-        "audio_out": false,
-        "video_in": true
-      },
-      "streaming_format": "sse"
-    },
-    {
-      "name": "cloudcode",
-      "display_name": "CloudCode.ONE",
-      "base_url": "https://api.cloudcode.one/v1",
-      "auth": {
-        "type": "bearer",
-        "env_var": "CLOUDCODE_API_KEY"
-      },
-      "endpoints": ["chat"],
-      "model_prefixes": ["cloudcode/"],
-      "from_catalog": true,
-      "capabilities": {
-        "vision": true,
-        "reasoning": true,
-        "structured_output": true,
-        "function_calling": true,
-        "audio_in": false,
         "audio_out": false,
         "video_in": true
       },
@@ -3578,7 +3534,7 @@
     {
       "name": "kilo",
       "display_name": "Kilo Gateway",
-      "base_url": "https://api.kilo.ai/api/gateway",
+      "base_url": "https://ai-gateway.kilo.ai/api/v1",
       "auth": {
         "type": "bearer",
         "env_var": "KILO_API_KEY"
@@ -4461,7 +4417,7 @@
     {
       "name": "moark",
       "display_name": "Moark",
-      "base_url": "https://moark.com/v1",
+      "base_url": "https://api.moark.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "MOARK_API_KEY"
@@ -5309,28 +5265,6 @@
       },
       "endpoints": ["chat"],
       "model_prefixes": ["opencode-go/"],
-      "capabilities": {
-        "vision": true,
-        "reasoning": true,
-        "structured_output": true,
-        "function_calling": true,
-        "audio_in": false,
-        "audio_out": false,
-        "video_in": false
-      },
-      "streaming_format": "sse"
-    },
-    {
-      "name": "openreason",
-      "display_name": "OpenReason",
-      "base_url": "https://api.openreason.app/v1",
-      "auth": {
-        "type": "bearer",
-        "env_var": "OPENREASON_API_KEY"
-      },
-      "endpoints": ["chat"],
-      "model_prefixes": ["openreason/"],
-      "from_catalog": true,
       "capabilities": {
         "vision": true,
         "reasoning": true,
@@ -7214,28 +7148,6 @@
       "streaming_format": "sse"
     },
     {
-      "name": "tenstorrent",
-      "display_name": "Tenstorrent",
-      "base_url": "https://console.tenstorrent.com/v1",
-      "auth": {
-        "type": "bearer",
-        "env_var": "TENSTORRENT_API_KEY"
-      },
-      "endpoints": ["chat"],
-      "model_prefixes": ["tenstorrent/"],
-      "from_catalog": true,
-      "capabilities": {
-        "vision": true,
-        "reasoning": true,
-        "structured_output": true,
-        "function_calling": true,
-        "audio_in": false,
-        "audio_out": false,
-        "video_in": true
-      },
-      "streaming_format": "sse"
-    },
-    {
       "name": "text-completion-codestral",
       "display_name": "Text Completion Codestral",
       "base_url": "https://codestral.mistral.ai/v1",
@@ -8603,6 +8515,7 @@
     "watsonx_text"
   ],
   "unsupported_catalog_providers": {
+    "ai-router": "base URL not confirmed in provider docs",
     "ainetcafe": "The API host and the provider's name or documentation point to different owners.",
     "alibaba-token-plan": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "alibaba-token-plan-cn": "The provider's documentation did not confirm the base URL that models.dev lists.",
@@ -8611,6 +8524,7 @@
     "bailing": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "bothub": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "cedarllm": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "cloudcode": "base URL not confirmed in provider docs",
     "cloudferro-sherlock": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "cloudflare-ai-gateway": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
     "cloudflare-workers-ai": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
@@ -8640,6 +8554,7 @@
     "neon": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
     "neosmith": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "oci": "OCI Generative AI needs a regional endpoint. Set base_url to it.",
+    "openreason": "base URL not confirmed in provider docs",
     "perplexity-agent": "Serves the Responses API only, at a path liter-llm does not route chat to.",
     "privatemode-ai": "Runs on the local machine. Set base_url to the server's address.",
     "qihang-ai": "The provider's documentation did not confirm the base URL that models.dev lists.",
@@ -8654,6 +8569,7 @@
     "subconscious": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
     "teapot-router": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "tencent-token-plan-intl": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "tenstorrent": "base URL not confirmed in provider docs",
     "thinkingmachines": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
     "tokenrouter": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "unbiased": "The provider's documentation did not confirm the base URL that models.dev lists.",

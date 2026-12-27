@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every provider in the models.dev catalog is now either routable or listed with a reason in
   `unsupported_catalog_providers` in `providers.json`, and a test fails when a catalog sync adds one that is neither.
   The sync job leaves its pull request open in that case.
-  212 OpenAI-compatible providers are new, GreenPT among them, for 386 registry entries in total.
+  208 OpenAI-compatible providers are new, GreenPT among them, for 382 registry entries in total.
 - A models.dev id routes to the entry that serves it (`fireworks-ai/`, `togetherai/`, `moonshotai/`, `nvidia/`,
   `google/` and others), and a model's price is found under either name.
 - Some providers also read the key variable the company documents when the older one is unset, such as
