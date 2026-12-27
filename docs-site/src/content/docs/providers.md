@@ -1,9 +1,9 @@
 ---
-description: "Complete list of 174 supported LLM providers"
+description: "Complete list of 175 supported LLM providers"
 title: "Supported Providers"
 ---
 
-Liter-llm supports **174 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic. No extra configuration is needed beyond setting the provider's API key.
+Liter-llm supports **175 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic. No extra configuration is needed beyond setting the provider's API key.
 
 | Provider | Prefix | Chat | Embeddings | Image | Audio | Moderation |
 | --- | --- | :---: | :---: | :---: | :---: | :---: |
@@ -80,6 +80,7 @@ Liter-llm supports **174 providers** out of the box. Route requests to any provi
 | Google AI Studio - Gemini | `gemini/` | :white_check_mark: | -- | -- | -- | -- |
 | Google PSE | `google_pse/` | -- | -- | -- | -- | -- |
 | GradientAI | `gradient_ai/` | :white_check_mark: | -- | -- | -- | -- |
+| GreenPT | `greenpt/` | :white_check_mark: | :white_check_mark: | -- | -- | -- |
 | Groq AI | `groq/` | :white_check_mark: | -- | -- | :white_check_mark: | -- |
 | Helicone | `helicone/` | :white_check_mark: | -- | -- | -- | -- |
 | Heroku | `heroku/` | :white_check_mark: | -- | -- | -- | -- |
@@ -182,7 +183,7 @@ Liter-llm supports **174 providers** out of the box. Route requests to any provi
 | Xinference | `xinference/` | -- | :white_check_mark: | -- | -- | -- |
 | Z.AI | `zai/` | :white_check_mark: | -- | -- | -- | -- |
 
-*174 providers total.*
+*175 providers total.*
 
 ## Usage
 

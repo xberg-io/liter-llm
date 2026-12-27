@@ -1548,6 +1548,27 @@
       "streaming_format": "sse"
     },
     {
+      "name": "greenpt",
+      "display_name": "GreenPT",
+      "base_url": "https://api.greenpt.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "GREENPT_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["greenpt/"],
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "groq",
       "display_name": "Groq AI",
       "base_url": "https://api.groq.com/openai/v1",
