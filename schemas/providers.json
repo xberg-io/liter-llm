@@ -1558,7 +1558,7 @@
       "endpoints": ["chat", "embedding"],
       "model_prefixes": ["greenpt/"],
       "capabilities": {
-        "vision": false,
+        "vision": true,
         "reasoning": true,
         "structured_output": false,
         "function_calling": true,

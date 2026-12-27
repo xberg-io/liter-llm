@@ -282,6 +282,18 @@ fn merge_beta_headers(configured: &[(String, String)], dynamic: &[(String, Strin
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
+fn environment_key(name: &str, read: impl FnOnce(&str) -> Option<String>) -> Result<secrecy::SecretString> {
+    read(name)
+        .filter(|value| !value.is_empty())
+        .map(secrecy::SecretString::from)
+        .ok_or_else(|| LiterLlmError::Authentication {
+            message: format!("no API key provided and environment variable {name} is not set"),
+            status: 401,
+            upstream: None,
+        })
+}
+
+#[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn provider_auth_header(provider: &dyn Provider, api_key: &str) -> Option<(String, String)> {
     (!api_key.is_empty())
         .then(|| provider.auth_header(api_key))
@@ -1285,6 +1297,8 @@ pub struct DefaultClient {
     /// Pre-computed auth header `(name, value)` — avoids `format!("Bearer {key}")`
     /// on every request.  `None` when the provider requires no authentication.
     cached_auth_header: Option<(String, String)>,
+    /// An implicit key belongs only to its original endpoint. Explicit keys are client-wide.
+    api_key_from_env: bool,
     /// Pre-computed static extra headers — avoids converting `&'static str` pairs
     /// to `(String, String)` on every request.
     cached_extra_headers: Vec<(String, String)>,
@@ -1385,7 +1399,8 @@ impl DefaultClient {
     ///
     /// When `config.load_env` is true (the default), and no API key was provided,
     /// the client reads the provider's designated environment variable
-    /// (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) at construction time. With a
+    /// (e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) at construction time. A request
+    /// routed to another built-in provider reads that provider's own variable instead. With a
     /// `base_url`, only a hint in the `provider/model` form (`"anthropic/claude-3-5-sonnet"`)
     /// reads a key from the environment. A bare name (`"anthropic"`) or a model
     /// name (`"claude-3-5-sonnet"`) reads none, so no key from the environment goes to the
@@ -1464,25 +1479,19 @@ impl DefaultClient {
         let _ = environment_keys;
         let prefixed_model_provider = prefixed_model_provider(&config, model_hint);
 
+        #[cfg(target_arch = "wasm32")]
+        let api_key_from_env = false;
         #[cfg(not(target_arch = "wasm32"))]
-        if config.load_env
+        let api_key_from_env = if config.load_env
             && environment_keys
             && config.api_key.expose_secret().is_empty()
             && let Some(env_var_name) = provider.env_var()
         {
-            match std::env::var(env_var_name) {
-                Ok(val) if !val.is_empty() => {
-                    config.api_key = secrecy::SecretString::from(val);
-                }
-                _ => {
-                    return Err(LiterLlmError::Authentication {
-                        message: format!("no API key provided and environment variable {env_var_name} is not set"),
-                        status: 401,
-                        upstream: None,
-                    });
-                }
-            }
-        }
+            config.api_key = environment_key(env_var_name, |name| std::env::var(name).ok())?;
+            true
+        } else {
+            false
+        };
 
         // ~keep Auto-install Vertex ADC only when Vertex AI has no explicit api_key or credential_provider.
         // ~keep Explicit tokens and credential providers stay authoritative over Workload Identity defaults.
@@ -1573,6 +1582,7 @@ impl DefaultClient {
             provider,
             hint_pins_provider,
             cached_auth_header,
+            api_key_from_env,
             cached_extra_headers,
             prefixed_model_provider,
             network_rule,
@@ -1669,6 +1679,37 @@ impl DefaultClient {
         provider::refuse_unrouted_endpoint(self.provider.as_ref(), endpoint)
     }
 
+    fn static_header_for_provider(
+        &self,
+        prov: &dyn Provider,
+        read: impl FnOnce(&str) -> Option<String>,
+    ) -> Result<Option<(String, String)>> {
+        if !self.api_key_from_env {
+            return Ok(provider_auth_header(prov, self.config.api_key.expose_secret()));
+        }
+        let same_binding = |other: &dyn Provider| {
+            other.name() == prov.name() && other.base_url() == prov.base_url() && other.env_var() == prov.env_var()
+        };
+        if same_binding(self.provider.as_ref()) {
+            return Ok(self.cached_auth_header.clone());
+        }
+        let Some(name) = prov.env_var() else {
+            return Ok(None);
+        };
+        // A runtime registration can shadow a built-in prefix. Only the built-in endpoint
+        // may implicitly receive that provider's environment credential on a reroute.
+        let builtin = provider::route_builtin_hint(prov.name())?;
+        if self.provider.env_var() == Some(name) || !builtin.as_deref().is_some_and(same_binding) {
+            return Err(LiterLlmError::Authentication {
+                message: "provider override requires an explicit credential".into(),
+                status: 401,
+                upstream: None,
+            });
+        }
+        let key = environment_key(name, read)?;
+        Ok(provider_auth_header(prov, key.expose_secret()))
+    }
+
     /// Compute the auth header for a given provider (potentially different from
     /// the construction-time cached one).
     async fn resolve_auth_header_for_provider(
@@ -1687,7 +1728,10 @@ impl DefaultClient {
             Ok((header, Some(credential)))
         } else {
             // ~keep Auth headers must be recomputed after per-request provider resolution.
-            Ok((provider_auth_header(prov, self.config.api_key.expose_secret()), None))
+            Ok((
+                self.static_header_for_provider(prov, |name| std::env::var(name).ok())?,
+                None,
+            ))
         }
     }
 
@@ -6190,6 +6234,40 @@ mod build_provider_tests {
                 .get("max_completion_tokens")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn environment_credentials_follow_the_route_but_explicit_keys_stay_client_wide() {
+        let config = ClientConfigBuilder::new("default-test").load_env(false).build();
+        let mut client = DefaultClient::new(config, None).expect("default client");
+        let target = client
+            .resolve_provider_for_model("greenpt/glm-5.3-flash")
+            .expect("route");
+        let target = target.as_ref();
+        assert_eq!(target.name(), "greenpt");
+        assert_eq!(target.base_url(), "https://api.greenpt.ai/v1");
+        let header = client
+            .static_header_for_provider(target, |_| panic!("explicit key"))
+            .expect("header");
+        assert_eq!(header, Some(("Authorization".into(), "Bearer default-test".into())));
+
+        // Model the constructor's environment lookup without modifying process-wide variables.
+        client.api_key_from_env = true;
+        let header = client
+            .static_header_for_provider(target, |name| {
+                assert_eq!(name, "GREENPT_API_KEY");
+                Some("routed-test".into())
+            })
+            .expect("header");
+        assert_eq!(header, Some(("Authorization".into(), "Bearer routed-test".into())));
+        for missing in [None, Some(String::new())] {
+            assert!(matches!(
+                client.static_header_for_provider(target, |_| missing),
+                Err(LiterLlmError::Authentication { .. })
+            ));
+        }
+        let original = client.static_header_for_provider(client.provider.as_ref(), |_| panic!("cached"));
+        assert_eq!(original.expect("default header"), client.cached_auth_header);
     }
 
     #[test]
