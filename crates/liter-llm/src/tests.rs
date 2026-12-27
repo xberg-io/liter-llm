@@ -2229,14 +2229,14 @@ mod capability_tests {
         assert!(!providers.is_empty(), "registry should have at least one provider");
     }
 
-    /// The total number of providers in the embedded registry must equal 174.
+    /// The total number of providers in the embedded registry must equal 175.
     #[test]
-    fn schema_provider_count_is_174() {
+    fn schema_provider_count_is_175() {
         let providers = all_providers().expect("registry should load");
         assert_eq!(
             providers.len(),
-            174,
-            "expected 174 providers in providers.json, found {}",
+            175,
+            "expected 175 providers in providers.json, found {}",
             providers.len()
         );
     }

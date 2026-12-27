@@ -64,9 +64,9 @@ await client.chat(request)  # routes to OpenAI
   hardcode them.
 - Without a recognized prefix, requests fall back to the client's configured provider;
   a client without `model_hint` defaults to OpenAI.
-- Environment credentials are selected when constructing the client, not independently
-  for every request. Use a separate client with matching `model_hint` and credentials
-  for each provider. A prefix changes routing but does not switch the client's API key.
+- A key passed as `api_key` is sent to every provider a request reaches. A key read from
+  the environment stays with its provider: a request routed to another built-in provider
+  reads that provider's own variable. Custom providers need an explicit key.
 - Python errors are typed exceptions exported from `liter_llm`:
   `AuthenticationError`, `RateLimitedError`, `BadRequestError`,
   `ContextWindowExceededError`, `ContentPolicyError`, `NotFoundError`,

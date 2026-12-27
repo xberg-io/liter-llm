@@ -84,6 +84,10 @@ impl Provider for BaseUrlOverride {
         None
     }
 
+    fn uses_google_default_credentials(&self) -> bool {
+        self.inner.uses_google_default_credentials()
+    }
+
     fn name(&self) -> &str {
         self.inner.name()
     }

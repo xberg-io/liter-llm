@@ -116,9 +116,10 @@ ChatCompletionRequest.from_json('{"model":"groq/llama3-70b","messages":[...]}')
 
 Client construction resolves credentials for its selected provider from environment variables: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `COHERE_API_KEY`, and AWS
-credentials for Bedrock. Create a separate client for each provider with matching
-`model_hint` and credentials. Request prefixes change routing but reuse the client
-API key; they do not select a new environment key per request.
+credentials for Bedrock. An explicit `api_key` is sent to every provider a request
+reaches. A key read from the environment stays with its provider: a request routed to
+another built-in provider reads that provider's own variable. Custom providers need an
+explicit key.
 
 ## Configuration
 

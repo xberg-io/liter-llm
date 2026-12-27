@@ -221,6 +221,11 @@ pub struct ClientConfig {
     /// `OPENAI_API_KEY` for OpenAI).  Set to `false` to suppress this behaviour
     /// and require the caller to supply the key explicitly.
     ///
+    /// The setting also covers a request routed to another built-in provider: with `api_key`
+    /// empty, it reads that provider's variable, even if construction read none. A provider that
+    /// names no variable is sent without credentials, except Bedrock, which reads the AWS
+    /// variables. `false` reads neither on such a request.
+    ///
     /// Has no effect on WASM targets, where `std::env::var` is unavailable.
     pub load_env: bool,
 

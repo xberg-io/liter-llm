@@ -182,6 +182,10 @@ impl Provider for VertexAiProvider {
         Some(Box::new(Self::with_base_url(base_url)))
     }
 
+    fn uses_google_default_credentials(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &str {
         "vertex_ai"
     }
