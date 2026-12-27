@@ -278,7 +278,8 @@ export AWS_BEARER_TOKEN_BEDROCK="ABSK..."
 ```
 
 :::tip[You only need one key]
-liter-llm resolves the provider from the model prefix (`openai/gpt-4o`, `anthropic/claude-...`) and picks the matching environment variable automatically.
+liter-llm resolves the provider from the model prefix (`openai/gpt-4o`, `anthropic/claude-...`) and picks the matching environment variable automatically. A key you pass to the constructor is instead
+sent to every provider. See [credentials across providers](/usage/configuration/#credentials-across-providers).
 :::
 
 Or pass the key at client construction:

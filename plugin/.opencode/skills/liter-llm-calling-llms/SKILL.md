@@ -5,8 +5,8 @@ name: liter-llm-calling-llms
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:d45c8ad7f731f0e0bc91646e677fd7c89b6af31e38944bff4302e7e242a12906
-Source-Hash: blake3:b36f123c41eea8df3e0f554dcf3ddcee22ea389dc0a59973f3783a001bc45909
+Content-Hash: blake3:abf6f7ed371db96c2815a5864ba2989571196a69879278d689a18f057a7bbd56
+Source-Hash: blake3:9e8818e100e18d7c604e7eb72494b1b7cb18f08e79876807affa4226fc56a6e4
 Schema-Version: v1
 -->
 
@@ -65,9 +65,9 @@ await client.chat(request)  # routes to OpenAI
   hardcode them.
 - Without a recognized prefix, requests fall back to the client's configured provider;
   a client without `model_hint` defaults to OpenAI.
-- Environment credentials are selected when constructing the client, not independently
-  for every request. Use a separate client with matching `model_hint` and credentials
-  for each provider. A prefix changes routing but does not switch the client's API key.
+- A key passed as `api_key` is sent to every provider a request reaches. A key read from
+  the environment stays with its provider: a request routed to another built-in provider
+  reads that provider's own variable. Custom providers need an explicit key.
 - Python errors are typed exceptions exported from `liter_llm`:
   `AuthenticationError`, `RateLimitedError`, `BadRequestError`,
   `ContextWindowExceededError`, `ContentPolicyError`, `NotFoundError`,

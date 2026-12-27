@@ -10,8 +10,8 @@ name: liter-llm
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:5821c5ee180f0d2e5802e82e85df894010750805c01bf1a9d479746c2f2b51c0
-Source-Hash: blake3:b36f123c41eea8df3e0f554dcf3ddcee22ea389dc0a59973f3783a001bc45909
+Content-Hash: blake3:947810dccf4ca60e49d6c8d6b93eee074d08ea56176de01a3ff925135b9e6a3c
+Source-Hash: blake3:9e8818e100e18d7c604e7eb72494b1b7cb18f08e79876807affa4226fc56a6e4
 Schema-Version: v1
 -->
 
@@ -117,9 +117,10 @@ ChatCompletionRequest.from_json('{"model":"groq/llama3-70b","messages":[...]}')
 
 Client construction resolves credentials for its selected provider from environment variables: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `COHERE_API_KEY`, and AWS
-credentials for Bedrock. Create a separate client for each provider with matching
-`model_hint` and credentials. Request prefixes change routing but reuse the client
-API key; they do not select a new environment key per request.
+credentials for Bedrock. An explicit `api_key` is sent to every provider a request
+reaches. A key read from the environment stays with its provider: a request routed to
+another built-in provider reads that provider's own variable. Custom providers need an
+explicit key.
 
 ## Configuration
 

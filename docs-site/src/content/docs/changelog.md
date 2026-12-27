@@ -8,6 +8,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking changes
+
+- A key the client reads from the environment is no longer client-wide. It goes only to the provider it was read for.
+  A request that another model name routes to a different built-in provider reads that provider's own variable, and
+  fails with an authentication error if the variable is unset or empty.
+- A custom provider, registered process-wide or in a client's `ProviderRegistry`, no longer receives a key from the
+  environment. If it relied on one, pass the key explicitly in `api_key` (or use a `credential_provider` or a header).
+
+### Security
+
+- A key read from the environment (for example `OPENAI_API_KEY`) was sent to whichever provider the request model
+  routed to, through a `provider/` prefix or a bare name such as `claude-*`, `gemini-*`, `deepseek-*` or `rerank-*`,
+  including custom providers. The Google access token of a Vertex AI client that used Application Default Credentials
+  was sent to the other provider's host in the same way. If you route one client across providers, rotate the
+  credentials that may have reached another host.
+- An explicit `api_key`, `credential_provider` or configured header still goes to every provider. A `base_url` still
+  sends every request, with the client's credentials, to that host.
+
 ## [3.2.0] - 2026-12-27
 
 ### Breaking changes

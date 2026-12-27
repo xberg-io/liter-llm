@@ -317,7 +317,20 @@ API keys passed to the constructor are wrapped in `secrecy::SecretString`. They 
 | Google (Gemini) | `GEMINI_API_KEY`     |
 | Groq            | `GROQ_API_KEY`       |
 | Mistral         | `MISTRAL_API_KEY`    |
-| Cohere          | `CO_API_KEY`         |
+| Cohere          | `COHERE_API_KEY`     |
+
+### Credentials across providers
+
+One client can reach several providers, because the request model picks the provider.
+
+- An explicit `api_key`, `credential_provider` or configured header is client-wide: it goes to every provider a
+  request reaches, custom providers included. Set one only if every such host may see it.
+- A key read from the environment goes only to the provider it was read for. A request routed to another built-in
+  provider reads that provider's own variable, and fails with an authentication error if it is unset or empty.
+- The default Google access token of a Vertex AI client and the default AWS credential chain of a Bedrock client go
+  only to Vertex AI and Bedrock.
+- A custom or runtime-registered provider never receives a key from the environment. Pass its key explicitly.
+- With a `base_url`, every request goes to that host with the client's credentials.
 
 :::note[AWS Bedrock]
 Bedrock takes no API key here. Its credentials are read on every request instead: a Bedrock API key from `AWS_BEARER_TOKEN_BEDROCK`, or, with the `bedrock` feature, an access-key pair from `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. See [Authentication](/usage/authentication/).

@@ -567,9 +567,19 @@ pub(crate) trait Provider: Send + Sync {
     ///
     /// Used by [`DefaultClient::new`] to auto-load the API key from the
     /// environment when `load_env` is enabled and no explicit key was provided.
+    ///
+    /// Only a built-in provider names a variable. A request rerouted to a provider reads it, so
+    /// a custom or adapter provider that answered here would receive a key from the environment.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn env_var(&self) -> Option<&str> {
         None
+    }
+
+    /// Whether a client with no configured credential gives this provider Google's Application
+    /// Default Credentials. Only the built-in Vertex AI provider does.
+    #[cfg_attr(not(all(feature = "native-http", not(target_arch = "wasm32"))), allow(dead_code))]
+    fn uses_google_default_credentials(&self) -> bool {
+        false
     }
 
     /// Provider name (e.g., "openai").
