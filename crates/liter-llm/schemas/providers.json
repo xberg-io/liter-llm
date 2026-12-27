@@ -526,7 +526,7 @@
       "name": "amazon_nova",
       "display_name": "Amazon Nova",
       "endpoints": ["chat"],
-      "model_prefixes": ["amazon-", "amazon-nova/"],
+      "model_prefixes": ["amazon-nova/"],
       "model_count": 4,
       "base_url": "https://api.nova.amazon.com/v1",
       "auth": {
