@@ -730,6 +730,16 @@ fn lookup_in<'a>(models: &'a HashMap<String, ModelPricing>, model: &str) -> Opti
 
     if let Some((prefix, model_id)) = model.split_once('/') {
         let provider = catalog_provider_id(prefix);
+        // ~keep A routing name can serve several catalog ids, and a catalog id can prefix its own
+        // ~keep model ids (`nvidia/nvidia/...`), so the whole string is tried under each id too.
+        let ids = crate::provider::catalog_ids(prefix).iter().map(String::as_str);
+        for id in std::iter::once(provider).chain(ids) {
+            for key in [format!("{id}/{model_id}"), format!("{id}/{model}")] {
+                if let Some((key, pricing)) = models.get_key_value(&key) {
+                    return Some((key.as_str(), pricing));
+                }
+            }
+        }
         if provider != prefix {
             return lookup_in(models, &format!("{provider}/{model_id}"));
         }
@@ -748,11 +758,19 @@ fn lookup_in<'a>(models: &'a HashMap<String, ModelPricing>, model: &str) -> Opti
 /// Map a routing provider name to the id the catalog files its rows under.
 /// A name that the catalog already uses maps to itself.
 fn catalog_provider_id(provider: &str) -> &str {
-    match provider {
-        "gemini" | "google_ai" => "google",
-        "vertex_ai" => "google-vertex",
-        other => other,
+    if provider == "google_ai" {
+        return "google";
     }
+    let ids = crate::provider::catalog_ids(provider);
+    if ids.iter().any(|id| id == provider) {
+        return provider;
+    }
+    ids.first().map_or(provider, String::as_str)
+}
+
+/// Whether the embedded catalog lists `model_id` under the catalog provider `provider_id`.
+pub(crate) fn catalog_lists(provider_id: &str, model_id: &str) -> bool {
+    registry().is_some_and(|models| models.contains_key(&format!("{provider_id}/{model_id}")))
 }
 
 fn fallback_model_key(model: &str) -> Option<&str> {

@@ -10,6 +10,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Every provider in the models.dev catalog is now either routable or listed with a reason in
+  `unsupported_catalog_providers` in `providers.json`, and a test fails when a catalog sync adds one that is neither.
+  212 OpenAI-compatible providers are new, GreenPT among them, for 386 registry entries in total.
+- A models.dev id routes to the entry that serves it (`fireworks-ai/`, `togetherai/`, `moonshotai/`, `nvidia/`,
+  `google/` and others), and a model's price is found under either name.
+- Some providers also read the key variable the company documents when the older one is unset, such as
+  `FIREWORKS_API_KEY`, `TOGETHER_API_KEY`, `HF_TOKEN` and `PERPLEXITY_API_KEY`.
+
+### Changed
+
+- A model prefix that is one of the new provider names or models.dev ids routes to that provider. Before, such a
+  model went to the construction-time provider or to OpenAI. A client hinted at a provider keeps it.
+- `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
+
+### Fixed
+
+- Base URLs that the providers no longer document: Poe, Crusoe, Nebius, W&B Inference, Helicone, FriendliAI and
+  GMI Cloud.
+- A client hinted at a provider was rerouted by a model id that the hinted provider itself lists, such as
+  `openai/gpt-oss-120b` on Groq, and sent its key to the other host.
+- A model id that begins with its own provider's name, such as `nvidia/<model>` on NVIDIA, lost that segment.
+- Cost lookup found no price for Bedrock, Together AI, Fireworks and other providers whose routing name differs
+  from the catalog id.
+
 ## [3.2.1] - 2026-12-27
 
 ### Breaking changes

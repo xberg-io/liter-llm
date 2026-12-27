@@ -7,6 +7,64 @@
   },
   "$schema_version": 1,
   "providers": {
+    "nvidia": {
+      "name": "nvidia",
+      "models": {
+        "nvidia/nemotron-test": {
+          "id": "nvidia/nemotron-test",
+          "name": "nvidia/nemotron-test",
+          "limit": {
+            "context": 8192,
+            "output": 8192
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          }
+        }
+      }
+    },
+    "openrouter": {
+      "name": "openrouter",
+      "models": {
+        "openai/gpt-oss-test": {
+          "id": "openai/gpt-oss-test",
+          "name": "openai/gpt-oss-test",
+          "limit": {
+            "context": 8192,
+            "output": 8192
+          },
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "mode": "chat",
+          "capabilities": {
+            "vision": false,
+            "function_calling": true,
+            "reasoning": false,
+            "structured_output": false,
+            "audio_input": false,
+            "audio_output": false,
+            "prompt_caching": false,
+            "attachment": false,
+            "open_weights": true
+          }
+        }
+      }
+    },
     "openai": {
       "name": "OpenAI",
       "env": ["OPENAI_API_KEY"],

@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "liter-llm",
   "version": "3.2.1",
-  "description": "Universal LLM API client for 174 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
+  "description": "Universal LLM API client for 386 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "author": {
     "name": "Kreuzberg, Inc.",
     "email": "contact@xberg.io",
@@ -36,9 +36,9 @@
         "developerName": "Kreuzberg, Inc.",
         "displayName": "Liter-LLM",
         "logo": "./assets/logo.svg",
-        "longDescription": "Call 174 LLM providers through one unified interface — chat, streaming, tool calling, embeddings, image generation, audio, moderation, web search, OCR, and reranking. Routes by `provider/model` prefix with built-in caching, rate limiting, cost tracking, budgets, and fallback. Ships an OpenAI-compatible proxy server and an auto-installing MCP server exposing 22 tools. The plugin's MCP launcher locates an installed `liter-llm` binary or installs an available CLI on first run.",
+        "longDescription": "Call 386 LLM providers through one unified interface — chat, streaming, tool calling, embeddings, image generation, audio, moderation, web search, OCR, and reranking. Routes by `provider/model` prefix with built-in caching, rate limiting, cost tracking, budgets, and fallback. Ships an OpenAI-compatible proxy server and an auto-installing MCP server exposing 22 tools. The plugin's MCP launcher locates an installed `liter-llm` binary or installs an available CLI on first run.",
         "privacyPolicyURL": "https://xberg.io/privacy",
-        "shortDescription": "Universal LLM client for 174 providers with proxy and MCP server",
+        "shortDescription": "Universal LLM client for 386 providers with proxy and MCP server",
         "termsOfServiceURL": "https://xberg.io/terms",
         "websiteURL": "https://xberg.io"
       }

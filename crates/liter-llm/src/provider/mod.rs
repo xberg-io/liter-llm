@@ -136,7 +136,7 @@ static DEFAULT_CAPABILITIES: ProviderCapabilities = ProviderCapabilities {
 
 /// Return the capability flags for a named provider.
 ///
-/// Performs an O(n) linear scan over the embedded registry (174 entries).
+/// Performs an O(n) linear scan over the embedded registry.
 /// Returns an owned value so bindings can pass capability data without
 /// borrowing registry internals.
 ///
@@ -247,6 +247,18 @@ struct ProviderEntry {
     /// `name/` (e.g. `lm_studio` for `lmstudio`). Kept off the public [`ProviderConfig`].
     #[serde(default)]
     aliases: Vec<String>,
+    /// The models.dev provider ids this entry serves, the primary one first, when they are not
+    /// just `name`. Each also routes like an alias and finds the model's price.
+    #[serde(default)]
+    catalog_ids: Vec<String>,
+    /// Variables read in order when the one `auth.env_var` names is unset. Each must hold a key
+    /// that the same company issues.
+    #[serde(default)]
+    env_var_fallbacks: Vec<String>,
+    /// The entry's `name` is a models.dev id that aggregators also use as a model namespace, so
+    /// a client hinted at one of them keeps such a model.
+    #[serde(default)]
+    from_catalog: bool,
     /// Absolute URLs for endpoints that live outside `base_url` (e.g. DashScope rerank under
     /// `/compatible-api/v1/reranks` while chat is under `/compatible-mode/v1`). Keyed by
     /// endpoint kind; currently only `rerank` is consulted.
@@ -302,7 +314,11 @@ struct BuiltinRegistry {
 }
 
 impl BuiltinRegistry {
-    fn from_raw(raw: ProviderRegistryRaw) -> Self {
+    fn from_raw(mut raw: ProviderRegistryRaw) -> Self {
+        for entry in &mut raw.providers {
+            let ids = entry.catalog_ids.iter().filter(|id| **id != entry.config.name);
+            entry.aliases.extend(ids.cloned());
+        }
         let configs = raw.providers.iter().map(|e| e.config.clone()).collect();
         Self {
             configs,
@@ -573,6 +589,12 @@ pub(crate) trait Provider: Send + Sync {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn env_var(&self) -> Option<&str> {
         None
+    }
+
+    /// Variables read in order when [`env_var`](Self::env_var) is unset.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn env_var_fallbacks(&self) -> &[String] {
+        &[]
     }
 
     /// Whether a client with no configured credential gives this provider Google's Application
@@ -1336,6 +1358,8 @@ pub(crate) struct ConfigDrivenProvider {
     aliases: &'static [String],
     endpoint_urls: Option<&'static HashMap<String, String>>,
     unrouted_endpoints: &'static [Endpoint],
+    env_var_fallbacks: &'static [String],
+    catalog_ids: &'static [String],
 }
 
 impl ConfigDrivenProvider {
@@ -1347,6 +1371,8 @@ impl ConfigDrivenProvider {
             aliases: &[],
             endpoint_urls: None,
             unrouted_endpoints: &[],
+            env_var_fallbacks: &[],
+            catalog_ids: &[],
         }
     }
 
@@ -1356,6 +1382,8 @@ impl ConfigDrivenProvider {
             aliases: &entry.aliases,
             endpoint_urls: Some(&entry.endpoint_urls),
             unrouted_endpoints: &entry.no_route_endpoints,
+            env_var_fallbacks: &entry.env_var_fallbacks,
+            catalog_ids: &entry.catalog_ids,
         }
     }
 }
@@ -1377,6 +1405,10 @@ impl Provider for ConfigDrivenProvider {
         self.config.auth.as_ref().and_then(|a| a.env_var.as_deref())
     }
 
+    fn env_var_fallbacks(&self) -> &[String] {
+        self.env_var_fallbacks
+    }
+
     /// The rerank path of the provider: `/ranking` for NVIDIA NIM, `/rerank` for the rest.
     fn rerank_path(&self) -> &str {
         rerank_shape::rerank_path_of(&self.config.name)
@@ -1391,10 +1423,14 @@ impl Provider for ConfigDrivenProvider {
         format!("{}{}", self.base_url(), endpoint_path)
     }
 
+    /// Strip a leading `name/` or `alias/`, unless the whole string is this provider's own model
+    /// id, such as `nvidia/<model>` on NVIDIA.
     fn strip_model_prefix<'m>(&self, model: &'m str) -> &'m str {
         match model.split_once('/') {
             Some((prefix, rest)) if prefix == self.config.name || self.aliases.iter().any(|alias| alias == prefix) => {
-                rest
+                let native =
+                    catalog_ids_or(self.catalog_ids, &self.config.name).any(|id| crate::cost::catalog_lists(id, model));
+                if native { model } else { rest }
             }
             _ => model,
         }
@@ -1457,6 +1493,51 @@ fn registry_entry_for_prefix<'r>(reg: &'r BuiltinRegistry, prefix: &str) -> Opti
         .iter()
         .find(|e| e.config.name == prefix)
         .or_else(|| reg.providers.iter().find(|e| e.aliases.iter().any(|a| a == prefix)))
+}
+
+/// `ids`, or `name` alone for an entry that lists no catalog id of its own.
+fn catalog_ids_or<'a>(ids: &'a [String], name: &'a str) -> impl Iterator<Item = &'a str> {
+    let own = ids.is_empty().then_some(name);
+    ids.iter().map(String::as_str).chain(own)
+}
+
+/// The models.dev ids listed by the registry entry that `prefix` names, the primary one first.
+///
+/// Empty for an unknown prefix and for an entry whose only catalog id is its own name.
+pub(crate) fn catalog_ids(prefix: &str) -> &'static [String] {
+    REGISTRY
+        .as_ref()
+        .ok()
+        .and_then(|reg| registry_entry_for_prefix(reg, prefix))
+        .map_or(&[], |entry| entry.catalog_ids.as_slice())
+}
+
+/// Whether a client hinted at the provider `hinted` keeps `model`, although its `namespace/`
+/// prefix also names a provider.
+///
+/// Aggregators use company names as model namespaces (`moonshotai/kimi-k2` on OpenRouter), and
+/// the client's key belongs to the hinted provider. So a prefix that is a models.dev id (a
+/// `from_catalog` entry or a `catalog_ids` value) takes no request from a hinted client, and
+/// neither does any prefix when the catalog lists the whole id under the hinted provider
+/// (`openai/gpt-oss-120b` on Groq). A registered custom provider that claims the model still
+/// gets it.
+pub(crate) fn keeps_hinted_model(hinted: &str, model: &str) -> bool {
+    let Some((namespace, _)) = model.split_once('/') else {
+        return false;
+    };
+    if custom::detect_custom_provider_with(None, model).is_some() {
+        return false;
+    }
+    let by_catalog_id = REGISTRY
+        .as_ref()
+        .ok()
+        .and_then(|reg| registry_entry_for_prefix(reg, namespace))
+        .is_some_and(|entry| {
+            let name = entry.config.name.as_str();
+            name != hinted
+                && (entry.from_catalog || (namespace != name && entry.catalog_ids.iter().any(|id| id == namespace)))
+        });
+    by_catalog_id || catalog_ids_or(catalog_ids(hinted), hinted).any(|id| crate::cost::catalog_lists(id, model))
 }
 
 /// Whether the first `/`-separated segment of `model` names a provider: a registry entry by
@@ -1612,11 +1693,14 @@ fn unrouted_provider_error(reg: &BuiltinRegistry, model: &str) -> Option<LiterLl
     if has_route(reg, entry) {
         return None;
     }
+    let name = &entry.config.name;
+    let message = if prefix != name && detect_builtin_provider(&format!("{name}/")).is_some() {
+        format!("`{prefix}/` is a models.dev id; request the model as `{name}/<model>`")
+    } else {
+        format!("provider `{name}` has no built-in route; set base_url to its endpoint")
+    };
     Some(LiterLlmError::BadRequest {
-        message: format!(
-            "provider `{}` has no built-in route; set base_url to its endpoint",
-            entry.config.name
-        ),
+        message,
         status: 400,
         upstream: None,
     })
@@ -2512,6 +2596,9 @@ mod tests {
         assert_eq!(chunk.choices[0].delta.content.as_deref(), Some("hi"));
     }
 }
+
+#[cfg(test)]
+mod catalog_coverage_tests;
 
 #[cfg(test)]
 mod route_model_tests {

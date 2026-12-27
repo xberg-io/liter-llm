@@ -31,11 +31,11 @@ CHECK = ":white_check_mark:"
 DASH = "--"
 
 
-def load_providers(schema_path: Path) -> list[dict[str, Any]]:
-    """Load and return the providers list from the JSON schema."""
+def load_registry(schema_path: Path) -> dict[str, Any]:
+    """Load the registry from the JSON schema."""
     with schema_path.open() as f:
         data: dict[str, Any] = json.load(f)
-    return list(data["providers"])
+    return data
 
 
 def provider_prefix(provider: dict[str, Any]) -> str:
@@ -169,6 +169,30 @@ def a2agent_section() -> list[str]:
     ]
 
 
+def models_dev_section(unsupported: dict[str, str]) -> list[str]:
+    """Build the models.dev coverage notes and the list of providers without a route."""
+    lines = [
+        "## models.dev providers",
+        "",
+        (
+            "Every provider in the [models.dev](https://models.dev) catalog is either served by an entry above, "
+            "under its models.dev id or the entry's own prefix, or listed below with the reason. A test fails "
+            "when a catalog sync adds a provider that is neither."
+        ),
+        "",
+        (
+            "A client created with a provider hint keeps a model whose prefix names a provider added from "
+            "models.dev, or a models.dev spelling of another one, such as `moonshotai/kimi-k2` on a client "
+            "hinted at `openrouter`. It also keeps a model that the catalog lists under the hinted provider."
+        ),
+        "",
+        "| models.dev id | Why there is no built-in route |",
+        "| --- | --- |",
+    ]
+    lines.extend(f"| `{name}` | {reason} |" for name, reason in sorted(unsupported.items()))
+    return [*lines, ""]
+
+
 def provider_registry_section() -> list[str]:
     """Build the registry source link."""
     return [
@@ -183,7 +207,7 @@ def provider_registry_section() -> list[str]:
     ]
 
 
-def generate_markdown(providers: list[dict[str, Any]]) -> str:
+def generate_markdown(providers: list[dict[str, Any]], unsupported: dict[str, str]) -> str:
     """Generate the full providers.md content."""
     sorted_providers = sorted(providers, key=lambda provider: provider["display_name"].lower())
     lines = [
@@ -192,6 +216,7 @@ def generate_markdown(providers: list[dict[str, Any]]) -> str:
         *usage_section(),
         *custom_provider_section(),
         *a2agent_section(),
+        *models_dev_section(unsupported),
         *provider_registry_section(),
     ]
 
@@ -216,10 +241,11 @@ def main() -> int:
         logger.error("Schema not found: %s", SCHEMA_PATH)
         return 1
 
-    providers = load_providers(SCHEMA_PATH)
+    registry = load_registry(SCHEMA_PATH)
+    providers = list(registry["providers"])
     logger.info("Loaded %d providers from %s", len(providers), SCHEMA_PATH.name)
 
-    content = generate_markdown(providers)
+    content = generate_markdown(providers, registry["unsupported_catalog_providers"])
 
     if args.dry_run:
         print(content)

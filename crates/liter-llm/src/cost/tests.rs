@@ -807,3 +807,31 @@ fn should_prefer_original_routing_key_revision_fallback_over_canonical_alias() {
     assert_eq!(key, "gemini/gemini-test");
     assert_eq!(pricing.input_cost_per_token, 3.0);
 }
+
+#[test]
+fn a_routing_name_finds_the_price_filed_under_its_catalog_id() {
+    let pricing = super::flatten_model(
+        &serde_json::from_value(serde_json::json!({
+            "pricing": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6},
+            "limit": {"context": 1, "output": 1},
+            "capabilities": {
+                "vision": false, "function_calling": false, "reasoning": false, "structured_output": false,
+                "audio_input": false, "audio_output": false, "prompt_caching": false
+            }
+        }))
+        .expect("catalog row"),
+    );
+    for (key, requested) in [
+        ("fireworks-ai/accounts/a/models/m", "fireworks_ai/accounts/a/models/m"),
+        ("amazon-bedrock/m", "bedrock/m"),
+        ("togetherai/meta-llama/m", "together_ai/meta-llama/m"),
+        ("google-vertex-anthropic/claude-test", "vertex_ai/claude-test"),
+        ("nvidia/nvidia/n", "nvidia/nvidia/n"),
+        ("nvidia/nvidia/n", "nvidia_nim/nvidia/n"),
+        ("nvidia/nvidia/n", "nvidia/n"),
+    ] {
+        let models = std::collections::HashMap::from([(key.to_owned(), pricing.clone())]);
+        let found = super::lookup_in(&models, requested).map(|(key, _)| key);
+        assert_eq!(found, Some(key), "{requested}");
+    }
+}
