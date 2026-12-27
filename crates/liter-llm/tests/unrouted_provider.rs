@@ -290,15 +290,7 @@ async fn control_routed_providers_without_base_url_reach_their_own_hosts() {
 async fn provider_without_route_and_without_base_url_sends_nothing() {
     let proxy = ProxyGuard::install();
     let client = client(None, None).expect("client");
-    for provider in [
-        "snowflake",
-        "watsonx",
-        "gigachat",
-        "oci",
-        "databricks",
-        "amazon_nova",
-        "sagemaker",
-    ] {
+    for provider in ["snowflake", "watsonx", "gigachat", "oci", "databricks", "sagemaker"] {
         let outcomes = call_every_endpoint(&client, &format!("{provider}/some-model")).await;
         assert_refused(&outcomes, provider);
     }

@@ -8542,7 +8542,6 @@
   ],
   "complex_providers": [
     "a2a",
-    "amazon_nova",
     "anthropic",
     "anthropic_text",
     "assemblyai",
@@ -8553,7 +8552,6 @@
     "azure_ai/agents",
     "azure_ai/doc-intelligence",
     "azure_text",
-    "baseten",
     "bedrock",
     "bedrock_mantle",
     "black_forest_labs",

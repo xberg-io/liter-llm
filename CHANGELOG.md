@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A model id that begins with its own provider's name, such as `nvidia/<model>` on NVIDIA, lost that segment.
 - Cost lookup found no price for Bedrock, Together AI, Fireworks and other providers whose routing name differs
   from the catalog id.
+- `baseten/` and `amazon_nova/` were refused for lack of a route although both serve the OpenAI format.
 
 ## [3.2.1] - 2026-12-27
 

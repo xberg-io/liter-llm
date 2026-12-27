@@ -2608,14 +2608,12 @@ mod route_model_tests {
     /// dedicated implementation answers for, and the gateways that need a `base_url`.
     const UNROUTED: &[&str] = &[
         "a2a",
-        "amazon_nova",
         "anthropic_text",
         "assemblyai",
         "auto_router",
         "aws_polly",
         "azure_ai",
         "azure_text",
-        "baseten",
         "bedrock_mantle",
         "black_forest_labs",
         "chatgpt",
