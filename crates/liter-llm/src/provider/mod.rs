@@ -2605,7 +2605,8 @@ mod route_model_tests {
     use super::*;
 
     /// Registry providers without a route of their own: complex providers that no
-    /// dedicated implementation answers for, and the gateways that need a `base_url`.
+    /// dedicated implementation answers for, entries whose service left the old URL, and the
+    /// gateways that need a `base_url`.
     const UNROUTED: &[&str] = &[
         "a2a",
         "anthropic_text",
@@ -2624,10 +2625,13 @@ mod route_model_tests {
         "datarobot",
         "deepgram",
         "elevenlabs",
+        "empower",
         "fal_ai",
         "gdc",
         "gigachat",
+        "github",
         "heroku",
+        "lambda_ai",
         "manus",
         "nvidia_riva",
         "oci",

@@ -77,6 +77,14 @@ jobs:
           grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/coverage.log"
         shell: bash
 
+      # ~keep A merged sync ships with the registry's endpoints, and keys are sent to them.
+      - name: Check provider URLs
+        id: urls
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        run: python3 scripts/ci/check_provider_urls.py
+        shell: bash
+
       - name: Open PR
         id: cpr
         if: steps.diff.outputs.changed == 'true'
@@ -90,8 +98,8 @@ jobs:
             `crates/liter-llm/schemas/catalog.json` from
             [models.dev](https://models.dev), produced by `mise run generate:catalog`.
 
-            Merges automatically when the registry covers every provider in the catalog. Otherwise it
-            stays open until the new providers are added to `providers.json`.
+            Merges automatically when the registry covers every provider in the catalog and every
+            provider URL resolves with a valid certificate. Otherwise it stays open.
           branch: catalog-sync
           delete-branch: true
           add-paths: |
@@ -99,7 +107,9 @@ jobs:
             crates/liter-llm/schemas/catalog.json
 
       - name: Enable auto-merge
-        if: steps.coverage.outcome == 'success' && steps.cpr.outputs.pull-request-number
+        if: >-
+          steps.coverage.outcome == 'success' && steps.urls.outcome == 'success' &&
+          steps.cpr.outputs.pull-request-number
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ steps.cpr.outputs.pull-request-number }}
@@ -120,8 +130,8 @@ jobs:
         shell: bash
 
       # ~keep The sync branch is reused, so an earlier run may have armed auto-merge on this PR.
-      - name: Hold the PR for an uncovered provider
-        if: steps.coverage.outcome == 'failure'
+      - name: Hold the PR for an uncovered provider or a bad URL
+        if: steps.coverage.outcome == 'failure' || steps.urls.outcome == 'failure'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ steps.cpr.outputs.pull-request-number }}
@@ -129,6 +139,6 @@ jobs:
           if [ -n "$PR" ]; then
             gh pr merge "$PR" --disable-auto || echo "Auto-merge was not armed."
           fi
-          echo "::error::The provider coverage check failed. The catalog PR stays open."
+          echo "::error::The provider coverage or URL check failed. The catalog PR stays open."
           exit 1
         shell: bash

@@ -652,7 +652,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["anthropic"]
     },
     {
       "name": "anyapi",
@@ -679,7 +680,7 @@
     {
       "name": "apertis",
       "display_name": "Apertis",
-      "base_url": "https://api.stima.tech/v1",
+      "base_url": "https://api.apertis.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "STIMA_API_KEY"
@@ -1560,7 +1561,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["cohere"]
     },
     {
       "name": "cometapi",
@@ -2022,7 +2024,7 @@
       "name": "docker_model_runner",
       "display_name": "Docker Model Runner",
       "endpoints": ["chat"],
-      "base_url": "http://localhost:22088/engines/llama.cpp",
+      "base_url": "http://localhost:12434/engines/llama.cpp/v1",
       "auth": {
         "type": "none"
       },
@@ -2194,7 +2196,6 @@
     {
       "name": "empower",
       "display_name": "Empower",
-      "base_url": "https://app.empower.dev/api/v1",
       "auth": {
         "type": "bearer",
         "env_var": "EMPOWER_API_KEY"
@@ -2623,7 +2624,7 @@
     {
       "name": "gigachat",
       "display_name": "GigaChat",
-      "base_url": "https://gigachat.devices.sberbank.ru/api/v1",
+      "base_url": "https://api.giga.chat/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GIGACHAT_API_KEY"
@@ -2667,7 +2668,6 @@
     {
       "name": "github",
       "display_name": "GitHub Models",
-      "base_url": "https://models.inference.ai.azure.com",
       "auth": {
         "type": "bearer",
         "env_var": "GITHUB_API_KEY"
@@ -2778,7 +2778,7 @@
     {
       "name": "gradient_ai",
       "display_name": "GradientAI",
-      "base_url": "https://inference.do-ai.run",
+      "base_url": "https://inference.do-ai.run/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GRADIENT_AI_API_KEY"
@@ -2795,7 +2795,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["digitalocean"]
     },
     {
       "name": "graphn",
@@ -3054,7 +3055,7 @@
     {
       "name": "hyperbolic",
       "display_name": "Hyperbolic",
-      "base_url": "https://api.hyperbolic.xyz/v1",
+      "base_url": "https://api.hyperbolic.ai/inference/v1",
       "auth": {
         "type": "bearer",
         "env_var": "HYPERBOLIC_API_KEY"
@@ -3710,7 +3711,6 @@
     {
       "name": "lambda_ai",
       "display_name": "Lambda AI",
-      "base_url": "https://api.lambda.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "LAMBDA_API_KEY"
@@ -3763,7 +3763,7 @@
       "endpoints": ["chat"],
       "model_prefixes": ["lemonade/", "lemonade/Qwen3-", "lemonade/gpt-"],
       "model_count": 5,
-      "base_url": "http://localhost:8000/api/v1",
+      "base_url": "http://localhost:13305/api/v1",
       "auth": {
         "type": "none"
       },
@@ -3884,7 +3884,7 @@
     {
       "name": "llamacpp",
       "display_name": "llama.cpp",
-      "base_url": "http://localhost:8080/v1",
+      "base_url": "http://localhost:9931/v1",
       "auth": {
         "type": "none"
       },
@@ -4338,9 +4338,9 @@
         },
         {
           "region": "cn_zh",
-          "openai_base_url": "https://api.minimaxi.com/v1",
-          "anthropic_base_url": "https://api.minimaxi.com/anthropic",
-          "docs_root": "https://platform.minimaxi.com/docs"
+          "openai_base_url": "https://api.minimax.cn/v1",
+          "anthropic_base_url": "https://api.minimax.cn/anthropic",
+          "docs_root": "https://platform.minimax.cn/docs"
         }
       ],
       "auth": {
@@ -5918,7 +5918,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["alibaba-cn"]
     },
     {
       "name": "ragflow",
@@ -6121,7 +6122,7 @@
     {
       "name": "respan",
       "display_name": "Respan",
-      "base_url": "https://gateway.respan.ai/v1",
+      "base_url": "https://gateway.respan.ai",
       "auth": {
         "type": "bearer",
         "env_var": "RESPAN_API_KEY"
@@ -6972,7 +6973,7 @@
     {
       "name": "tavily",
       "display_name": "Tavily",
-      "base_url": "https://api.tavily.com/v1",
+      "base_url": "https://api.tavily.com",
       "auth": {
         "type": "bearer",
         "env_var": "TAVILY_API_KEY"
@@ -7189,7 +7190,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["openai"]
     },
     {
       "name": "the-grid-ai",
@@ -7282,7 +7284,7 @@
     {
       "name": "together_ai",
       "display_name": "Together AI",
-      "base_url": "https://api.together.xyz/v1",
+      "base_url": "https://api.together.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "TOGETHER_AI_API_KEY"

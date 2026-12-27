@@ -25,10 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Some providers also read the key variable the company documents when the older one is unset, such as
   `FIREWORKS_API_KEY`, `TOGETHER_API_KEY`, `HF_TOKEN` and `PERPLEXITY_API_KEY`.
 
+- A provider URL check resolves every endpoint host and verifies its TLS certificate, daily and before a catalog sync
+  merges.
+
 ### Changed
 
 - A client hinted at a provider keeps a model whose prefix is a new provider name or a models.dev id.
 - `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
+
+- `empower/`, `github/` and `lambda_ai/` have no built-in route any more; set `base_url` to use them. GitHub Models
+  and the Lambda Inference API are retired, and the domain in Empower's old URL is offered for sale.
 
 ### Fixed
 
@@ -40,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cost lookup found no price for Bedrock, Together AI, Fireworks and other providers whose routing name differs
   from the catalog id.
 - `baseten/` and `amazon_nova/` were refused for lack of a route although both serve the OpenAI format.
+- Endpoints for Apertis, Together AI, GigaChat, Hyperbolic, DigitalOcean Gradient, Tavily, Respan and MiniMax China
+  now match the providers' documentation, as do the default ports of Docker Model Runner, Lemonade and llama.cpp.
+- Cost lookup found no price under `anthropic_text/`, `cohere_chat/`, `gradient_ai/`, `qwen_ai_platform/` and
+  `text-completion-openai/`.
 
 ## [3.2.1] - 2026-12-27
 
