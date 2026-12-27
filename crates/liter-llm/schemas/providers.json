@@ -2148,7 +2148,7 @@
     {
       "name": "echo",
       "display_name": "Echo",
-      "base_url": "https://echo.tracerml.ai/v1",
+      "base_url": "https://app.tracerml.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "ECHO_API_KEY"
@@ -2165,7 +2165,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["TRACER_API_KEY"]
     },
     {
       "name": "edenai",
@@ -2387,7 +2388,7 @@
     {
       "name": "fastrouter",
       "display_name": "FastRouter",
-      "base_url": "https://go.fastrouter.ai/api/v1",
+      "base_url": "https://api.fastrouter.ai/api/v1",
       "auth": {
         "type": "bearer",
         "env_var": "FASTROUTER_API_KEY"
@@ -3032,7 +3033,7 @@
     {
       "name": "hubris",
       "display_name": "Hubris",
-      "base_url": "https://api.hubris.pw/v1",
+      "base_url": "https://api.hubris.pro/v1",
       "auth": {
         "type": "bearer",
         "env_var": "HUBRIS_API_KEY"
@@ -4407,7 +4408,7 @@
     {
       "name": "minimax-cn",
       "display_name": "MiniMax (minimax.cn)",
-      "base_url": "https://api.minimaxi.com/v1",
+      "base_url": "https://api.minimax.cn/v1",
       "auth": {
         "type": "bearer",
         "env_var": "MINIMAX_API_KEY"
@@ -7724,7 +7725,7 @@
     {
       "name": "upstage",
       "display_name": "Upstage",
-      "base_url": "https://api.upstage.ai/v1/solar",
+      "base_url": "https://api.upstage.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "UPSTAGE_API_KEY"
@@ -8454,7 +8455,7 @@
     {
       "name": "zerogpu",
       "display_name": "ZeroGPU",
-      "base_url": "https://api.zerogpu.ai/v1",
+      "base_url": "https://api.herogpu.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "ZEROGPU_API_KEY"
@@ -8471,7 +8472,8 @@
         "audio_out": false,
         "video_in": true
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["HEROGPU_API_KEY"]
     },
     {
       "name": "zhipuai",

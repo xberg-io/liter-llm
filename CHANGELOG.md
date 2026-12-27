@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- A client created without a provider hint now sends a model with one of the new prefixes, such as `google/` or
+  `modal/`, to that provider's host. It does so with an explicit `api_key`, `credential_provider` or header too, so
+  that credential reaches the host. Before, such a model went to OpenAI. To keep those requests where they went, give
+  the client a provider hint or a `base_url`.
+
 ### Added
 
 - Every provider in the models.dev catalog is now either routable or listed with a reason in
   `unsupported_catalog_providers` in `providers.json`, and a test fails when a catalog sync adds one that is neither.
+  The sync job leaves its pull request open in that case.
   212 OpenAI-compatible providers are new, GreenPT among them, for 386 registry entries in total.
 - A models.dev id routes to the entry that serves it (`fireworks-ai/`, `togetherai/`, `moonshotai/`, `nvidia/`,
   `google/` and others), and a model's price is found under either name.
@@ -19,8 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A model prefix that is one of the new provider names or models.dev ids routes to that provider. Before, such a
-  model went to the construction-time provider or to OpenAI. A client hinted at a provider keeps it.
+- A client hinted at a provider keeps a model whose prefix is a new provider name or a models.dev id.
 - `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
 
 ### Fixed
