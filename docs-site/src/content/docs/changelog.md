@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A key the client reads from the environment is no longer client-wide. It goes only to the provider it was read for.
   A request that another model name routes to a different built-in provider reads that provider's own variable, and
   fails with an authentication error if the variable is unset or empty.
+- A client with no key at construction, such as one hinted at a custom provider, now uses the target provider's
+  variable on such a request. Set `load_env` to false to opt out. A provider with no key variable is sent without
+  credentials, except Bedrock, which uses the AWS variables.
+- A request rerouted to Bedrock no longer reads the AWS variables when `load_env` is false.
 - A custom provider, registered process-wide or in a client's `ProviderRegistry`, no longer receives a key from the
   environment. If it relied on one, pass the key explicitly in `api_key` (or use a `credential_provider` or a header).
 
@@ -24,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   routed to, through a `provider/` prefix or a bare name such as `claude-*`, `gemini-*`, `deepseek-*` or `rerank-*`,
   including custom providers. The Google access token of a Vertex AI client that used Application Default Credentials
   was sent to the other provider's host in the same way. If you route one client across providers, rotate the
-  credentials that may have reached another host.
+  keys read from the environment, and the Google credentials behind such a token, that may have reached another host.
+  Explicit keys were and remain client-wide, so this does not concern them.
 - An explicit `api_key`, `credential_provider` or configured header still goes to every provider. A `base_url` still
   sends every request, with the client's credentials, to that host.
 

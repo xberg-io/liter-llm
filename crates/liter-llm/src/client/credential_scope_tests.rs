@@ -27,6 +27,13 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("COHERE_API_KEY", "cohere-env"),
     ("MISTRAL_API_KEY", "mistral-env"),
     ("VERTEXAI_PROJECT", "test-project"),
+    ("AI21_API_KEY", "ai21-env"),
+    ("GITHUB_API_KEY", "github-env"),
+    ("HUGGINGFACE_API_KEY", "huggingface-env"),
+    ("JINA_API_KEY", "jina-env"),
+    ("AZURE_OPENAI_API_KEY", "azure-env"),
+    ("AZURE_OPENAI_ENDPOINT", "https://unit.openai.azure.com"),
+    ("AWS_BEARER_TOKEN_BEDROCK", "aws-env"),
 ];
 
 /// A built-in provider whose variable the child process does not have.
@@ -45,6 +52,7 @@ fn ran_in_child(test: &str) -> bool {
         .args(["--exact", "--nocapture"])
         .env(CHILD_MARKER, "1")
         .env_remove(UNSET_VARIABLE)
+        .env_remove("BEDROCK_BASE_URL")
         .envs(ENVIRONMENT.iter().copied());
     let output = command.output().expect("launch the child test");
     assert!(output.status.success(), "child test: {output:?}");
@@ -457,5 +465,91 @@ async fn a_base_url_keeps_the_construction_credentials_on_its_host() {
         let request = sent(&client, &recorder, Call::Chat, model).await;
         assert!(request.uri.starts_with("https://gateway.example/"), "{}", request.uri);
         assert_eq!(credentials(&request), [("x-goog-api-key", "gemini-env")], "{model}");
+    }
+}
+
+#[tokio::test]
+async fn a_reroute_to_bedrock_reads_aws_variables_only_with_load_env() {
+    if ran_in_child("a_reroute_to_bedrock_reads_aws_variables_only_with_load_env") {
+        return;
+    }
+    let model = "bedrock/anthropic.claude-3-sonnet-20240229-v1:0";
+    for (load_env, expected) in [(true, &[("authorization", "Bearer aws-env")][..]), (false, &[][..])] {
+        let (builder, recorder) = builder("");
+        let client = client(builder.load_env(load_env), None);
+        assert_credentials(&client, &recorder, &[Call::Chat], model, expected).await;
+    }
+}
+
+#[test]
+fn a_registry_prefix_of_the_construction_provider_keeps_its_instance() {
+    if ran_in_child("a_registry_prefix_of_the_construction_provider_keeps_its_instance") {
+        return;
+    }
+    for name in ["ai21", "github", "huggingface", "jina_ai"] {
+        let (builder, _recorder) = builder("");
+        let client = client(builder, Some(&format!("{name}/m")));
+        let routed = client
+            .resolve_provider_for_model(&format!("{name}/other"))
+            .expect("the prefix routes");
+        assert!(Arc::ptr_eq(&routed, &client.provider), "{name}");
+        let header = client.static_auth_header_for(routed.as_ref()).expect("header");
+        assert_eq!(header, client.cached_auth_header, "{name}");
+        assert!(header.is_some(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_azure_key_is_sent_as_api_key_and_stays_with_azure() {
+    if ran_in_child("an_azure_key_is_sent_as_api_key_and_stays_with_azure") {
+        return;
+    }
+    let calls = [Call::Chat, Call::Stream, Call::Embed];
+    let azure = [("api-key", "azure-env")];
+    let mistral = [("authorization", "Bearer mistral-env")];
+    for hint in [None, Some("azure/gpt-4")] {
+        let (builder, recorder) = builder("");
+        let client = client(builder, hint);
+        assert_credentials(&client, &recorder, &calls, "azure/gpt-4", &azure).await;
+        assert_credentials(&client, &recorder, &calls, "mistral/m", &mistral).await;
+        assert_credentials(&client, &recorder, &calls, "acme/m", &[]).await;
+    }
+}
+
+#[tokio::test]
+async fn files_batches_responses_and_the_model_list_carry_the_environment_key() {
+    if ran_in_child("files_batches_responses_and_the_model_list_carry_the_environment_key") {
+        return;
+    }
+    let (builder, recorder) = builder("");
+    let client = client(builder, None);
+    let response = CreateResponseRequest {
+        model: "gpt-4o".into(),
+        ..Default::default()
+    };
+    let errors = [
+        client.list_models().await.err(),
+        client.create_file(CreateFileRequest::default()).await.err(),
+        client.retrieve_file("f").await.err(),
+        client.delete_file("f").await.err(),
+        client.list_files(None).await.err(),
+        client.file_content("f").await.err(),
+        client.create_batch(CreateBatchRequest::default()).await.err(),
+        client.retrieve_batch("b").await.err(),
+        client.list_batches(None).await.err(),
+        client.cancel_batch("b").await.err(),
+        client.create_response(response).await.err(),
+        client.retrieve_response("r").await.err(),
+        client.cancel_response("r").await.err(),
+    ];
+    let requests = std::mem::take(&mut *recorder.0.lock().expect("recorder lock"));
+    assert_eq!(requests.len(), errors.len(), "{errors:?}");
+    for request in requests {
+        assert_eq!(
+            credentials(&request),
+            [("authorization", "Bearer openai-env")],
+            "{}",
+            request.uri
+        );
     }
 }

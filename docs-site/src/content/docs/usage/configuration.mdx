@@ -327,6 +327,10 @@ One client can reach several providers, because the request model picks the prov
   request reaches, custom providers included. Set one only if every such host may see it.
 - A key read from the environment goes only to the provider it was read for. A request routed to another built-in
   provider reads that provider's own variable, and fails with an authentication error if it is unset or empty.
+- That also holds for a client that had no key at construction, such as one hinted at a custom provider. Set
+  `load_env` to false to opt out.
+- A provider with no key variable is sent without credentials, except Bedrock, which reads the AWS variables unless
+  `load_env` is false.
 - The default Google access token of a Vertex AI client and the default AWS credential chain of a Bedrock client go
   only to Vertex AI and Bedrock.
 - A custom or runtime-registered provider never receives a key from the environment. Pass its key explicitly.

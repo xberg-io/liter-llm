@@ -1417,9 +1417,11 @@ impl DefaultClient {
     /// Vertex AI default Google access token and the default AWS credential chain.
     ///
     /// Without an explicit `api_key`, a request routed to another built-in provider reads that
-    /// provider's own variable when the request is made, if `load_env` is true. A custom
-    /// provider, registered process-wide or on the client, never receives a key from the
-    /// environment: give the client an explicit credential. A `base_url` sends every request to
+    /// provider's own variable when the request is made, if `load_env` is true, also on a client
+    /// that loaded no key at construction. A provider that names no variable is sent without
+    /// credentials, except Bedrock, which reads the AWS variables. `load_env = false` reads none
+    /// of these. A custom provider, registered process-wide or on the client, never receives a
+    /// key from the environment: give the client an explicit credential. A `base_url` sends every request to
     /// one host, so the construction-time credentials go there whatever the model.
     ///
     /// # Errors
@@ -1668,6 +1670,17 @@ impl DefaultClient {
         }
         let registry = self.config.provider_registry().map(|registry| registry.as_ref());
         if let Some(detected) = provider::route_model_with(registry, model)? {
+            // ~keep A registry `name/` prefix is often absent from `matches_model`. Keep the
+            // ~keep construction instance, which holds the key read for it. Only a built-in
+            // ~keep provider names a variable, so no custom provider is taken for one here.
+            let construction = self.provider.as_ref();
+            if detected.env_var().is_some()
+                && detected.env_var() == construction.env_var()
+                && detected.name() == construction.name()
+                && detected.base_url() == construction.base_url()
+            {
+                return Ok(Arc::clone(&self.provider));
+            }
             return Ok(Arc::from(detected));
         }
         Ok(Arc::clone(&self.provider))
@@ -2361,7 +2374,8 @@ fn prefixed_model_provider(config: &ClientConfig, model_hint: Option<&str>) -> O
 /// matching [`provider::bedrock::BedrockProvider::from_env`].
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
 fn build_bedrock_provider(config: &ClientConfig) -> Arc<dyn Provider> {
-    Arc::new(build_bedrock_provider_config(config))
+    // ~keep This is the reroute path: `load_env = false` keeps the AWS variables out of it.
+    Arc::new(build_bedrock_provider_config(config).with_environment_keys(config.load_env))
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
