@@ -33,7 +33,7 @@ let package = Package(
     // sibling RustBridge target below and link against this binary.
     .binaryTarget(
       name: "RustBridgeBinary",
-      url: "https://github.com/xberg-io/liter-llm/releases/download/v3.2.0/LiterLlm-rs.artifactbundle.zip",
+      url: "https://github.com/xberg-io/liter-llm/releases/download/v3.2.1/LiterLlm-rs.artifactbundle.zip",
       checksum: "6789fcc9215bdcd45ebe0933138197dc66defa78be7378962a0788f8f5b804a7"
     ),
     // RustBridge: Swift wrapper module owning the swift-bridge generated

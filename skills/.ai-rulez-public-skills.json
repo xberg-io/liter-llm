@@ -2,19 +2,19 @@
   "source": "plugin/skills",
   "skill_count": 7,
   "files": {
-    "liter-llm/SKILL.md": "76985f9c816e57d0776b8de3fc9d7ea65cb0951512bcfdabc77c3afbccf2dc10",
-    "liter-llm/index.md": "b2c6e7d57330144848ec514d0b8beda76ffbbab0c19c1d9a610ad500a4881bcf",
-    "liter-llm-calling-llms/SKILL.md": "a5f4acf19ad2a9a734c4f363af41ce8a45c15d329d1ff154c7a9d9fab1e85c66",
-    "liter-llm-calling-llms/index.md": "802307d2cfc6fbb8bd69256e2d4ef32d3255efb63e51fb1a30c7a78363e501c2",
-    "liter-llm-embeddings-and-search/SKILL.md": "7dba864c864fca02b7bf036a707f71e77c176ed8e884a7ecbaf9ea38be03a800",
-    "liter-llm-embeddings-and-search/index.md": "f70c71c6a5a235ed2ea5b85556c6f0e8b9b469a473b766c9d552d2ad3f14233a",
-    "liter-llm-running-the-proxy/SKILL.md": "2a8e312920e8d3915dfd5c097bfb078aac51f89e09baf0c3b352afd141747d08",
-    "liter-llm-running-the-proxy/index.md": "75cb9d92521a3491368d8fe7e491cdb1ab30668617b114d48bc43525f144a97b",
-    "liter-llm-streaming-responses/SKILL.md": "477daa721de4543bd19f121b422a8a16605ff88f6984579c95ae2341d28bcc51",
-    "liter-llm-streaming-responses/index.md": "2d68d0c94a8f3fdc58e95f8328554fa27545009a09359bdb12ea94abeea811eb",
-    "liter-llm-tool-calling/SKILL.md": "d8b98203691caee422a26599f41b0c9a3b568a0fdc9cbc38b081e77adebd0a1f",
-    "liter-llm-tool-calling/index.md": "f770ffc421da71f6334b02c03bdddbeb23a64f45573ab4c7f58c05c1c9037178",
-    "liter-llm-using-the-mcp-server/SKILL.md": "b7fa45016bbfaa9580d846b685c36f8012693a1e5bfc847d4f9d38965129cd76",
-    "liter-llm-using-the-mcp-server/index.md": "767b02d2b711e5b8802b57ac14ac077507b36cc49724debbff136b3eaa3dacc4"
+    "liter-llm/SKILL.md": "49bbaa12c2eb875c795f25b2819fb864ba5a00db17603879c479235f7ef8e575",
+    "liter-llm/index.md": "5174ee61a3332fcadd6fbbfe46fd241a0e21ca8f48a5b325f170cfdb7066448c",
+    "liter-llm-calling-llms/SKILL.md": "d4a662a1fc763f8b04a0383149cd99695dba95358faf9be8865b2984564670d6",
+    "liter-llm-calling-llms/index.md": "6713d33a27432e7ad8908049133c6c25c0e94a767c8d79673f2ed1cc280bd817",
+    "liter-llm-embeddings-and-search/SKILL.md": "aed52bc9e0e3fc296d9d3bb521ac725b02f871cecc4b0a9dd52b808eed602115",
+    "liter-llm-embeddings-and-search/index.md": "6a6ccf323618c374a72af3345dbe7b873e45a9a2f9a87cc2b60e0117601f84a6",
+    "liter-llm-running-the-proxy/SKILL.md": "f9269260163c6c96c200e8ca5a746159c377f77256cb12a60659d62cc4879576",
+    "liter-llm-running-the-proxy/index.md": "19a21b71003a84828966bc2ec79f103439b859b2254f8faee30229cedc5cd810",
+    "liter-llm-streaming-responses/SKILL.md": "6367698b72340de1af52f0fef6d14b383a0ef656feceb8068611293bb80c19f3",
+    "liter-llm-streaming-responses/index.md": "a50b875f211ab7fabaf1379d3b6b6baa3cbd506308559495f654e8195f4db474",
+    "liter-llm-tool-calling/SKILL.md": "56d6be950cb65a17f141069030a28fd6389e7492375064dd64967de8fe6ef1da",
+    "liter-llm-tool-calling/index.md": "c569d8cd8df22b0b1d2462b999487148e7d74834124d3559e24df1e1f088c213",
+    "liter-llm-using-the-mcp-server/SKILL.md": "71b6541ea90820f7133e392a0b6999a2ebcd57c3c8ddf8e0d9898e2b7cf3192a",
+    "liter-llm-using-the-mcp-server/index.md": "67ef54acd76d2ddb4bfaa4e1b0079075f3495fdd2cae8cb5ccf2f220d45f3a20"
   }
 }
