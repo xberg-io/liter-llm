@@ -2636,6 +2636,7 @@ mod route_model_tests {
         "heroku",
         "lambda_ai",
         "manus",
+        "meta_llama",
         "milvus",
         "nvidia_riva",
         "oci",
@@ -2658,6 +2659,7 @@ mod route_model_tests {
         "tavily",
         "triton",
         "uplinkswitch",
+        "v0",
         "watsonx",
         "watsonx_text",
     ];

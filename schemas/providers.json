@@ -4293,7 +4293,6 @@
       "name": "meta_llama",
       "$comment": "Checked 2026-12-28: api.llama.com still answers, but Meta's Llama API docs address redirects to dev.meta.ai, which documents https://api.meta.ai/v1 and does not mention this host.",
       "display_name": "Meta - Llama API",
-      "base_url": "https://api.llama.com/compat/v1",
       "auth": {
         "type": "bearer",
         "env_var": "LLAMA_API_KEY"
@@ -7664,7 +7663,6 @@
       "endpoints": ["chat"],
       "model_prefixes": ["v0/", "v0/v0-"],
       "model_count": 3,
-      "base_url": "https://api.v0.dev/v1",
       "auth": {
         "type": "bearer",
         "env_var": "V0_API_KEY"
@@ -8368,6 +8366,7 @@
     },
     {
       "name": "zerogpu",
+      "$comment": "Verified 2026-12-28: https://zerogpu.ai returns 301 to https://herogpu.com/ and https://docs.zerogpu.ai returns 307 to https://docs.herogpu.com/, whose quickstart documents https://api.herogpu.com/v1.",
       "display_name": "ZeroGPU",
       "base_url": "https://api.herogpu.com/v1",
       "auth": {

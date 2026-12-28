@@ -41,7 +41,6 @@ ADAPTER_URLS = {
     "github-copilot-token": "https://api.github.com/copilot_internal/v2/token",
     "google-oauth": "https://oauth2.googleapis.com/token",
     "azure-login": "https://login.microsoftonline.com",
-    "azure-login-us": "https://login.microsoftonline.us",
     "vertex-global": "https://aiplatform.googleapis.com",
     "vertex-us": "https://aiplatform.us.rep.googleapis.com",
     "vertex-eu": "https://aiplatform.eu.rep.googleapis.com",

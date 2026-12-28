@@ -12,15 +12,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `predibase/` and `uplinkswitch/` have
-  no built-in route any more; set `base_url` and pass the key in `api_key` to use them. Their key variables, such as
-  `CLARIFAI_API_KEY`, are not read for your `base_url`. GitHub Models and the Lambda Inference API are retired, the
-  domain in Empower's old URL is offered for sale, the old Clarifai, Cognition, Galadriel and Predibase hosts have no
-  DNS record, and UplinkSwitch's domain was registered only in October 2026.
+- `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `meta_llama/`, `predibase/`,
+  `uplinkswitch/` and `v0/` have no built-in route any more; set `base_url` and pass the key in `api_key` to use them.
+  Their key variables, such as `CLARIFAI_API_KEY`, are not read for your `base_url`. GitHub Models and the Lambda
+  Inference API are retired, the domain in Empower's old URL is offered for sale, the old Clarifai, Cognition,
+  Galadriel and Predibase hosts have no DNS record, and UplinkSwitch's domain was registered only in October 2026.
+  Meta's Llama API documentation now redirects to its Model API, which `meta/` serves, and v0's old chat URL answers
+  with HTTP 404.
 - A client created without a provider hint now sends a model with one of the new prefixes, such as `google/` or
   `modal/`, to that provider's host. It does so with an explicit `api_key`, `credential_provider` or header too, so
   that credential reaches the host. Before, such a model went to OpenAI. To keep those requests where they went, give
-  the client a provider hint or a `base_url`.
+  the client a provider hint such as `openai`, or a `base_url`.
+- A client hint, or a proxy `provider_model`, with one of the new prefixes, such as `google/<model>`, now selects that
+  provider, so an explicit `api_key`, `credential_provider` or header reaches its host. Before, it selected OpenAI. To
+  keep the old host, set `base_url` to it and pass the key in `api_key`.
+- The default URL of three local providers changed with their documented default ports. Set `base_url` to keep the old
+  port.
+  - `docker_model_runner/`: `http://localhost:22088/engines/llama.cpp` ->
+    `http://localhost:12434/engines/llama.cpp/v1`
+  - `lemonade/`: `http://localhost:8000/api/v1` -> `http://localhost:13305/api/v1`
+  - `llamacpp/`: `http://localhost:8080/v1` -> `http://localhost:9931/v1`
 
 ### Added
 

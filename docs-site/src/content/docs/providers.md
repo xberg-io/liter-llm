@@ -5,7 +5,7 @@ title: "Supported Providers"
 
 Liter-llm supports **382 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
 
-**60 providers** are marked `required` in the `base_url` column. They have no built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`.
+**62 providers** are marked `required` in the `base_url` column. They have no built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`.
 
 | Provider | Prefix | `base_url` | Chat | Embeddings | Image | Audio | Moderation |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -207,7 +207,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Meganova | `meganova/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Melious | `melious/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | meraGPT | `meragpt/` | -- | :white_check_mark: | -- | -- | -- | -- |
-| Meta - Llama API | `meta_llama/` | -- | :white_check_mark: | -- | -- | -- | -- |
+| Meta - Llama API | `meta_llama/` | required | :white_check_mark: | -- | -- | -- | -- |
 | Meta - Model API | `meta/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Milvus | `milvus/` | required | -- | -- | -- | -- | -- |
 | Minimax | `minimax/` | -- | :white_check_mark: | -- | -- | -- | -- |
@@ -357,7 +357,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Unrestricted | `unrestricted/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | UplinkSwitch | `uplinkswitch/` | required | :white_check_mark: | -- | -- | -- | -- |
 | Upstage | `upstage/` | -- | :white_check_mark: | -- | -- | -- | -- |
-| V0 | `v0/` | -- | :white_check_mark: | -- | -- | -- | -- |
+| V0 | `v0/` | required | :white_check_mark: | -- | -- | -- | -- |
 | Vancine | `vancine/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Venice.ai | `venice/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Vercel AI Gateway | `vercel_ai_gateway/` | -- | :white_check_mark: | :white_check_mark: | -- | -- | -- |

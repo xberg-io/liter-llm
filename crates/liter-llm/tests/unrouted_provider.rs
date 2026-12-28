@@ -302,15 +302,17 @@ async fn provider_without_route_and_without_base_url_sends_nothing() {
 }
 
 /// Providers whose default URL was withdrawn: the host is retired, unresolvable or newly registered.
-const WITHDRAWN_URL_PROVIDERS: [&str; 8] = [
+const WITHDRAWN_URL_PROVIDERS: [&str; 10] = [
     "clarifai",
     "cognition",
     "empower",
     "galadriel",
     "github",
     "lambda_ai",
+    "meta_llama",
     "predibase",
     "uplinkswitch",
+    "v0",
 ];
 
 #[tokio::test]

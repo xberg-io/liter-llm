@@ -1,6 +1,7 @@
 """The provider URL check must fail on a bad host, and cover what the adapters build."""
 
 import json
+import re
 import socket
 import ssl
 from pathlib import Path
@@ -113,11 +114,96 @@ def test_every_exception_states_a_reason_and_matches_a_registry_host() -> None:
     assert check.stale_exceptions(registry, {"gone.invalid": ("dns", "old")}) != []
 
 
+# ~keep Comments, then raw strings, strings and char literals, so that `//` in a URL is not read as a comment.
+RUST_TOKEN = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*.*?\*/)"""
+    r"""|(?P<literal>b?r(?P<hashes>\#*)".*?"(?P=hashes)|b?"(?:\\.|[^"\\])*"|'(?:\\[^']+|[^'\\])')""",
+    re.DOTALL,
+)
+TEST_ONLY = re.compile(r"#\[cfg\((?:test|all\(\s*test\b[^\]]*\))\)\]")
+
+
+def item_end(code: str, start: int) -> int:
+    """Return the index after the item that begins at `start`: its `;` or its closing brace."""
+    nesting = braces = 0
+    for index in range(start, len(code)):
+        char = code[index]
+        nesting += (char in "([") - (char in ")]")
+        braces += (char == "{") - (char == "}")
+        if (char == "}" and braces == 0) or (char == ";" and braces == 0 and nesting == 0):
+            return index + 1
+    return len(code)
+
+
+def production_literals(path: Path) -> tuple[list[str], list[Path]]:
+    """Return the string literals of `path` outside tests and comments, and the test-only modules it declares."""
+    source = path.read_text(encoding="utf-8")
+    literals = [match for match in RUST_TOKEN.finditer(source) if match["literal"]]
+    code = RUST_TOKEN.sub(lambda match: " " * len(match[0]), source)
+    skipped = [(match.start(), item_end(code, match.end())) for match in TEST_ONLY.finditer(code)]
+    nested = path.parent if path.name in ("mod.rs", "lib.rs") else path.with_suffix("")
+    modules = []
+    for start, end in skipped:
+        renamed = re.search(r'#\[path\s*=\s*"([^"]+)"\]', source[start:end])
+        modules.extend(
+            path.parent / renamed[1] if renamed else nested / f"{name}.rs"
+            for name in re.findall(r"\bmod\s+(\w+)\s*;", code[start:end])
+        )
+    kept = [m["literal"] for m in literals if not any(start <= m.start() < end for start, end in skipped)]
+    return kept, modules
+
+
+def adapter_literals(root: Path) -> list[str]:
+    """Return every string literal of the code under `root` that a release build compiles."""
+    parsed = {path: production_literals(path) for path in root.rglob("*.rs")}
+    test_only = [module for _, modules in parsed.values() for module in modules]
+    return [
+        literal
+        for path, (literals, _) in parsed.items()
+        if not any(path == module or module.with_suffix("") in path.parents for module in test_only)
+        for literal in literals
+    ]
+
+
+def missing_hosts(hosts: list[str], root: Path) -> list[str]:
+    """Return the hosts that no production string literal under `root` names."""
+    text = "\n".join(adapter_literals(root))
+    return [host for host in hosts if not re.search(rf"(?<![\w.-]){re.escape(host)}(?![\w.-])", text)]
+
+
 def test_every_adapter_host_still_appears_in_the_adapters() -> None:
     """A host the adapters no longer build leaves the list."""
-    source = "".join(path.read_text(encoding="utf-8") for path in SOURCES.rglob("*.rs"))
     templated = ("us-east-1", "eusc-de-east-1", "us-central1", "aiplatform.us.", "aiplatform.eu.")
     literal = [url for url in check.ADAPTER_URLS.values() if not any(part in url for part in templated)]
 
     assert len(literal) > 10
-    assert [url for url in literal if urlsplit(url).hostname not in source] == []
+    assert missing_hosts([urlsplit(url).hostname for url in literal], SOURCES) == []
+
+
+def test_a_host_named_only_by_a_comment_or_a_test_is_missing(tmp_path: Path) -> None:
+    """A changed adapter host fails although comments and tests still name the old one."""
+    (tmp_path / "lib.rs").write_text(
+        """
+// https://comment.example
+/* https://block.example */
+const URL: &str = "https://kept.example/v1";
+const MOVED: &str = "https://api.moved.example.net/v1";
+#[cfg(test)]
+mod checks;
+#[cfg(test)]
+#[path = "elsewhere.rs"]
+mod renamed;
+#[cfg(all(test, feature = "x"))]
+mod inline {
+    const OLD: &str = "https://inline.example/{}";
+}
+const AFTER: &str = "https://after.example";
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "checks.rs").write_text('const OLD: &str = "https://file.example";', encoding="utf-8")
+    (tmp_path / "elsewhere.rs").write_text('const OLD: &str = "https://path.example";', encoding="utf-8")
+    names = ("kept", "after", "comment", "block", "inline", "file", "path", "api.moved")
+    hosts = [f"{name}.example" for name in names]
+
+    assert missing_hosts(hosts, tmp_path) == hosts[2:]
