@@ -7,7 +7,7 @@
   "dependencies": {
     "@opencode/plugin": "^2.0.26"
   },
-  "description": "Universal LLM API client for 174 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
+  "description": "Universal LLM API client for 382 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server.",
   "exports": {
     ".": "./.opencode/plugins/liter-llm.js"
   },
@@ -84,5 +84,5 @@
     "url": "https://github.com/xberg-io/liter-llm"
   },
   "type": "module",
-  "version": "3.2.0"
+  "version": "3.3.0"
 }

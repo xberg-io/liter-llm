@@ -2043,9 +2043,9 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liter-llm"
-version = "3.2.0"
+version = "3.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8b2f39d6ae5a177162f5df97b415772a8413f8e121a40ef57070bf242ebc90f"
+checksum = "f4bd4abe812458ae4cac066c313f2ab2e26946687c75e032ef2c8b2dd2275677"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "liter_llm-e2e-rust"
-version = "3.2.0"
+version = "3.2.1"
 dependencies = [
  "axum",
  "brotli",

@@ -281,17 +281,18 @@ fn merge_beta_headers(configured: &[(String, String)], dynamic: &[(String, Strin
     result
 }
 
-/// The API key in the environment variable `name`.
+/// The API key in the environment variable `name`, or in the first of `fallbacks` that is set.
 #[cfg(all(any(feature = "native-http", feature = "wasm-http"), not(target_arch = "wasm32")))]
-fn environment_key(name: &str) -> Result<secrecy::SecretString> {
-    match std::env::var(name) {
-        Ok(value) if !value.is_empty() => Ok(secrecy::SecretString::from(value)),
-        _ => Err(LiterLlmError::Authentication {
+fn environment_key(name: &str, fallbacks: &[String]) -> Result<secrecy::SecretString> {
+    std::iter::once(name)
+        .chain(fallbacks.iter().map(String::as_str))
+        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        .map(secrecy::SecretString::from)
+        .ok_or_else(|| LiterLlmError::Authentication {
             message: format!("no API key provided and environment variable {name} is not set"),
             status: 401,
             upstream: None,
-        }),
-    }
+        })
 }
 
 #[cfg(any(feature = "native-http", feature = "wasm-http"))]
@@ -886,7 +887,7 @@ fn unsupported_options<T: 'static>(method: &'static str) -> BoxFuture<'static, R
 
 /// Core LLM client trait.
 ///
-/// Provides unified access to LLM and multimodal APIs across 174 providers.
+/// Provides unified access to LLM and multimodal APIs across 382 providers.
 /// Requests are routed to the correct provider based on the model name prefix
 /// (e.g. `anthropic/claude-3-5-sonnet` routes to Anthropic) or via explicit
 /// `base_url` override.
@@ -1268,7 +1269,7 @@ pub trait ResponseClient: MaybeSendSync {
 
 /// Default client implementation backed by `reqwest`.
 ///
-/// Sends requests to 174 LLM providers with automatic provider detection
+/// Sends requests to 382 LLM providers with automatic provider detection
 /// and per-request routing. The provider is resolved at construction time
 /// from `model_hint` (or defaults to OpenAI), but individual requests can
 /// override the provider via model name prefix (e.g. `"anthropic/claude-3-5-sonnet"`
@@ -1505,7 +1506,7 @@ impl DefaultClient {
         #[cfg(not(target_arch = "wasm32"))]
         let env_api_key = match provider.env_var() {
             Some(name) if config.load_env && environment_keys && config.api_key.expose_secret().is_empty() => {
-                Some(environment_key(name)?)
+                Some(environment_key(name, provider.env_var_fallbacks())?)
             }
             _ => None,
         };
@@ -1668,6 +1669,10 @@ impl DefaultClient {
         if model.starts_with("bedrock/") {
             return Ok(build_bedrock_provider(&self.config));
         }
+        // ~keep `moonshotai/...` on a client hinted at OpenRouter is OpenRouter's model id.
+        if self.hint_pins_provider && provider::keeps_hinted_model(self.provider.name(), model) {
+            return Ok(Arc::clone(&self.provider));
+        }
         let registry = self.config.provider_registry().map(|registry| registry.as_ref());
         if let Some(detected) = provider::route_model_with(registry, model)? {
             // ~keep A registry `name/` prefix is often absent from `matches_model`. Keep the
@@ -1694,7 +1699,10 @@ impl DefaultClient {
     fn refuse_unrouted_model(&self, model: &str) -> Result<()> {
         // ~keep An adapter serves every model, and a `base_url` names the host of a registry
         // ~keep provider's route, so neither case has a model to refuse.
-        if self.config.effective_base_url().is_none() && self.config.provider_adapter().is_none() {
+        if self.config.effective_base_url().is_none()
+            && self.config.provider_adapter().is_none()
+            && !(self.hint_pins_provider && provider::keeps_hinted_model(self.provider.name(), model))
+        {
             let registry = self.config.provider_registry().map(|registry| registry.as_ref());
             provider::route_model_with(registry, model)?;
         }
@@ -1761,7 +1769,10 @@ impl DefaultClient {
         if self.config.load_env
             && let Some(name) = prov.env_var()
         {
-            return Ok(provider_auth_header(prov, environment_key(name)?.expose_secret()));
+            return Ok(provider_auth_header(
+                prov,
+                environment_key(name, prov.env_var_fallbacks())?.expose_secret(),
+            ));
         }
         Ok(None)
     }
@@ -4392,6 +4403,28 @@ mod build_provider_tests {
             .resolve_provider_for_model("voyage/rerank-2")
             .expect("provider resolves");
         assert_eq!(routed.name(), "voyage", "an empty base_url pins no provider");
+    }
+
+    /// Revert line: drop the `keeps_hinted_model` check in `resolve_provider_for_model`.
+    #[test]
+    fn a_hinted_client_does_not_reroute_a_model_namespaced_by_another_company() {
+        let config = ClientConfigBuilder::new("test-key").build();
+        let hinted = DefaultClient::new(config.clone(), Some("openrouter")).expect("client should build");
+        let unhinted = DefaultClient::new(config, None).expect("client should build");
+        let model = "moonshotai/kimi-k2";
+        let kept = hinted.resolve_provider_for_model(model).expect("provider resolves");
+        assert_eq!(kept.name(), "openrouter");
+        let routed = unhinted.resolve_provider_for_model(model).expect("provider resolves");
+        assert_eq!(routed.name(), "moonshot");
+    }
+
+    #[cfg(all(any(feature = "native-http", feature = "wasm-http"), not(target_arch = "wasm32")))]
+    #[test]
+    fn environment_key_reads_a_fallback_variable_when_the_first_is_unset() {
+        let unset = "LITER_LLM_TEST_UNSET_KEY";
+        assert!(environment_key(unset, &[]).is_err());
+        let key = environment_key(unset, &["PATH".to_owned()]).expect("PATH is set");
+        assert_eq!(key.expose_secret(), std::env::var("PATH").expect("PATH"));
     }
 
     /// Revert line: drop the `hint_pins_provider` early return in `resolve_provider_for_model`

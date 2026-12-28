@@ -1,7 +1,7 @@
 version = "5.0"
 default_layers = ["plugins"]
 name = "liter-llm"
-description = "Universal LLM API client for 174 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server."
+description = "Universal LLM API client for 382 providers — chat, streaming, tools, embeddings, search, OCR, plus an OpenAI-compatible proxy and an MCP server."
 # Pinned by `ai-rulez migrate v5`: the 4.x default. Remove this line to take the v5 default.
 agents_md = false
 # Pinned by `ai-rulez migrate v5`: the 4.x default. Remove this line to take the v5 default.

@@ -5,15 +5,15 @@ name: liter-llm-running-the-proxy
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:b0a0178eae0e6882ae032983d8927142b6db16add6ab9cab391538db2f202eb4
-Source-Hash: blake3:9e8818e100e18d7c604e7eb72494b1b7cb18f08e79876807affa4226fc56a6e4
+Content-Hash: blake3:d4941aeb68159aff742c961da0d845023b5a263750297cd684f8ba2bc168b2f6
+Source-Hash: blake3:4d0671b2f63e658b37110e64dd23c1e1601ccf0e3c5df5cc824e80e700d32ac0
 Schema-Version: v1
 -->
 
 # Running the Proxy
 
 `liter-llm api` is a drop-in OpenAI-compatible gateway: 22 REST endpoints that
-route to 174 providers, with multi-tenant virtual keys, rate limits, budgets,
+route to 382 providers, with multi-tenant virtual keys, rate limits, budgets,
 and cost tracking.
 
 ## Start it

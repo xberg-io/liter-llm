@@ -290,17 +290,50 @@ async fn control_routed_providers_without_base_url_reach_their_own_hosts() {
 async fn provider_without_route_and_without_base_url_sends_nothing() {
     let proxy = ProxyGuard::install();
     let client = client(None, None).expect("client");
-    for provider in [
-        "snowflake",
-        "watsonx",
-        "gigachat",
-        "oci",
-        "databricks",
-        "amazon_nova",
-        "sagemaker",
-    ] {
+    for provider in ["snowflake", "watsonx", "gigachat", "oci", "databricks", "sagemaker"] {
         let outcomes = call_every_endpoint(&client, &format!("{provider}/some-model")).await;
         assert_refused(&outcomes, provider);
+    }
+    assert_eq!(
+        proxy.spy.seen(),
+        Vec::<String>::new(),
+        "no request may leave the process"
+    );
+}
+
+/// Providers whose default URL was withdrawn: the host is retired, unresolvable or newly registered.
+const WITHDRAWN_URL_PROVIDERS: [&str; 10] = [
+    "clarifai",
+    "cognition",
+    "empower",
+    "galadriel",
+    "github",
+    "lambda_ai",
+    "meta_llama",
+    "predibase",
+    "uplinkswitch",
+    "v0",
+];
+
+#[tokio::test]
+#[serial]
+async fn provider_with_a_withdrawn_url_sends_no_credential_without_base_url() {
+    let proxy = ProxyGuard::install();
+    let unhinted = client(None, None).expect("client");
+    for provider in WITHDRAWN_URL_PROVIDERS {
+        let model = format!("{provider}/some-model");
+        let outcomes = call_every_endpoint(&unhinted, &model).await;
+        assert_refused(&outcomes, provider);
+        match client(None, Some(&model)) {
+            Err(LiterLlmError::BadRequest { message, .. }) => {
+                assert!(
+                    message.contains(&format!("`{provider}`")) && message.contains("base_url"),
+                    "{message}"
+                );
+            }
+            Err(other) => panic!("{provider}: expected BadRequest, got {other:?}"),
+            Ok(_) => panic!("{provider}: expected a refusal at construction"),
+        }
     }
     assert_eq!(
         proxy.spy.seen(),

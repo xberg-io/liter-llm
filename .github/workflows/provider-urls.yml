@@ -1,0 +1,29 @@
+name: Provider URLs
+
+# ~keep Not run on push or pull_request: the result depends on other people's DNS and certificates.
+on:
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: provider-urls-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Resolve and TLS-verify every endpoint
+    if: github.repository == 'xberg-io/liter-llm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check provider URLs
+        run: python3 scripts/ci/check_provider_urls.py
+        shell: bash

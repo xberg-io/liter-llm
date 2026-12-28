@@ -29,7 +29,6 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("MISTRAL_API_KEY", "mistral-env"),
     ("VERTEXAI_PROJECT", "test-project"),
     ("AI21_API_KEY", "ai21-env"),
-    ("GITHUB_API_KEY", "github-env"),
     ("HUGGINGFACE_API_KEY", "huggingface-env"),
     ("JINA_API_KEY", "jina-env"),
     ("AZURE_OPENAI_API_KEY", "azure-env"),
@@ -505,7 +504,7 @@ fn a_registry_prefix_of_the_construction_provider_keeps_its_instance() {
     if ran_in_child("a_registry_prefix_of_the_construction_provider_keeps_its_instance") {
         return;
     }
-    for name in ["ai21", "github", "huggingface", "jina_ai"] {
+    for name in ["ai21", "huggingface", "jina_ai"] {
         let (builder, _recorder) = builder("");
         let client = client(builder, Some(&format!("{name}/m")));
         let routed = client

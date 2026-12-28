@@ -45,3 +45,8 @@ blake3 = "7b3ee298b678416829b6bcf8bd2522bc76a35ce87bea7079c57f6031938bcd58"
 number = 8
 status = "accepted"
 blake3 = "5a3df520980acad101cb7836de56c67a75e8f212765e2c992aba655fd2c539a9"
+
+[adrs."adrs/0009-cover-every-models-dev-provider-or-list-why-not.md"]
+number = 9
+status = "accepted"
+blake3 = "de61d1b26f27e42478518cf0f346ef073fc2a0242300af85477e048602c4901b"

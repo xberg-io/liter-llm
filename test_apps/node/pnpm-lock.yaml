@@ -189,8 +189,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       '@xberg-io/liter-llm':
-        specifier: 3.2.0
-        version: 3.2.0
+        specifier: 3.2.1
+        version: 3.2.1
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12))
@@ -340,40 +340,40 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@xberg-io/liter-llm-darwin-arm64@3.2.0':
-    resolution: {integrity: sha512-Tl3HGguqf957FHk2pfXhWdaq5ecUQSf8GIMNHHMMOb2xaFUu6g84TdNGZp2wrZHihoXQrIA1ozCG6Qz8/SsSwQ==}
+  '@xberg-io/liter-llm-darwin-arm64@3.2.1':
+    resolution: {integrity: sha512-3/pS2mbRY9ASlAMd6rXqFLEfhXl+qVD6JhM6WZ2thWHsOlmGPtONsLKirGfrbTgfs+uO59gRv35KjkroFkOwEg==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [darwin]
 
-  '@xberg-io/liter-llm-linux-arm64-gnu@3.2.0':
-    resolution: {integrity: sha512-wOcXx5xc/yGMCmhjKjQ5VgIrlUDN0qj5GpjTMJtGi4mjd5c42s/YGcxpE+W+Or+iIIvJ8EK3T57Lv2MFonJQLA==}
+  '@xberg-io/liter-llm-linux-arm64-gnu@3.2.1':
+    resolution: {integrity: sha512-VnwjpTR9Q/jQRNhBlMs5MeHq+ueMdUhbeqCm0wvmt4A/Dg+AeAR6uhiwGDPCrnshpcUSKES4y40sSBSE0FB2JA==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@xberg-io/liter-llm-linux-x64-gnu@3.2.0':
-    resolution: {integrity: sha512-5VHCLA5OrXwpdniMHc0caRX1FOX6lDQBMwjZchNYRVMoIJ84JXiFAGCFFOcE0ayO2lWIWMzt6wW37m/DyMzu1w==}
+  '@xberg-io/liter-llm-linux-x64-gnu@3.2.1':
+    resolution: {integrity: sha512-3L9DXAO07flje5QChGG2Ratefli1EoGQbs4eMLQUM3ZB1+bW3i0Yk1W7h3Jk20unxEwk3XhfWnC6yK/acys3xg==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@xberg-io/liter-llm-win32-arm64-msvc@3.2.0':
-    resolution: {integrity: sha512-XipR2lEzHwSQg02vHlrxGEJgdjPvMkx4lcjzvxYLzaWpD8YAg+7TxiFAIyprueX2UrCTPENPiZnBMYr8Q5oP2w==}
+  '@xberg-io/liter-llm-win32-arm64-msvc@3.2.1':
+    resolution: {integrity: sha512-iWreRbJYWUHLysw9TENeCWH/EAhYHUQSw5BDlqLhAyeohgdHj6rKw9KFqWtIRuKSg7LuF6jzY+sP10BA/RyS3A==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [win32]
 
-  '@xberg-io/liter-llm-win32-x64-msvc@3.2.0':
-    resolution: {integrity: sha512-/Fn5kRCtqo0ejgZSKHlAAXn5zcKSim9ExgGTXEOMhZUyWMdKoOOwZswJvqTPOP8YJHYO6FmMeEc9roEXbsLSFg==}
+  '@xberg-io/liter-llm-win32-x64-msvc@3.2.1':
+    resolution: {integrity: sha512-gnk++I0conXZsmdP7zf1mUQE8Vdyber0mtEYS5ewDDz8fCn22bV6M9pgqQrXZPqC30WgbpQb7C+3H8CgaXmSOw==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [win32]
 
-  '@xberg-io/liter-llm@3.2.0':
-    resolution: {integrity: sha512-O+p1I59rHkYmeKZSTRpauv5L5u9TTlwqghJcUcpyPNma2f4CSsvRtE1Qy5L2GRcZrP2B91iLlGmpYMg5sKgxFg==}
+  '@xberg-io/liter-llm@3.2.1':
+    resolution: {integrity: sha512-5bsVkdtHHEGr3HLux60Ar2xqlXIzqNCO/yS1XqMbTpQSy4UqZzaMm2zgrh+l5/GZ2xA6N9Qrsnik31hIEofYbA==}
     engines: {node: '>= 22'}
 
   assertion-error@2.0.1:
@@ -720,28 +720,28 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@xberg-io/liter-llm-darwin-arm64@3.2.0':
+  '@xberg-io/liter-llm-darwin-arm64@3.2.1':
     optional: true
 
-  '@xberg-io/liter-llm-linux-arm64-gnu@3.2.0':
+  '@xberg-io/liter-llm-linux-arm64-gnu@3.2.1':
     optional: true
 
-  '@xberg-io/liter-llm-linux-x64-gnu@3.2.0':
+  '@xberg-io/liter-llm-linux-x64-gnu@3.2.1':
     optional: true
 
-  '@xberg-io/liter-llm-win32-arm64-msvc@3.2.0':
+  '@xberg-io/liter-llm-win32-arm64-msvc@3.2.1':
     optional: true
 
-  '@xberg-io/liter-llm-win32-x64-msvc@3.2.0':
+  '@xberg-io/liter-llm-win32-x64-msvc@3.2.1':
     optional: true
 
-  '@xberg-io/liter-llm@3.2.0':
+  '@xberg-io/liter-llm@3.2.1':
     optionalDependencies:
-      '@xberg-io/liter-llm-darwin-arm64': 3.2.0
-      '@xberg-io/liter-llm-linux-arm64-gnu': 3.2.0
-      '@xberg-io/liter-llm-linux-x64-gnu': 3.2.0
-      '@xberg-io/liter-llm-win32-arm64-msvc': 3.2.0
-      '@xberg-io/liter-llm-win32-x64-msvc': 3.2.0
+      '@xberg-io/liter-llm-darwin-arm64': 3.2.1
+      '@xberg-io/liter-llm-linux-arm64-gnu': 3.2.1
+      '@xberg-io/liter-llm-linux-x64-gnu': 3.2.1
+      '@xberg-io/liter-llm-win32-arm64-msvc': 3.2.1
+      '@xberg-io/liter-llm-win32-x64-msvc': 3.2.1
 
   assertion-error@2.0.1: {}
 

@@ -334,6 +334,9 @@ One client can reach several providers, because the request model picks the prov
 - The default Google access token of a Vertex AI client and the default AWS credential chain of a Bedrock client go
   only to Vertex AI and Bedrock.
 - A custom or runtime-registered provider never receives a key from the environment. Pass its key explicitly.
+- A client created with a provider hint keeps a model whose prefix names a provider added from models.dev, or a
+  models.dev spelling of another one (`moonshotai/kimi-k2` on a client hinted at `openrouter`). It also keeps a model
+  that the catalog lists under the hinted provider.
 - With a `base_url`, every request goes to that host with the client's credentials.
 
 :::note[AWS Bedrock]

@@ -3,6 +3,28 @@
   "$comment": "Generated from the public provider registry plus runtime capability metadata used by liter-llm.",
   "providers": [
     {
+      "name": "302ai",
+      "display_name": "302.AI",
+      "base_url": "https://api.302.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "302AI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["302ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "a2a",
       "display_name": "A2A",
       "endpoints": ["chat"],
@@ -14,6 +36,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "abacus",
+      "display_name": "Abacus",
+      "base_url": "https://routellm.abacus.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ABACUS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["abacus/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "abliteratedllm",
+      "display_name": "AbliteratedLLM",
+      "base_url": "https://api.abliteratedllm.dev/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ABLITERATEDLLM_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["abliteratedllm/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -31,6 +97,118 @@
         "reasoning": false,
         "structured_output": true,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse",
+      "catalog_ids": ["abliteration-ai"],
+      "env_var_fallbacks": ["ABLIT_KEY"]
+    },
+    {
+      "name": "above",
+      "display_name": "above.dev",
+      "base_url": "https://api.above.dev/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ABOVE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["above/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "adaption",
+      "display_name": "Adaption",
+      "base_url": "https://api.prod.adaptionlabs.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ADAPTION_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["adaption/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "adzuki",
+      "display_name": "Adzuki AI",
+      "base_url": "https://adzukiai.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ADZUKI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["adzuki/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "agentrouter",
+      "display_name": "AgentRouter",
+      "base_url": "https://agentrouter.org/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AGENTROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["agentrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "agnes",
+      "display_name": "Agnes AI",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AGNES_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["agnes/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -80,6 +258,50 @@
       "streaming_format": "sse"
     },
     {
+      "name": "aiand",
+      "display_name": "ai&",
+      "base_url": "https://api.aiand.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AIAND_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aiand/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "aigrow",
+      "display_name": "AIGROW",
+      "base_url": "https://aigrow.gg/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AIGROW_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aigrow/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "aihubmix",
       "display_name": "AIHubMix",
       "base_url": "https://aihubmix.com/v1",
@@ -120,13 +342,169 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["aimlapi"],
+      "env_var_fallbacks": ["AIMLAPI_API_KEY"]
+    },
+    {
+      "name": "aipg",
+      "display_name": "AI Power Grid",
+      "base_url": "https://api.aipowergrid.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AIPG_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aipg/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "aistupidlevel",
+      "display_name": "AI Stupid Level",
+      "base_url": "https://aistupidlevel.info/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AISTUPIDLEVEL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aistupidlevel/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "aixy",
+      "display_name": "Aixy",
+      "base_url": "https://api.aixy-gateway.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AIXY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aixy/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "aki-io",
+      "display_name": "AKI.IO",
+      "base_url": "https://aki.io/openai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AKI_IO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aki-io/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "alibaba-cn",
+      "display_name": "Alibaba (China)",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "DASHSCOPE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["alibaba-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "alibaba-coding-plan",
+      "display_name": "Alibaba Coding Plan",
+      "base_url": "https://coding-intl.dashscope.aliyuncs.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ALIBABA_CODING_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["alibaba-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "alibaba-coding-plan-cn",
+      "display_name": "Alibaba Coding Plan (China)",
+      "base_url": "https://coding.dashscope.aliyuncs.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ALIBABA_CODING_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["alibaba-coding-plan-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
       "streaming_format": "sse"
     },
     {
       "name": "amazon_nova",
       "display_name": "Amazon Nova",
       "endpoints": ["chat"],
-      "model_prefixes": ["amazon-", "amazon-nova/"],
+      "model_prefixes": ["amazon-nova/"],
       "model_count": 4,
       "base_url": "https://api.nova.amazon.com/v1",
       "auth": {
@@ -141,6 +519,96 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": true
+      },
+      "streaming_format": "sse",
+      "catalog_ids": ["nova"],
+      "env_var_fallbacks": ["NOVA_API_KEY"]
+    },
+    {
+      "name": "ambient",
+      "display_name": "Ambient",
+      "base_url": "https://api.ambient.xyz/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AMBIENT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["ambient/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "amd",
+      "display_name": "AMD Token Factory (China)",
+      "base_url": "https://developer.amd.com.cn/radeon/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AMD_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["amd/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "amd-tokenlab",
+      "display_name": "AMD Token Lab (Global)",
+      "base_url": "https://api.tokenlab.amd.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AMD_TOKENLAB_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["amd-tokenlab/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "anonrouter",
+      "display_name": "AnonRouter",
+      "base_url": "https://api.anonrouter.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ANONROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["anonrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
       },
       "streaming_format": "sse"
     },
@@ -184,12 +652,35 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["anthropic"]
+    },
+    {
+      "name": "anyapi",
+      "display_name": "AnyAPI",
+      "base_url": "https://api.anyapi.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ANYAPI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["anyapi/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
       "streaming_format": "sse"
     },
     {
       "name": "apertis",
       "display_name": "Apertis",
-      "base_url": "https://api.stima.tech/v1",
+      "base_url": "https://api.apertis.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "STIMA_API_KEY"
@@ -206,6 +697,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "apiko",
+      "display_name": "APIKO",
+      "base_url": "https://api.apiko.app/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "APIKO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["apiko/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "arcee",
+      "display_name": "Arcee",
+      "base_url": "https://api.arcee.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ARCEE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["arcee/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -227,6 +762,50 @@
         "audio_in": true,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "augure",
+      "display_name": "Augure",
+      "base_url": "https://api.augureai.ca/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AUGURE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["augure/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "auriko",
+      "display_name": "Auriko",
+      "base_url": "https://api.auriko.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AURIKO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["auriko/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -303,7 +882,8 @@
         "audio_out": true,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["azure", "azure-cognitive-services"]
     },
     {
       "name": "azure_ai",
@@ -450,7 +1030,8 @@
         "audio_out": false,
         "video_in": true
       },
-      "streaming_format": "aws_event_stream"
+      "streaming_format": "aws_event_stream",
+      "catalog_ids": ["amazon-bedrock"]
     },
     {
       "name": "bedrock_mantle",
@@ -468,6 +1049,50 @@
         "video_in": false
       },
       "streaming_format": "aws_event_stream"
+    },
+    {
+      "name": "bee",
+      "display_name": "Bee by HEOSSI",
+      "base_url": "https://api.bee.heossi.com/bee",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BEE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["bee/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "berget",
+      "display_name": "Berget.AI",
+      "base_url": "https://api.berget.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BERGET_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["berget/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
     },
     {
       "name": "black_forest_labs",
@@ -488,6 +1113,50 @@
       "streaming_format": "sse"
     },
     {
+      "name": "blueclaw",
+      "display_name": "Blue Claw",
+      "base_url": "https://openai.blueclaw.network/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BLUECLAW_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["blueclaw/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "boundless",
+      "display_name": "Boundless",
+      "base_url": "https://api.inference.boundless.network/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BOUNDLESS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["boundless/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "brave",
       "display_name": "Brave Search",
       "base_url": "https://api.search.brave.com/res/v1",
@@ -504,6 +1173,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "bumo",
+      "display_name": "Bumo Router",
+      "base_url": "https://router.bumo.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BUMO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["bumo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "byteplus",
+      "display_name": "BytePlus ModelArk",
+      "base_url": "https://ark.ap-southeast.bytepluses.com/api/v3",
+      "auth": {
+        "type": "bearer",
+        "env_var": "BYTEPLUS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["byteplus/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -591,6 +1304,72 @@
       "streaming_format": "sse"
     },
     {
+      "name": "cheapaimodel",
+      "display_name": "cheapaimodel",
+      "base_url": "https://api.cheapaimodel.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CHEAPAIMODEL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["cheapaimodel/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "cheapest-token",
+      "display_name": "CheapestToken",
+      "base_url": "https://api.cheapest-token.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CHEAPEST_TOKEN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["cheapest-token/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "cheapllm",
+      "display_name": "cheapllm.shop",
+      "base_url": "https://cheapllm.shop/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CHEAPLLM_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["cheapllm/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "chutes",
       "display_name": "Chutes",
       "base_url": "https://llm.chutes.ai/v1",
@@ -616,7 +1395,6 @@
     {
       "name": "clarifai",
       "display_name": "Clarifai",
-      "base_url": "https://api.clarifai.com",
       "auth": {
         "type": "bearer",
         "env_var": "CLARIFAI_API_KEY"
@@ -630,6 +1408,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "claudinio",
+      "display_name": "Claudinio",
+      "base_url": "https://api.claudin.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CLAUDINIO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["claudinio/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "cline-pass",
+      "display_name": "ClinePass",
+      "base_url": "https://api.cline.bot/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CLINE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["cline-pass/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -648,7 +1470,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["cloudflare-workers-ai"]
     },
     {
       "name": "codestral",
@@ -675,7 +1498,6 @@
     {
       "name": "cognition",
       "display_name": "Cognition",
-      "base_url": "https://api.cognition.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "COGNITION_API_KEY"
@@ -737,7 +1559,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["cohere"]
     },
     {
       "name": "cometapi",
@@ -760,6 +1583,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "commandcode",
+      "display_name": "CommandCode",
+      "base_url": "https://api.commandcode.ai/provider/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CMD_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["commandcode/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "compactifai",
       "display_name": "CompactifAI",
       "endpoints": ["chat"],
@@ -771,6 +1616,72 @@
       "capabilities": {
         "vision": false,
         "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "concentrate",
+      "display_name": "Concentrate",
+      "base_url": "https://api.concentrate.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CONCENTRATE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["concentrate/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "confidential-ai",
+      "display_name": "Confidential AI",
+      "base_url": "https://api.confidential.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CONFIDENTIAL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["confidential-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "coralbricks",
+      "display_name": "CoralBricks",
+      "base_url": "https://inference.coralbricks.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CORAL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["coralbricks/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
         "structured_output": true,
         "function_calling": true,
         "audio_in": false,
@@ -801,9 +1712,31 @@
       "streaming_format": "sse"
     },
     {
+      "name": "crossmodel",
+      "display_name": "CrossModel",
+      "base_url": "https://api.crossmodel.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "CROSSMODEL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["crossmodel/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "crusoe",
       "display_name": "Crusoe",
-      "base_url": "https://managed-inference-api-proxy.crusoecloud.com/v1",
+      "base_url": "https://api.inference.crusoecloud.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "CRUSOE_API_KEY"
@@ -917,7 +1850,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["alibaba"]
     },
     {
       "name": "databricks",
@@ -1063,16 +1997,82 @@
       }
     },
     {
+      "name": "digitalocean",
+      "display_name": "DigitalOcean",
+      "base_url": "https://inference.do-ai.run/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "DIGITALOCEAN_ACCESS_TOKEN"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["digitalocean/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "docker_model_runner",
       "display_name": "Docker Model Runner",
       "endpoints": ["chat"],
-      "base_url": "http://localhost:22088/engines/llama.cpp",
+      "base_url": "http://localhost:12434/engines/llama.cpp/v1",
       "auth": {
         "type": "none"
       },
       "capabilities": {
         "vision": true,
         "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "dothoosh",
+      "display_name": "DotHoosh",
+      "base_url": "https://gateway.dothoosh.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "DOTHOOSH_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["dothoosh/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "doubleword",
+      "display_name": "Doubleword",
+      "base_url": "https://api.doubleword.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "DOUBLEWORD_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["doubleword/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
         "structured_output": true,
         "function_calling": true,
         "audio_in": false,
@@ -1100,6 +2100,29 @@
         "video_in": false
       },
       "streaming_format": "sse"
+    },
+    {
+      "name": "echo",
+      "display_name": "Echo",
+      "base_url": "https://app.tracerml.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ECHO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["echo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["TRACER_API_KEY"]
     },
     {
       "name": "edenai",
@@ -1171,7 +2194,6 @@
     {
       "name": "empower",
       "display_name": "Empower",
-      "base_url": "https://app.empower.dev/api/v1",
       "auth": {
         "type": "bearer",
         "env_var": "EMPOWER_API_KEY"
@@ -1185,6 +2207,72 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "engy",
+      "display_name": "engy",
+      "base_url": "https://api.engy.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ENGY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["engy/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "entrim",
+      "display_name": "Entrim",
+      "base_url": "https://api.entrim.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ENTRIM_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["entrim/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "evroc",
+      "display_name": "evroc",
+      "base_url": "https://models.think.evroc.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "EVROC_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["evroc/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -1210,6 +2298,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "ezkielyna",
+      "display_name": "Ezkielyna",
+      "base_url": "https://api.ezkielyna.store/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "EZKIELYNA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["ezkielyna/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "fal_ai",
       "display_name": "Fal AI",
       "base_url": "https://fal.run",
@@ -1231,6 +2341,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "fastrouter",
+      "display_name": "FastRouter",
+      "base_url": "https://api.fastrouter.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "FASTROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["fastrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "featherless_ai",
       "display_name": "Featherless AI",
       "base_url": "https://api.featherless.ai/v1",
@@ -1244,6 +2376,28 @@
       "capabilities": {
         "vision": true,
         "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "fiftyx",
+      "display_name": "50X",
+      "base_url": "https://api.ai.50x.energy/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "FIFTYX_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["fiftyx/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
         "structured_output": true,
         "function_calling": true,
         "audio_in": false,
@@ -1335,12 +2489,36 @@
       "streaming_format": "sse",
       "param_mappings": {
         "max_completion_tokens": "max_tokens"
-      }
+      },
+      "catalog_ids": ["fireworks-ai"],
+      "env_var_fallbacks": ["FIREWORKS_API_KEY"]
+    },
+    {
+      "name": "fortytwo",
+      "display_name": "Fortytwo",
+      "base_url": "https://api.fortytwo.network/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "FORTYTWO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["fortytwo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
     },
     {
       "name": "friendliai",
       "display_name": "FriendliAI",
-      "base_url": "https://inference.friendli.ai/v1",
+      "base_url": "https://api.friendli.ai/serverless/v1",
       "auth": {
         "type": "bearer",
         "env_var": "FRIENDLI_TOKEN"
@@ -1357,12 +2535,34 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["friendli"]
+    },
+    {
+      "name": "frogbot",
+      "display_name": "FrogBot",
+      "base_url": "https://app.frogbot.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "FROGBOT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["frogbot/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
       "streaming_format": "sse"
     },
     {
       "name": "galadriel",
       "display_name": "Galadriel",
-      "base_url": "https://api.galadriel.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GALADRIEL_API_KEY"
@@ -1415,12 +2615,14 @@
         "audio_out": false,
         "video_in": true
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["google"]
     },
     {
       "name": "gigachat",
+      "$comment": "api.giga.chat's certificate chains to the Russian Trusted Root CA, which system trust stores do not include. The entry has no built-in route: set base_url and make the client trust that CA.",
       "display_name": "GigaChat",
-      "base_url": "https://gigachat.devices.sberbank.ru/api/v1",
+      "base_url": "https://api.giga.chat/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GIGACHAT_API_KEY"
@@ -1440,9 +2642,30 @@
       "streaming_format": "sse"
     },
     {
+      "name": "gisoo",
+      "display_name": "Gisoo",
+      "base_url": "https://gisoo.pro/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "GISOO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["gisoo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "github",
       "display_name": "GitHub Models",
-      "base_url": "https://models.inference.ai.azure.com",
       "auth": {
         "type": "bearer",
         "env_var": "GITHUB_API_KEY"
@@ -1480,12 +2703,13 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["github-copilot"]
     },
     {
       "name": "gmi",
       "display_name": "GMI Cloud",
-      "base_url": "https://inference.gmicloud.ai/v1",
+      "base_url": "https://api.gmi-serving.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GMI_API_KEY"
@@ -1502,10 +2726,35 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["gmicloud"],
+      "env_var_fallbacks": ["GMICLOUD_API_KEY"]
+    },
+    {
+      "name": "gnani",
+      "display_name": "Gnani AI",
+      "base_url": "https://api.vachana.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "GNANI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["gnani/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
       "streaming_format": "sse"
     },
     {
       "name": "google_pse",
+      "$comment": "Google's Custom Search JSON API is closed to new customers and is discontinued on 2027-01-01.",
       "display_name": "Google PSE",
       "base_url": "https://customsearch.googleapis.com/customsearch/v1",
       "auth": {
@@ -1528,7 +2777,7 @@
     {
       "name": "gradient_ai",
       "display_name": "GradientAI",
-      "base_url": "https://inference.do-ai.run",
+      "base_url": "https://inference.do-ai.run/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GRADIENT_AI_API_KEY"
@@ -1545,6 +2794,29 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["digitalocean"]
+    },
+    {
+      "name": "graphn",
+      "display_name": "GraphN",
+      "base_url": "https://model.graphn.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "GRAPHN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["graphn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
       "streaming_format": "sse"
     },
     {
@@ -1557,12 +2829,13 @@
       },
       "endpoints": ["chat", "embedding"],
       "model_prefixes": ["greenpt/"],
+      "from_catalog": true,
       "capabilities": {
         "vision": true,
         "reasoning": true,
-        "structured_output": false,
+        "structured_output": true,
         "function_calling": true,
-        "audio_in": false,
+        "audio_in": true,
         "audio_out": false,
         "video_in": false
       },
@@ -1593,7 +2866,7 @@
     {
       "name": "helicone",
       "display_name": "Helicone",
-      "base_url": "https://gateway.helicone.ai/v1",
+      "base_url": "https://ai-gateway.helicone.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "HELICONE_API_KEY"
@@ -1633,12 +2906,100 @@
       "streaming_format": "sse"
     },
     {
+      "name": "hetzner",
+      "display_name": "Hetzner",
+      "base_url": "https://inference.hetzner.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "HETZNER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["hetzner/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "hopper",
+      "display_name": "Hopper",
+      "base_url": "https://api.withhopper.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "HOPPER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["hopper/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "hosted_vllm",
       "display_name": "Hosted VLLM",
       "endpoints": ["batch", "chat", "embedding", "files", "rerank"],
       "capabilities": {
         "vision": true,
         "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "huawei-maas",
+      "display_name": "Huawei Cloud MAAS",
+      "base_url": "https://api.modelarts-maas.com/openai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MAAS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["huawei-maas/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "hubris",
+      "display_name": "Hubris",
+      "base_url": "https://api.hubris.pro/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "HUBRIS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["hubris/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
         "structured_output": true,
         "function_calling": true,
         "audio_in": false,
@@ -1665,12 +3026,35 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["HF_TOKEN"]
+    },
+    {
+      "name": "hyper",
+      "display_name": "Charm Hyper",
+      "base_url": "https://hyper.charm.land/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "HYPER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["hyper/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
       "streaming_format": "sse"
     },
     {
       "name": "hyperbolic",
       "display_name": "Hyperbolic",
-      "base_url": "https://api.hyperbolic.xyz/v1",
+      "base_url": "https://api.hyperbolic.ai/inference/v1",
       "auth": {
         "type": "bearer",
         "env_var": "HYPERBOLIC_API_KEY"
@@ -1686,6 +3070,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "impossibl",
+      "display_name": "Impossibl",
+      "base_url": "https://api.impossibl.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "IMPOSSIBL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["impossibl/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -1712,6 +3118,182 @@
       "streaming_format": "sse"
     },
     {
+      "name": "inceptron",
+      "display_name": "Inceptron",
+      "base_url": "https://api.inceptron.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INCEPTRON_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inceptron/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inco",
+      "display_name": "Inco",
+      "base_url": "https://api.inco.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INCO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inco/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inferall",
+      "display_name": "InferAll",
+      "base_url": "https://api.inferall.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERALL_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inferall/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inference",
+      "display_name": "Inference",
+      "base_url": "https://api.inference.net/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERENCE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inference/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inference-coop",
+      "display_name": "Inference Cooperative",
+      "base_url": "https://gateway.inference.coop/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERENCE_COOP_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inference-coop/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inferenceapis",
+      "display_name": "Inference APIs",
+      "base_url": "https://api.inferenceapis.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERENCEAPIS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inferenceapis/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inferris",
+      "display_name": "Inferris",
+      "base_url": "https://api.inferris.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERRIS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["inferris/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "inferx",
+      "display_name": "InferX",
+      "base_url": "https://model.inferx.net/endpoints/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "INFERX_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["inferx/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "infinity",
       "display_name": "Infinity",
       "base_url": "http://localhost:7997",
@@ -1727,6 +3309,116 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "io-net",
+      "display_name": "IO.NET",
+      "base_url": "https://api.intelligence.io.solutions/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "IOINTELLIGENCE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["io-net/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "isoquant",
+      "display_name": "Isoquant",
+      "base_url": "https://api.isoquant.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ISOQUANT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["isoquant/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "iteracompute",
+      "display_name": "IteraCompute",
+      "base_url": "https://api.iteracompute.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ITERACOMPUTE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["iteracompute/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "jalapeno",
+      "display_name": "Jalapeno Cloud",
+      "base_url": "https://api.jalapeno-cloud.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "JALAPENO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["jalapeno/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "jiekou",
+      "display_name": "Jiekou.AI",
+      "base_url": "https://api.jiekou.ai/openai",
+      "auth": {
+        "type": "bearer",
+        "env_var": "JIEKOU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["jiekou/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -1752,9 +3444,272 @@
       "streaming_format": "sse"
     },
     {
+      "name": "joingonka",
+      "display_name": "JoinGonka",
+      "base_url": "https://gate.joingonka.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "JOINGONKA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["joingonka/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "jzstoken",
+      "display_name": "JZSTOKEN",
+      "base_url": "https://jzstoken.com/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "JZSTOKEN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["jzstoken/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "keln",
+      "display_name": "Keln",
+      "base_url": "https://api.keln.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KELN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["keln/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kenari",
+      "display_name": "Kenari",
+      "base_url": "https://kenari.id/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KENARI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kenari/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kilo",
+      "display_name": "Kilo Gateway",
+      "base_url": "https://ai-gateway.kilo.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KILO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kilo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kimi-code-plan-cn",
+      "display_name": "Kimi For Coding (kimi.com)",
+      "base_url": "https://api.kimi.com/coding/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KIMI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kimi-code-plan-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kimi-code-plan-global",
+      "display_name": "Kimi For Coding (kimi.ai)",
+      "base_url": "https://api.kimi.ai/coding/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KIMI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kimi-code-plan-global/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kitani",
+      "display_name": "Kitani",
+      "base_url": "https://api.kitani.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KITANI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kitani/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "klavo",
+      "display_name": "Klavo AI",
+      "base_url": "https://api.klavo.ru/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KLAVO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["klavo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "korouter",
+      "display_name": "KoRouter",
+      "base_url": "https://korouter.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KOROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["korouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kosmik",
+      "display_name": "Kosmik Compute",
+      "base_url": "https://api.koscompute.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KOSMIK_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kosmik/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "kunavo",
+      "display_name": "Kunavo",
+      "base_url": "https://api.kunavo.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "KUNAVO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["kunavo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "lambda_ai",
       "display_name": "Lambda AI",
-      "base_url": "https://api.lambda.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "LAMBDA_API_KEY"
@@ -1807,7 +3762,7 @@
       "endpoints": ["chat"],
       "model_prefixes": ["lemonade/", "lemonade/Qwen3-", "lemonade/gpt-"],
       "model_count": 5,
-      "base_url": "http://localhost:8000/api/v1",
+      "base_url": "http://localhost:13305/api/v1",
       "auth": {
         "type": "none"
       },
@@ -1885,6 +3840,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "lithosai",
+      "display_name": "LithosAI",
+      "base_url": "https://api.lithosai.cloud/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LITHOSAI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["lithosai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "llamafile",
       "display_name": "Llamafile",
       "base_url": "http://localhost:8080/v1",
@@ -1906,7 +3883,7 @@
     {
       "name": "llamacpp",
       "display_name": "llama.cpp",
-      "base_url": "http://localhost:8080/v1",
+      "base_url": "http://localhost:9931/v1",
       "auth": {
         "type": "none"
       },
@@ -1925,6 +3902,7 @@
     },
     {
       "name": "llamagate",
+      "$comment": "Checked 2026-12-28: connections to api.llamagate.dev time out. No shutdown notice found.",
       "display_name": "LlamaGate",
       "base_url": "https://api.llamagate.dev/v1",
       "auth": {
@@ -1945,6 +3923,72 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "llmgateway",
+      "display_name": "DevPass (LLM Gateway)",
+      "base_url": "https://api.llmgateway.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LLMGATEWAY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["llmgateway/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "llmgateway-providers",
+      "display_name": "LLM Gateway",
+      "base_url": "https://api.llmgateway.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LLMGATEWAY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["llmgateway-providers/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "llmtr",
+      "display_name": "LLMTR",
+      "base_url": "https://llmtr.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LLMTR_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["llmtr/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -1990,6 +4034,138 @@
       "streaming_format": "sse"
     },
     {
+      "name": "logits",
+      "display_name": "Logits",
+      "base_url": "https://api.logits.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LOGITS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["logits/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "longcat",
+      "display_name": "LongCat",
+      "base_url": "https://api.longcat.chat/openai",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LONGCAT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["longcat/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "lowrouter",
+      "display_name": "LowRouter",
+      "base_url": "https://api.lowrouter.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LOWROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["lowrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "lucidquery",
+      "display_name": "LucidQuery",
+      "base_url": "https://api.lucidquery.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LUCIDQUERY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["lucidquery/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "lyceum",
+      "display_name": "Lyceum",
+      "base_url": "https://api.lyceum.technology/openai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "LYCEUM_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["lyceum/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "mallard",
+      "display_name": "Mallard AI",
+      "base_url": "https://api.mallardai.co.uk/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MALLARD_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["mallard/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "manus",
       "display_name": "Manus",
       "endpoints": ["chat", "files"],
@@ -2025,6 +4201,72 @@
       "streaming_format": "sse"
     },
     {
+      "name": "meganova",
+      "display_name": "Meganova",
+      "base_url": "https://api.meganova.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MEGANOVA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["meganova/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "melious",
+      "display_name": "Melious",
+      "base_url": "https://api.melious.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MELIOUS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["melious/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "meragpt",
+      "display_name": "meraGPT",
+      "base_url": "https://meragpt.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MERAGPT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["meragpt/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "meta",
       "display_name": "Meta - Model API",
       "base_url": "https://api.meta.ai/v1",
@@ -2044,12 +4286,13 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["META_MODEL_API_KEY"]
     },
     {
       "name": "meta_llama",
+      "$comment": "Checked 2026-12-28: api.llama.com still answers, but Meta's Llama API docs address redirects to dev.meta.ai, which documents https://api.meta.ai/v1 and does not mention this host.",
       "display_name": "Meta - Llama API",
-      "base_url": "https://api.llama.com/compat/v1",
       "auth": {
         "type": "bearer",
         "env_var": "LLAMA_API_KEY"
@@ -2095,9 +4338,9 @@
         },
         {
           "region": "cn_zh",
-          "openai_base_url": "https://api.minimaxi.com/v1",
-          "anthropic_base_url": "https://api.minimaxi.com/anthropic",
-          "docs_root": "https://platform.minimaxi.com/docs"
+          "openai_base_url": "https://api.minimax.cn/v1",
+          "anthropic_base_url": "https://api.minimax.cn/anthropic",
+          "docs_root": "https://platform.minimax.cn/docs"
         }
       ],
       "auth": {
@@ -2115,6 +4358,28 @@
         "audio_in": true,
         "audio_out": true,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "minimax-cn",
+      "display_name": "MiniMax (minimax.cn)",
+      "base_url": "https://api.minimax.cn/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MINIMAX_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["minimax-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2150,6 +4415,94 @@
       "streaming_format": "sse"
     },
     {
+      "name": "moark",
+      "display_name": "Moark",
+      "base_url": "https://api.moark.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MOARK_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["moark/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "modal",
+      "display_name": "Modal",
+      "base_url": "https://inference.us-west.modal.direct/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MODAL_PROXY_TOKEN"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["modal/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "model-oracle-ai",
+      "display_name": "Model Oracle AI",
+      "base_url": "https://api.modeloracle.com/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MODEL_ORACLE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["model-oracle-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "modelis",
+      "display_name": "Modelis",
+      "base_url": "https://modelishub.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MODELIS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["modelis/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "modelscope",
       "display_name": "ModelScope",
       "base_url": "https://api-inference.modelscope.cn/v1",
@@ -2168,6 +4521,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "modular",
+      "display_name": "Modular",
+      "base_url": "https://api.modular.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MODULAR_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["modular/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "moneo",
+      "display_name": "Moneo",
+      "base_url": "https://api.moneo.one/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MONEO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["moneo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2194,7 +4591,30 @@
       "streaming_format": "sse",
       "param_mappings": {
         "max_completion_tokens": "max_tokens"
-      }
+      },
+      "catalog_ids": ["moonshotai"]
+    },
+    {
+      "name": "moonshotai-cn",
+      "display_name": "Moonshot AI (China)",
+      "base_url": "https://api.moonshot.cn/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MOONSHOT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["moonshotai-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
     },
     {
       "name": "morph",
@@ -2215,6 +4635,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "munito",
+      "display_name": "Munito AI",
+      "base_url": "https://api.munito.ai/inference/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MUNITO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["munito/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "munito-eu",
+      "display_name": "Munito AI (EU)",
+      "base_url": "https://api.eu.munito.ai/inference/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "MUNITO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["munito-eu/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2240,6 +4704,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "nan",
+      "display_name": "NaN",
+      "base_url": "https://api.nan.builders/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "NAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["nan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "nanogpt",
       "display_name": "NanoGPT",
       "base_url": "https://nano-gpt.com/api/v1",
@@ -2257,12 +4743,36 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["nano-gpt"],
+      "env_var_fallbacks": ["NANO_GPT_API_KEY"]
+    },
+    {
+      "name": "nearai",
+      "display_name": "NEAR AI Cloud",
+      "base_url": "https://cloud-api.near.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "NEARAI_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["nearai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
       "streaming_format": "sse"
     },
     {
       "name": "nebius",
       "display_name": "Nebius AI Studio",
-      "base_url": "https://api.studio.nebius.ai/v1",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "NEBIUS_API_KEY"
@@ -2318,6 +4828,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "neuralwatt",
+      "display_name": "Neuralwatt",
+      "base_url": "https://api.neuralwatt.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "NEURALWATT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["neuralwatt/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "nlp_cloud",
       "display_name": "NLP Cloud",
       "base_url": "https://api.nlpcloud.io/v1",
@@ -2332,6 +4864,50 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "nodecode",
+      "display_name": "Nodecode",
+      "base_url": "https://api.nodecode.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "NODECODE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["nodecode/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "nokeep",
+      "display_name": "nokeep",
+      "base_url": "https://nokeep.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "NOKEEP_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["nokeep/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -2373,7 +4949,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["novita-ai"]
     },
     {
       "name": "nscale",
@@ -2420,7 +4997,9 @@
       "streaming_format": "sse",
       "param_mappings": {
         "max_completion_tokens": "max_tokens"
-      }
+      },
+      "catalog_ids": ["nvidia"],
+      "env_var_fallbacks": ["NVIDIA_API_KEY"]
     },
     {
       "name": "nvidia_riva",
@@ -2439,6 +5018,50 @@
       "streaming_format": "sse"
     },
     {
+      "name": "oathbreaker",
+      "display_name": "Oathbreaker AI",
+      "base_url": "https://oathbreaker.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OATHBREAKER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["oathbreaker/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "obscurify",
+      "display_name": "Obscurify.ai",
+      "base_url": "https://obscurify.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OBSCURIFY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["obscurify/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "oci",
       "display_name": "OCI",
       "endpoints": ["chat"],
@@ -2452,6 +5075,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "ofox",
+      "display_name": "Ofox",
+      "base_url": "https://api.ofox.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OFOX_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["ofox/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2477,6 +5122,28 @@
         "video_in": false
       },
       "streaming_format": "ndjson"
+    },
+    {
+      "name": "ollama-cloud",
+      "display_name": "Ollama Cloud",
+      "base_url": "https://ollama.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OLLAMA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["ollama-cloud/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
     },
     {
       "name": "oobabooga",
@@ -2646,6 +5313,72 @@
       "streaming_format": "sse"
     },
     {
+      "name": "opper",
+      "display_name": "Opper",
+      "base_url": "https://api.opper.ai/v3/compat",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OPPER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["opper/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "orcarouter",
+      "display_name": "OrcaRouter",
+      "base_url": "https://api.orcarouter.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ORCAROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["orcarouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "outerlabs",
+      "display_name": "Outer Labs",
+      "base_url": "https://api.outerlabs.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "OUTERLABS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["outerlabs/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "ovhcloud",
       "display_name": "OVHCloud AI Endpoints",
       "base_url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
@@ -2665,7 +5398,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["OVHCLOUD_API_KEY"]
     },
     {
       "name": "parallel_ai",
@@ -2690,6 +5424,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "paraloncloud",
+      "display_name": "ParalonCloud",
+      "base_url": "https://paraloncloud.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PARALONCLOUD_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["paraloncloud/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "parasail",
       "display_name": "Parasail",
       "base_url": "https://api.parasail.io/v1",
@@ -2704,6 +5460,50 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "pareto",
+      "display_name": "Pareto Inference",
+      "base_url": "https://api.paretoinference.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PARETO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["pareto/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "pendra",
+      "display_name": "Pendra",
+      "base_url": "https://api.pendra.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PENDRA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["pendra/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -2740,7 +5540,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["PERPLEXITY_API_KEY"]
     },
     {
       "name": "petals",
@@ -2765,6 +5566,50 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "phala",
+      "display_name": "Phala",
+      "base_url": "https://inference.phala.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PHALA_AI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["phala/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "phase",
+      "display_name": "Phase Router",
+      "base_url": "https://router.phase.xyz/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PHASE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["phase/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -2797,9 +5642,31 @@
       "streaming_format": "sse"
     },
     {
+      "name": "pioneer",
+      "display_name": "Pioneer",
+      "base_url": "https://api.fastino.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PIONEER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["pioneer/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "poe",
       "display_name": "Poe",
-      "base_url": "https://api.poe.com/bot",
+      "base_url": "https://api.poe.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "POE_API_KEY"
@@ -2820,9 +5687,52 @@
       "streaming_format": "sse"
     },
     {
+      "name": "poolside",
+      "display_name": "Poolside",
+      "base_url": "https://inference.poolside.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "POOLSIDE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["poolside/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "powerspring",
+      "display_name": "Powerspring",
+      "base_url": "https://api.powerspring.eu/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "POWERSPRING_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["powerspring/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "predibase",
       "display_name": "Predibase",
-      "base_url": "https://serving.app.predibase.com",
       "auth": {
         "type": "bearer",
         "env_var": "PREDIBASE_API_KEY"
@@ -2836,6 +5746,50 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "primalabs",
+      "display_name": "PrimaLabs",
+      "base_url": "https://api.primalabs.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PRIMALABS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["primalabs/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "prime",
+      "display_name": "Prime Inference",
+      "base_url": "https://api.pinference.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "PRIME_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["prime/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2857,6 +5811,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "proxystacks",
+      "display_name": "ProxyStacks Relay",
+      "base_url": "https://proxystacks.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "RELAY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["proxystacks/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -2900,6 +5876,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "qiniu-ai",
+      "display_name": "Qiniu",
+      "base_url": "https://api.qnaigc.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "QINIU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["qiniu-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "qwen_ai_platform",
       "display_name": "Qianwen AI Platform",
       "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -2919,7 +5917,8 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["alibaba-cn"]
     },
     {
       "name": "ragflow",
@@ -2981,6 +5980,72 @@
       "streaming_format": "sse"
     },
     {
+      "name": "reflection",
+      "display_name": "Reflection",
+      "base_url": "https://api.reflection.ai/openai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "REFLECTION_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["reflection/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "refuseless",
+      "display_name": "Refuseless",
+      "base_url": "https://api.refuseless.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "REFUSELESS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["refuseless/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "regolo-ai",
+      "display_name": "Regolo AI",
+      "base_url": "https://api.regolo.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "REGOLO_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["regolo-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "reka",
       "display_name": "Reka",
       "base_url": "https://api.reka.ai/v1",
@@ -3025,6 +6090,116 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "requesty",
+      "display_name": "Requesty",
+      "base_url": "https://router.requesty.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "REQUESTY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["requesty/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "respan",
+      "display_name": "Respan",
+      "base_url": "https://gateway.respan.ai",
+      "auth": {
+        "type": "bearer",
+        "env_var": "RESPAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["respan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "routing-run",
+      "display_name": "routing.run",
+      "base_url": "https://api.routing.run/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ROUTING_RUN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["routing-run/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "ruapi",
+      "display_name": "RuAPI",
+      "base_url": "https://www.ruapi.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "RUAPI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["ruapi/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "runcrate",
+      "display_name": "Runcrate",
+      "base_url": "https://api.runcrate.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "RUNCRATE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["runcrate/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -3099,6 +6274,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "sagg",
+      "display_name": "SAGG",
+      "base_url": "https://api.privatedeskai.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SAGG_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["sagg/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "sail",
       "display_name": "Sail",
       "base_url": "https://api.sailresearch.com/v1",
@@ -3108,6 +6305,28 @@
       },
       "endpoints": ["chat"],
       "model_prefixes": ["sail/"],
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "sakana",
+      "display_name": "Sakana AI",
+      "base_url": "https://api.sakana.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SAKANA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["sakana/"],
+      "from_catalog": true,
       "capabilities": {
         "vision": true,
         "reasoning": true,
@@ -3138,6 +6357,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "sandbase",
+      "display_name": "SandBase",
+      "base_url": "https://api.sandbase.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SANDBASE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["sandbase/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3181,6 +6422,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "saygm",
+      "display_name": "SayGM",
+      "base_url": "https://api.saygm.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SAYGM_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["saygm/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "scaleway",
       "display_name": "Scaleway",
       "base_url": "https://api.scaleway.ai/v1",
@@ -3197,6 +6460,29 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["SCALEWAY_API_KEY"]
+    },
+    {
+      "name": "scnet-token-plan",
+      "display_name": "SCNet Token Plan",
+      "base_url": "https://api.scnet.cn/api/llm/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SCNET_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["scnet-token-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3261,6 +6547,50 @@
       "streaming_format": "sse"
     },
     {
+      "name": "siliconflow",
+      "display_name": "SiliconFlow",
+      "base_url": "https://api.siliconflow.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SILICONFLOW_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["siliconflow/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "siliconflow-cn",
+      "display_name": "SiliconFlow (China)",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SILICONFLOW_CN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["siliconflow-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "snowflake",
       "display_name": "Snowflake",
       "endpoints": ["chat"],
@@ -3283,6 +6613,29 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse",
+      "catalog_ids": ["snowflake-cortex"]
+    },
+    {
+      "name": "sokkan",
+      "display_name": "SOKKAN Router",
+      "base_url": "https://router.sokkan.ch/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SOKKAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["sokkan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3309,6 +6662,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "sparrowcodes",
+      "display_name": "SparrowCodes",
+      "base_url": "https://api.sparrowcodes.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SPARROWCODES_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["sparrowcodes/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "stability",
       "display_name": "Stability AI",
       "base_url": "https://api.stability.ai/v2beta",
@@ -3323,6 +6698,226 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "stackit",
+      "display_name": "STACKIT",
+      "base_url": "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STACKIT_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["stackit/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "standardcompute",
+      "display_name": "Standard Compute",
+      "base_url": "https://api.stdcmpt.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STANDARDCOMPUTE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["standardcompute/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "steadyrouter",
+      "display_name": "SteadyRouter",
+      "base_url": "https://api.steadyrouter.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STEADYROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["steadyrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "stepfun",
+      "display_name": "StepFun (China)",
+      "base_url": "https://api.stepfun.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STEPFUN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["stepfun/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "stepfun-ai",
+      "display_name": "StepFun (Global)",
+      "base_url": "https://api.stepfun.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STEPFUN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["stepfun-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "stepfun-ai-step-plan",
+      "display_name": "StepFun Step Plan (Global)",
+      "base_url": "https://api.stepfun.ai/step_plan/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STEPFUN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["stepfun-ai-step-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "stepfun-step-plan",
+      "display_name": "StepFun Step Plan (China)",
+      "base_url": "https://api.stepfun.com/step_plan/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "STEPFUN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["stepfun-step-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "submodel",
+      "display_name": "submodel",
+      "base_url": "https://llm.submodel.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SUBMODEL_INSTAGEN_ACCESS_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["submodel/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "subq",
+      "display_name": "SubQ",
+      "base_url": "https://api.subq.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SUBQ_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["subq/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "superbot-gg",
+      "display_name": "superbot",
+      "base_url": "https://api.superbot.gg/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SUPERBOT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["superbot-gg/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -3353,9 +6948,31 @@
       "streaming_format": "sse"
     },
     {
+      "name": "synthorai",
+      "display_name": "Synthorai",
+      "base_url": "https://synthorai.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "SYNTHORAI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["synthorai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "tavily",
       "display_name": "Tavily",
-      "base_url": "https://api.tavily.com/v1",
+      "base_url": "https://api.tavily.com",
       "auth": {
         "type": "bearer",
         "env_var": "TAVILY_API_KEY"
@@ -3370,6 +6987,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "teamorouter",
+      "display_name": "TeamoRouter",
+      "base_url": "https://api.teamorouter.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TEAMOROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["teamorouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3396,6 +7035,72 @@
       "streaming_format": "sse"
     },
     {
+      "name": "tencent-coding-plan",
+      "display_name": "Tencent Coding Plan (China)",
+      "base_url": "https://api.lkeap.cloud.tencent.com/coding/v3",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TENCENT_CODING_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tencent-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tencent-token-plan",
+      "display_name": "Tencent Token Plan",
+      "base_url": "https://tokenhub.tencentmaas.com/plan/v3",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TENCENT_TOKEN_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tencent-token-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tencent-tokenhub",
+      "display_name": "Tencent TokenHub",
+      "base_url": "https://tokenhub.tencentmaas.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TENCENT_TOKENHUB_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tencent-tokenhub/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "tensormesh",
       "display_name": "Tensormesh",
       "base_url": "https://serverless.tensormesh.ai/v1",
@@ -3417,6 +7122,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tensorx",
+      "display_name": "TensorX",
+      "base_url": "https://api.tensorx.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TENSORX_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tensorx/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3462,12 +7189,101 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["openai"]
+    },
+    {
+      "name": "the-grid-ai",
+      "display_name": "The Grid AI",
+      "base_url": "https://api.thegrid.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "THEGRID_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["the-grid-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "therouter",
+      "display_name": "TheRouter",
+      "base_url": "https://api.therouter.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "THEROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["therouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tinfoil",
+      "display_name": "Tinfoil",
+      "base_url": "https://inference.tinfoil.sh/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TINFOIL_API_KEY"
+      },
+      "endpoints": ["chat", "embedding"],
+      "model_prefixes": ["tinfoil/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "toapis",
+      "display_name": "ToAPIs",
+      "base_url": "https://toapis.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOAPIS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["toapis/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
       "streaming_format": "sse"
     },
     {
       "name": "together_ai",
       "display_name": "Together AI",
-      "base_url": "https://api.together.xyz/v1",
+      "base_url": "https://api.together.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "TOGETHER_AI_API_KEY"
@@ -3489,6 +7305,118 @@
       "capabilities": {
         "vision": true,
         "reasoning": false,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse",
+      "catalog_ids": ["togetherai"],
+      "env_var_fallbacks": ["TOGETHER_API_KEY"]
+    },
+    {
+      "name": "tokengo",
+      "display_name": "TokenGo",
+      "base_url": "https://api.tokengo.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOKENGO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tokengo/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tokenharbor",
+      "display_name": "Token Harbor",
+      "base_url": "https://tokenharbor.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOKENHARBOR_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tokenharbor/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tokenify",
+      "display_name": "Tokenify",
+      "base_url": "https://api.tokenify.dev/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOKENIFY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tokenify/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tokenlab",
+      "display_name": "TokenLab",
+      "base_url": "https://api.tokenlab.sh/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOKENLAB_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tokenlab/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": false,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "tokenwatt",
+      "display_name": "TokenWatt",
+      "base_url": "https://api.tokenwatt.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TOKENWATT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["tokenwatt/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
         "structured_output": true,
         "function_calling": true,
         "audio_in": false,
@@ -3532,12 +7460,209 @@
       "streaming_format": "sse"
     },
     {
+      "name": "trustedrouter",
+      "display_name": "TrustedRouter",
+      "base_url": "https://api.trustedrouter.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TRUSTEDROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["trustedrouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "trustedtokens",
+      "display_name": "TrustedTokens",
+      "base_url": "https://api.trustedtokens.eu/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "TRUSTEDTOKENS_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["trustedtokens/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "umans-ai",
+      "display_name": "Umans AI",
+      "base_url": "https://api.code.umans.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UMANS_AI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["umans-ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "umans-ai-coding-plan",
+      "display_name": "Umans AI Coding Plan",
+      "base_url": "https://api.code.umans.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UMANS_AI_CODING_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["umans-ai-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "uncensuredai",
+      "display_name": "UncensuredAI",
+      "base_url": "https://uncensuredai.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UNCENSURED_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["uncensuredai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "unorouter",
+      "display_name": "UnoRouter",
+      "base_url": "https://api.unorouter.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UNOROUTER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["unorouter/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "unrestricted",
+      "display_name": "Unrestricted",
+      "base_url": "https://api.unrestricted.sh/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UNRESTRICTED_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["unrestricted/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "uplinkswitch",
+      "display_name": "UplinkSwitch",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UPLINKSWITCH_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["uplinkswitch/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "upstage",
+      "display_name": "Upstage",
+      "base_url": "https://api.upstage.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "UPSTAGE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["upstage/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": false,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "v0",
+      "$comment": "Checked 2026-12-28: POST https://api.v0.dev/v1/chat/completions without a key returns 404 and v0.app/docs/api/model is gone. No retirement notice from Vercel found.",
       "display_name": "V0",
       "endpoints": ["chat"],
       "model_prefixes": ["v0/", "v0/v0-"],
       "model_count": 3,
-      "base_url": "https://api.v0.dev/v1",
       "auth": {
         "type": "bearer",
         "env_var": "V0_API_KEY"
@@ -3550,6 +7675,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "vancine",
+      "display_name": "Vancine",
+      "base_url": "https://vancine.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "VANCINE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["vancine/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3614,6 +7761,30 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "catalog_ids": ["vercel"],
+      "env_var_fallbacks": ["AI_GATEWAY_API_KEY"]
+    },
+    {
+      "name": "verda",
+      "display_name": "Verda",
+      "base_url": "https://inference.verda.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "VERDA_INFERENCE_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["verda/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
       "streaming_format": "sse"
     },
     {
@@ -3631,7 +7802,8 @@
         "audio_out": false,
         "video_in": true
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["google-vertex", "google-vertex-anthropic"]
     },
     {
       "name": "vertex_ai/agent_engine",
@@ -3645,6 +7817,28 @@
         "audio_in": false,
         "audio_out": false,
         "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "vivgrid",
+      "display_name": "Vivgrid",
+      "base_url": "https://api.vivgrid.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "VIVGRID_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["vivgrid/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
       },
       "streaming_format": "sse"
     },
@@ -3690,7 +7884,30 @@
       "streaming_format": "sse",
       "param_mappings": {
         "max_completion_tokens": "max_tokens"
-      }
+      },
+      "env_var_fallbacks": ["ARK_API_KEY"]
+    },
+    {
+      "name": "volcengine-coding-plan",
+      "display_name": "Volcengine Ark Coding Plan",
+      "base_url": "https://ark.cn-beijing.volces.com/api/coding/v3",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ARK_CODING_PLAN_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["volcengine-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
     },
     {
       "name": "voyage",
@@ -3715,9 +7932,97 @@
       "streaming_format": "sse"
     },
     {
+      "name": "vultr",
+      "display_name": "Vultr",
+      "base_url": "https://api.vultrinference.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "VULTR_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["vultr/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "wafer.ai",
+      "display_name": "Wafer",
+      "base_url": "https://pass.wafer.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "WAFER_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["wafer.ai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "wallaby",
+      "display_name": "Wallaby",
+      "base_url": "https://api.wallabytoken.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "WALLABY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["wallaby/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "wally",
+      "display_name": "Wally",
+      "base_url": "https://inference.runanywhere.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "WALLY_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["wally/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "wandb",
       "display_name": "WandB Inference",
-      "base_url": "https://api.wandb.ai/proxy/openai/v1",
+      "base_url": "https://api.inference.wandb.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "WANDB_API_KEY"
@@ -3769,6 +8074,28 @@
       "streaming_format": "sse"
     },
     {
+      "name": "watt",
+      "display_name": "Watt Cloud",
+      "base_url": "https://api.watt-cloud.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "WATT_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["watt/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "xai",
       "display_name": "xAI",
       "base_url": "https://api.x.ai/v1",
@@ -3794,6 +8121,72 @@
       }
     },
     {
+      "name": "xiaomi-token-plan-ams",
+      "display_name": "Xiaomi Token Plan (Europe)",
+      "base_url": "https://token-plan-ams.xiaomimimo.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "XIAOMI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["xiaomi-token-plan-ams/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "xiaomi-token-plan-cn",
+      "display_name": "Xiaomi Token Plan (China)",
+      "base_url": "https://token-plan-cn.xiaomimimo.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "XIAOMI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["xiaomi-token-plan-cn/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "xiaomi-token-plan-sgp",
+      "display_name": "Xiaomi Token Plan (Singapore)",
+      "base_url": "https://token-plan-sgp.xiaomimimo.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "XIAOMI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["xiaomi-token-plan-sgp/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "xiaomi_mimo",
       "display_name": "Xiaomi Mimo",
       "base_url": "https://api.xiaomimimo.com/v1",
@@ -3814,7 +8207,9 @@
         "audio_out": false,
         "video_in": false
       },
-      "streaming_format": "sse"
+      "streaming_format": "sse",
+      "catalog_ids": ["xiaomi"],
+      "env_var_fallbacks": ["XIAOMI_API_KEY"]
     },
     {
       "name": "xinference",
@@ -3829,6 +8224,50 @@
         "reasoning": false,
         "structured_output": false,
         "function_calling": false,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "xpersona",
+      "display_name": "Xpersona",
+      "base_url": "https://www.xpersona.co/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "XPERSONA_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["xpersona/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "xxapi",
+      "display_name": "xxapi",
+      "base_url": "https://xxapi.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "XXAPI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["xxapi/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
         "audio_in": false,
         "audio_out": false,
         "video_in": false
@@ -3855,12 +8294,169 @@
         "audio_out": false,
         "video_in": false
       },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["ZHIPU_API_KEY"]
+    },
+    {
+      "name": "zai-coding-plan",
+      "display_name": "Z.AI Coding Plan",
+      "base_url": "https://api.z.ai/api/coding/paas/v4",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZHIPU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zai-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "zenifra",
+      "display_name": "Zenifra",
+      "base_url": "https://ai.zenifra.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZENIFRA_AI_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zenifra/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["ZENIFRA_AI_KEY"]
+    },
+    {
+      "name": "zenmux",
+      "display_name": "ZenMux",
+      "base_url": "https://zenmux.ai/api/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZENMUX_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zenmux/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": true,
+        "audio_out": true,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "zerogpu",
+      "$comment": "Verified 2026-12-28: https://zerogpu.ai returns 301 to https://herogpu.com/ and https://docs.zerogpu.ai returns 307 to https://docs.herogpu.com/, whose quickstart documents https://api.herogpu.com/v1.",
+      "display_name": "ZeroGPU",
+      "base_url": "https://api.herogpu.com/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZEROGPU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zerogpu/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse",
+      "env_var_fallbacks": ["HEROGPU_API_KEY"]
+    },
+    {
+      "name": "zhipuai",
+      "display_name": "Zhipu AI",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZHIPU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zhipuai/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "zhipuai-coding-plan",
+      "display_name": "Zhipu AI Coding Plan",
+      "base_url": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZHIPU_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zhipuai-coding-plan/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": true
+      },
+      "streaming_format": "sse"
+    },
+    {
+      "name": "zro",
+      "display_name": "Zro",
+      "base_url": "https://zro.moonmath.ai/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "ZRO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["zro/"],
+      "from_catalog": true,
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
       "streaming_format": "sse"
     }
   ],
   "complex_providers": [
     "a2a",
-    "amazon_nova",
     "anthropic",
     "anthropic_text",
     "assemblyai",
@@ -3871,7 +8467,6 @@
     "azure_ai/agents",
     "azure_ai/doc-intelligence",
     "azure_text",
-    "baseten",
     "bedrock",
     "bedrock_mantle",
     "black_forest_labs",
@@ -3919,5 +8514,69 @@
     "vertex_ai/agent_engine",
     "watsonx",
     "watsonx_text"
-  ]
+  ],
+  "unsupported_catalog_providers": {
+    "ai-router": "base URL not confirmed in provider docs",
+    "ainetcafe": "The API host and the provider's name or documentation point to different owners.",
+    "alibaba-token-plan": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "alibaba-token-plan-cn": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "atomic-chat": "Runs on the local machine. Set base_url to the server's address.",
+    "autarcho": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "bailing": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "bothub": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "cedarllm": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "cloudcode": "base URL not confirmed in provider docs",
+    "cloudferro-sherlock": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "cloudflare-ai-gateway": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "cloudflare-workers-ai": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "daoxe": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "databricks": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "dinference": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "drun": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "ebcloud": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "freemodel": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "frequency": "The API host and the provider's name or documentation point to different owners.",
+    "gitlab": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "hostinger-router": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "hpc-ai": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "humain": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "infer": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "infersia": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "infomaniak": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "kimchi": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "klokintegration": "The API host and the provider's name or documentation point to different owners.",
+    "kuae-cloud-coding-plan": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "liquid": "The API host and the provider's name or documentation point to different owners.",
+    "lynkr": "Runs on the local machine. Set base_url to the server's address.",
+    "merge-gateway": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "minimax-cn-coding-plan": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "minimax-coding-plan": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "mixlayer": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "neon": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "neosmith": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "oci": "OCI Generative AI needs a regional endpoint. Set base_url to it.",
+    "openreason": "base URL not confirmed in provider docs",
+    "perplexity-agent": "Serves the Responses API only, at a path liter-llm does not route chat to.",
+    "privatemode-ai": "Runs on the local machine. Set base_url to the server's address.",
+    "qihang-ai": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "qvac": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "rayline": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "runinfra": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "salad-cloud": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "sap-ai-core": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "sensenova": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "snowflake-cortex": "The endpoint URL holds an account identifier. Set base_url to your endpoint.",
+    "stepping-stone": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "subconscious": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "teapot-router": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "tencent-token-plan-intl": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "tenstorrent": "base URL not confirmed in provider docs",
+    "thinkingmachines": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
+    "tokenrouter": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "unbiased": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "uplinkswitch": "Its API domain was registered in October 2026. Set base_url to its endpoint to send it a key.",
+    "vispark": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "watsonx": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
+    "zeldoc": "The provider's documentation did not confirm the base URL that models.dev lists."
+  }
 }

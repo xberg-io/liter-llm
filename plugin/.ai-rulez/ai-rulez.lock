@@ -5,7 +5,7 @@ version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
 outputs_pinned = true
-tree = 'sha256:f74cbfae7c66335dae3757e0efd6fedeecd7d7386abbbc9e24f51d557c3f44bf'
+tree = 'sha256:4e1baad886448c545434145c841fada0b80ebb373147ddfb7c4b528242a0823d'
 
 [[item]]
 kind = 'command'
@@ -23,13 +23,13 @@ digest = 'sha256:2bfa1ec2a0fc33c2b3890f5ab8d2b4a94a9ca44b0391ce891f6d992edfdd26a
 kind = 'skill'
 id = 'liter-llm'
 path = 'skills/liter-llm'
-digest = 'sha256:15e72f414194cfc6232c379879fd7c672f690e7c361bb8ca4e2db0a15926162c'
+digest = 'sha256:204064cf8289f077e011b10547c044c7692c09cee16e1bc071c9eec033c362d2'
 
 [[item]]
 kind = 'skill'
 id = 'liter-llm-calling-llms'
 path = 'skills/liter-llm-calling-llms'
-digest = 'sha256:f5e567318508d6db1d0f4104633c5d6306843008223e9b44dae77635b97fcf4f'
+digest = 'sha256:b0143b313335ad6ace2b368010634c1adc8fb22186fff332a299e83a9f8d424e'
 
 [[item]]
 kind = 'skill'

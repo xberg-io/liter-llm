@@ -5,8 +5,8 @@ name: liter-llm-using-the-mcp-server
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:ab92ebe15765009393b64fd82ddade8fef15a699d925fda1449dc8685db371d6
-Source-Hash: blake3:9e8818e100e18d7c604e7eb72494b1b7cb18f08e79876807affa4226fc56a6e4
+Content-Hash: blake3:5e2196237b3797c3ba7236df4a11ce85e977cd62e833b45cc1251a303256b404
+Source-Hash: blake3:4d0671b2f63e658b37110e64dd23c1e1601ccf0e3c5df5cc824e80e700d32ac0
 Schema-Version: v1
 -->
 
@@ -14,7 +14,7 @@ Schema-Version: v1
 
 The `liter-llm` MCP server exposes 22 tools that mirror the proxy's REST
 endpoints, so an MCP-compatible client (Claude Code, Claude Desktop) can call
-174 LLM providers as tools with no glue code.
+382 LLM providers as tools with no glue code.
 
 ## Standalone skill installation
 

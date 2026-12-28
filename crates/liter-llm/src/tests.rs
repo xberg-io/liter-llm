@@ -1348,12 +1348,6 @@ mod provider_tests {
     fn detect_litellm_sourced_providers() {
         let cases = [
             (
-                "cognition/swe-1.6",
-                "cognition",
-                "https://api.cognition.ai/v1",
-                "COGNITION_API_KEY",
-            ),
-            (
                 "cortecs/some-model",
                 "cortecs",
                 "https://api.cortecs.ai/v1",
@@ -2229,14 +2223,14 @@ mod capability_tests {
         assert!(!providers.is_empty(), "registry should have at least one provider");
     }
 
-    /// The total number of providers in the embedded registry must equal 175.
+    /// The total number of providers in the embedded registry must equal 382.
     #[test]
-    fn schema_provider_count_is_175() {
+    fn schema_provider_count_is_382() {
         let providers = all_providers().expect("registry should load");
         assert_eq!(
             providers.len(),
-            175,
-            "expected 175 providers in providers.json, found {}",
+            382,
+            "expected 382 providers in providers.json, found {}",
             providers.len()
         );
     }

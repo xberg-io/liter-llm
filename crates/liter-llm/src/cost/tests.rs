@@ -807,3 +807,70 @@ fn should_prefer_original_routing_key_revision_fallback_over_canonical_alias() {
     assert_eq!(key, "gemini/gemini-test");
     assert_eq!(pricing.input_cost_per_token, 3.0);
 }
+
+#[test]
+fn a_routing_name_finds_the_price_filed_under_its_catalog_id() {
+    let pricing = super::flatten_model(
+        &serde_json::from_value(serde_json::json!({
+            "pricing": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6},
+            "limit": {"context": 1, "output": 1},
+            "capabilities": {
+                "vision": false, "function_calling": false, "reasoning": false, "structured_output": false,
+                "audio_input": false, "audio_output": false, "prompt_caching": false
+            }
+        }))
+        .expect("catalog row"),
+    );
+    for (key, requested) in [
+        ("fireworks-ai/accounts/a/models/m", "fireworks_ai/accounts/a/models/m"),
+        ("amazon-bedrock/m", "bedrock/m"),
+        ("togetherai/meta-llama/m", "together_ai/meta-llama/m"),
+        ("google-vertex-anthropic/claude-test", "vertex_ai/claude-test"),
+        ("nvidia/nvidia/n", "nvidia/nvidia/n"),
+        ("nvidia/nvidia/n", "nvidia_nim/nvidia/n"),
+        ("nvidia/nvidia/n", "nvidia/n"),
+    ] {
+        let models = std::collections::HashMap::from([(key.to_owned(), pricing.clone())]);
+        let found = super::lookup_in(&models, requested).map(|(key, _)| key);
+        assert_eq!(found, Some(key), "{requested}");
+    }
+}
+
+/// Issue 688: `gmi` routes requests, and the catalog files its models under `gmicloud`.
+#[test]
+fn gmi_routing_prefix_resolves_the_gmicloud_row() {
+    let gmicloud = ModelPricing {
+        input_cost_per_token: 1.0,
+        ..Default::default()
+    };
+    let models = HashMap::from([("gmicloud/deepseek-ai/DeepSeek-V4-Pro".to_owned(), gmicloud)]);
+    let (key, _) = lookup_in(&models, "gmi/deepseek-ai/DeepSeek-V4-Pro").expect("gmi resolves to gmicloud");
+    assert_eq!(key, "gmicloud/deepseek-ai/DeepSeek-V4-Pro");
+}
+
+/// Every registry entry that names a catalog id other than its own prices that id's models under
+/// its routing name, against the synced catalog rather than the pinned one.
+#[test]
+fn every_routing_name_finds_the_rows_of_its_catalog_id() {
+    let synced = registry_from_catalog_str(include_str!("../../schemas/catalog.json")).expect("catalog parses");
+    let registry: serde_json::Value =
+        serde_json::from_str(include_str!("../../schemas/providers.json")).expect("registry parses");
+    let mut checked = 0;
+    for entry in registry["providers"].as_array().expect("providers is an array") {
+        let name = entry["name"].as_str().expect("name");
+        let Some(id) = entry["catalog_ids"].get(0).and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Some((_, model)) = synced.rows.iter().find(|(provider, _)| provider == id) else {
+            continue;
+        };
+        if id == name {
+            continue;
+        }
+        let requested = format!("{name}/{model}");
+        let (key, _) = lookup_in(&synced.models, &requested).unwrap_or_else(|| panic!("{requested} is unpriced"));
+        assert_eq!(key, format!("{id}/{model}"), "{requested}");
+        checked += 1;
+    }
+    assert!(checked >= 20, "checked only {checked} routing names");
+}

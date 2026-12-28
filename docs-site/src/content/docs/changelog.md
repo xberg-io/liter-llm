@@ -10,6 +10,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-28
+
+### Breaking changes
+
+- `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `meta_llama/`, `predibase/`,
+  `uplinkswitch/` and `v0/` have no built-in route any more; set `base_url` and pass the key in `api_key` to use them.
+  Their key variables, such as `CLARIFAI_API_KEY`, are not read for your `base_url`. With a `base_url`, also pass
+  the provider name as the provider hint, or send the model id without the `name/` prefix: otherwise the prefix reaches
+  the server. The same applies to a local provider whose old port you keep with `base_url`. GitHub Models and the Lambda
+  Inference API are retired, the domain in Empower's old URL is offered for sale, the old Clarifai, Cognition,
+  Galadriel and Predibase hosts have no DNS record, and UplinkSwitch's domain was registered only in October 2026.
+  Meta's Llama API documentation now redirects to its Model API, which `meta/` serves, and v0's old chat URL answers
+  with HTTP 404.
+- A client created without a provider hint now sends a model with one of the new prefixes, such as `google/` or
+  `modal/`, to that provider's host. It does so with an explicit `api_key`, `credential_provider` or header too, so
+  that credential reaches the host. Before, such a model went to OpenAI. To keep those requests where they went, give
+  the client a provider hint such as `openai`, or a `base_url`.
+- A client hint, or a proxy `provider_model`, with one of the new prefixes, such as `google/<model>`, now selects that
+  provider, so an explicit `api_key`, `credential_provider` or header reaches its host. Before, it selected OpenAI. To
+  keep the old host, set `base_url` to it and pass the key in `api_key`.
+- The default URL of three local providers changed with their documented default ports. Set `base_url` to keep the old
+  port.
+  - `docker_model_runner/`: `http://localhost:22088/engines/llama.cpp` ->
+    `http://localhost:12434/engines/llama.cpp/v1`
+  - `lemonade/`: `http://localhost:8000/api/v1` -> `http://localhost:13305/api/v1`
+  - `llamacpp/`: `http://localhost:8080/v1` -> `http://localhost:9931/v1`
+
+### Added
+
+- Every provider in the models.dev catalog is now either routable or listed with a reason in
+  `unsupported_catalog_providers` in `providers.json`, and a test fails when a catalog sync adds one that is neither.
+  The sync job leaves its pull request open in that case.
+  208 OpenAI-compatible providers are new, GreenPT among them, for 382 registry entries in total.
+- A models.dev id routes to the entry that serves it (`fireworks-ai/`, `togetherai/`, `moonshotai/`, `nvidia/`,
+  `google/` and others), and a model's price is found under either name.
+- Some providers also read the key variable the company documents when the older one is unset, such as
+  `FIREWORKS_API_KEY`, `TOGETHER_API_KEY`, `HF_TOKEN` and `PERPLEXITY_API_KEY`.
+- A provider URL check resolves every endpoint host and verifies its TLS certificate, daily and before a catalog sync
+  merges.
+
+### Changed
+
+- A client hinted at a provider keeps a model whose prefix is a new provider name or a models.dev id.
+- `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
+- Updated the Rust, Python, Node.js, PHP and Ruby dependencies, including jsonschema 0.68 and tokio 1.55.1.
+
+### Fixed
+
+- Base URLs that the providers no longer document: Poe, Crusoe, Nebius, W&B Inference, Helicone, FriendliAI and
+  GMI Cloud.
+- A client hinted at a provider was rerouted by a model id that the hinted provider itself lists, such as
+  `openai/gpt-oss-120b` on Groq, and sent its key to the other host.
+- A model id that begins with its own provider's name, such as `nvidia/<model>` on NVIDIA, lost that segment.
+- Cost lookup found no price for Bedrock, Together AI, Fireworks and other providers whose routing name differs
+  from the catalog id.
+- `baseten/` and `amazon_nova/` were refused for lack of a route although both serve the OpenAI format.
+- Endpoints for Apertis, Together AI, GigaChat, Hyperbolic, DigitalOcean Gradient, Tavily, Respan and MiniMax China
+  now match the providers' documentation, as do the default ports of Docker Model Runner, Lemonade and llama.cpp.
+- Cost lookup found no price under `anthropic_text/`, `cohere_chat/`, `gradient_ai/`, `qwen_ai_platform/` and
+  `text-completion-openai/`.
+
+## [3.2.1] - 2026-12-27
+
 ### Breaking changes
 
 - A key the client reads from the environment is no longer client-wide. It goes only to the provider it was read for.

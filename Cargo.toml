@@ -44,7 +44,7 @@ dbg_macro = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alef)'] }
 
 [workspace.package]
-version = "3.2.0"
+version = "3.3.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/xberg-io/liter-llm"
@@ -76,7 +76,7 @@ http = "1"
 httpdate = "1"
 ipnet = "2.12"
 jiff = { version = "1", default-features = false, features = ["std"] }
-jsonschema = "0.67"
+jsonschema = "0.68"
 jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 
 memchr = "2"

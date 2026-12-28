@@ -18,7 +18,7 @@ jobs:
     name: Refresh catalog.json from models.dev
     if: github.repository == 'xberg-io/liter-llm'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       # ~keep A GitHub App token (not the default GITHUB_TOKEN) is required so
       # ~keep the sync PR triggers `catalog-verify` and any required status
@@ -62,6 +62,29 @@ jobs:
           fi
         shell: bash
 
+      # ~keep The repository requires no status check, so the merge below is the only gate
+      # ~keep between a synced catalog and main: a new models.dev provider must be registered or
+      # ~keep listed as unsupported first. The exact test name and the count check keep a
+      # ~keep renamed test from passing by matching nothing.
+      - name: Check provider coverage
+        id: coverage
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          test=provider::catalog_coverage_tests::every_synced_catalog_provider_is_served_or_listed_as_unsupported
+          cargo test -p liter-llm --lib -- --exact "$test" 2>&1 | tee "$RUNNER_TEMP/coverage.log"
+          grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/coverage.log"
+        shell: bash
+
+      # ~keep A merged sync ships with the registry's endpoints, and keys are sent to them.
+      - name: Check provider URLs
+        id: urls
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        run: python3 scripts/ci/check_provider_urls.py
+        shell: bash
+
       - name: Open PR
         id: cpr
         if: steps.diff.outputs.changed == 'true'
@@ -75,7 +98,8 @@ jobs:
             `crates/liter-llm/schemas/catalog.json` from
             [models.dev](https://models.dev), produced by `mise run generate:catalog`.
 
-            Merges automatically once required checks pass.
+            Merges automatically when the registry covers every provider in the catalog and every
+            provider URL resolves with a valid certificate. Otherwise it stays open.
           branch: catalog-sync
           delete-branch: true
           add-paths: |
@@ -83,7 +107,9 @@ jobs:
             crates/liter-llm/schemas/catalog.json
 
       - name: Enable auto-merge
-        if: steps.diff.outputs.changed == 'true' && steps.cpr.outputs.pull-request-number
+        if: >-
+          steps.coverage.outcome == 'success' && steps.urls.outcome == 'success' &&
+          steps.cpr.outputs.pull-request-number
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ steps.cpr.outputs.pull-request-number }}
@@ -101,4 +127,18 @@ jobs:
             echo "Auto-merge unavailable; attempting a direct merge."
             gh pr merge "$PR" --squash
           fi
+        shell: bash
+
+      # ~keep The sync branch is reused, so an earlier run may have armed auto-merge on this PR.
+      - name: Hold the PR for an uncovered provider or a bad URL
+        if: steps.coverage.outcome == 'failure' || steps.urls.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          if [ -n "$PR" ]; then
+            gh pr merge "$PR" --disable-auto || echo "Auto-merge was not armed."
+          fi
+          echo "::error::The provider coverage or URL check failed. The catalog PR stays open."
+          exit 1
         shell: bash
