@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `meta_llama/`, `predibase/`,
   `uplinkswitch/` and `v0/` have no built-in route any more; set `base_url` and pass the key in `api_key` to use them.
-  Their key variables, such as `CLARIFAI_API_KEY`, are not read for your `base_url`. GitHub Models and the Lambda
+  Their key variables, such as `CLARIFAI_API_KEY`, are not read for your `base_url`. With a `base_url`, also pass
+  the provider name as the provider hint, or send the model id without the `name/` prefix: otherwise the prefix reaches
+  the server. The same applies to a local provider whose old port you keep with `base_url`. GitHub Models and the Lambda
   Inference API are retired, the domain in Empower's old URL is offered for sale, the old Clarifai, Cognition,
   Galadriel and Predibase hosts have no DNS record, and UplinkSwitch's domain was registered only in October 2026.
   Meta's Llama API documentation now redirects to its Model API, which `meta/` serves, and v0's old chat URL answers
