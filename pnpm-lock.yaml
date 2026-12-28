@@ -198,19 +198,19 @@ importers:
         version: 3.13.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)
     optionalDependencies:
       '@xberg-io/liter-llm-darwin-arm64':
-        specifier: 3.1.0
+        specifier: 3.2.1
         version: link:npm/darwin-arm64
       '@xberg-io/liter-llm-linux-arm64-gnu':
-        specifier: 3.1.0
+        specifier: 3.2.1
         version: link:npm/linux-arm64-gnu
       '@xberg-io/liter-llm-linux-x64-gnu':
-        specifier: 3.1.0
+        specifier: 3.2.1
         version: link:npm/linux-x64-gnu
       '@xberg-io/liter-llm-win32-arm64-msvc':
-        specifier: 3.1.0
+        specifier: 3.2.1
         version: link:npm/win32-arm64-msvc
       '@xberg-io/liter-llm-win32-x64-msvc':
-        specifier: 3.1.0
+        specifier: 3.2.1
         version: link:npm/win32-x64-msvc
 
   crates/liter-llm-node/npm/darwin-arm64: {}
