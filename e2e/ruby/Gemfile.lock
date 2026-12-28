@@ -1,7 +1,7 @@
 PATH
   remote: ../../packages/ruby
   specs:
-    liter_llm (3.2.1)
+    liter_llm (3.3.0)
       rb_sys (>= 0.9.130, < 0.10)
       sorbet-runtime (~> 0.6)
 
@@ -56,7 +56,7 @@ CHECKSUMS
   faraday (2.17.0) sha256=03133b59bf91442cc161eca7300b5c923024d2f67100b651baf584ce3d6c081d
   faraday-net_http (3.5.0) sha256=2e7094c34e38754ee048cc3df47376f8657005d9375f8473bce1c3b526a22e36
   json (3.3.2) sha256=c0bb984ea82012f44b89384d10769b0898030c1068acc5f1cd1b4f2d7ff17759
-  liter_llm (3.2.1)
+  liter_llm (3.3.0)
   logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
   net-http (0.11.1) sha256=2d9b4c8547220c22943efa35447b324a8f84151a98a15159ff62f608981aac48
   net-protocol (0.4.0) sha256=f9f90c8c6f64794a45160bf422177a336db12809de3beeeaa26b88fcd2e8c853

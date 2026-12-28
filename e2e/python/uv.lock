@@ -22,7 +22,7 @@ wheels = [
 
 [[package]]
 name = "liter-llm"
-version = "3.2.1"
+version = "3.3.0"
 source = { directory = "../../packages/python" }
 
 [package.metadata]

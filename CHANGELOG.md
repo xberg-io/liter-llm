@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-28
+
 ### Breaking changes
 
 - `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `meta_llama/`, `predibase/`,
@@ -42,7 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `google/` and others), and a model's price is found under either name.
 - Some providers also read the key variable the company documents when the older one is unset, such as
   `FIREWORKS_API_KEY`, `TOGETHER_API_KEY`, `HF_TOKEN` and `PERPLEXITY_API_KEY`.
-
 - A provider URL check resolves every endpoint host and verifies its TLS certificate, daily and before a catalog sync
   merges.
 
@@ -50,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A client hinted at a provider keeps a model whose prefix is a new provider name or a models.dev id.
 - `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
+- Updated the Rust, Python, Node.js, PHP and Ruby dependencies, including jsonschema 0.68 and tokio 1.55.1.
 
 ### Fixed
 
