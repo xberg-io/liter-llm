@@ -87,11 +87,21 @@ fn every_entry_added_from_the_catalog_sends_its_own_key_over_https() {
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
     ];
+    // ~keep Entries whose default URL was withdrawn: the caller has to set `base_url`.
+    const NEEDS_BASE_URL: [&str; 1] = ["uplinkswitch"];
     let registry = json(REGISTRY_JSON);
-    let added: Vec<&Value> = entries(&registry)
+    let (withdrawn, added): (Vec<&Value>, Vec<&Value>) = entries(&registry)
         .iter()
         .filter(|entry| entry["from_catalog"] == true)
-        .collect();
+        .partition(|entry| NEEDS_BASE_URL.iter().any(|name| entry["name"] == *name));
+    assert_eq!(withdrawn.len(), NEEDS_BASE_URL.len());
+    for entry in withdrawn {
+        assert!(
+            entry["base_url"].is_null(),
+            "{}: has a default URL again",
+            entry["name"]
+        );
+    }
     assert!(added.len() > 200, "read only {} entries", added.len());
     for entry in added {
         let name = &entry["name"];

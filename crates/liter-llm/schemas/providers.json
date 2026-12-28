@@ -1395,7 +1395,6 @@
     {
       "name": "clarifai",
       "display_name": "Clarifai",
-      "base_url": "https://api.clarifai.com",
       "auth": {
         "type": "bearer",
         "env_var": "CLARIFAI_API_KEY"
@@ -1499,7 +1498,6 @@
     {
       "name": "cognition",
       "display_name": "Cognition",
-      "base_url": "https://api.cognition.ai/v1",
       "auth": {
         "type": "bearer",
         "env_var": "COGNITION_API_KEY"
@@ -2565,7 +2563,6 @@
     {
       "name": "galadriel",
       "display_name": "Galadriel",
-      "base_url": "https://api.galadriel.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "GALADRIEL_API_KEY"
@@ -2623,6 +2620,7 @@
     },
     {
       "name": "gigachat",
+      "$comment": "api.giga.chat's certificate chains to the Russian Trusted Root CA, which system trust stores do not include. The entry has no built-in route: set base_url and make the client trust that CA.",
       "display_name": "GigaChat",
       "base_url": "https://api.giga.chat/v1",
       "auth": {
@@ -2756,6 +2754,7 @@
     },
     {
       "name": "google_pse",
+      "$comment": "Google's Custom Search JSON API is closed to new customers and is discontinued on 2027-01-01.",
       "display_name": "Google PSE",
       "base_url": "https://customsearch.googleapis.com/customsearch/v1",
       "auth": {
@@ -3903,6 +3902,7 @@
     },
     {
       "name": "llamagate",
+      "$comment": "Checked 2026-12-28: connections to api.llamagate.dev time out. No shutdown notice found.",
       "display_name": "LlamaGate",
       "base_url": "https://api.llamagate.dev/v1",
       "auth": {
@@ -4291,6 +4291,7 @@
     },
     {
       "name": "meta_llama",
+      "$comment": "Checked 2026-12-28: api.llama.com still answers, but Meta's Llama API docs address redirects to dev.meta.ai, which documents https://api.meta.ai/v1 and does not mention this host.",
       "display_name": "Meta - Llama API",
       "base_url": "https://api.llama.com/compat/v1",
       "auth": {
@@ -5733,7 +5734,6 @@
     {
       "name": "predibase",
       "display_name": "Predibase",
-      "base_url": "https://serving.app.predibase.com",
       "auth": {
         "type": "bearer",
         "env_var": "PREDIBASE_API_KEY"
@@ -7617,7 +7617,6 @@
     {
       "name": "uplinkswitch",
       "display_name": "UplinkSwitch",
-      "base_url": "https://api.uplinkswitch.com/v1",
       "auth": {
         "type": "bearer",
         "env_var": "UPLINKSWITCH_API_KEY"
@@ -7660,6 +7659,7 @@
     },
     {
       "name": "v0",
+      "$comment": "Checked 2026-12-28: POST https://api.v0.dev/v1/chat/completions without a key returns 404 and v0.app/docs/api/model is gone. No retirement notice from Vercel found.",
       "display_name": "V0",
       "endpoints": ["chat"],
       "model_prefixes": ["v0/", "v0/v0-"],
@@ -8575,6 +8575,7 @@
     "thinkingmachines": "Serves the Anthropic Messages format only. Set base_url and hint an anthropic/ model.",
     "tokenrouter": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "unbiased": "The provider's documentation did not confirm the base URL that models.dev lists.",
+    "uplinkswitch": "Its API domain was registered in October 2026. Set base_url to its endpoint to send it a key.",
     "vispark": "The provider's documentation did not confirm the base URL that models.dev lists.",
     "watsonx": "The API is not OpenAI-compatible and liter-llm has no adapter for it.",
     "zeldoc": "The provider's documentation did not confirm the base URL that models.dev lists."

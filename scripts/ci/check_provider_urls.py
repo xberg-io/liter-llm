@@ -59,10 +59,6 @@ ADAPTER_URLS = {
 # ~keep `tls` still requires an address and skips the handshake.
 # ~keep Every entry states why, and an entry whose host left the registry fails the run.
 EXCEPTIONS: dict[str, tuple[str, str]] = {
-    "api.clarifai.com": ("dns", "No DNS record; no shutdown notice from Clarifai found."),
-    "api.cognition.ai": ("dns", "No DNS record; Cognition documents only the Devin agent API."),
-    "api.galadriel.com": ("dns", "No DNS record; no shutdown notice from Galadriel found."),
-    "serving.app.predibase.com": ("dns", "No DNS record; Predibase was acquired by Rubrik."),
     "api.llamagate.dev": ("tls", "TCP connections time out; no shutdown notice from LlamaGate found."),
     "api.giga.chat": ("tls", "Certificate chains to the Russian Trusted Root CA, outside system stores."),
 }

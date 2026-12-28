@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- `clarifai/`, `cognition/`, `empower/`, `galadriel/`, `github/`, `lambda_ai/`, `predibase/` and `uplinkswitch/` have
+  no built-in route any more; set `base_url` and pass the key in `api_key` to use them. Their key variables, such as
+  `CLARIFAI_API_KEY`, are not read for your `base_url`. GitHub Models and the Lambda Inference API are retired, the
+  domain in Empower's old URL is offered for sale, the old Clarifai, Cognition, Galadriel and Predibase hosts have no
+  DNS record, and UplinkSwitch's domain was registered only in October 2026.
 - A client created without a provider hint now sends a model with one of the new prefixes, such as `google/` or
   `modal/`, to that provider's host. It does so with an explicit `api_key`, `credential_provider` or header too, so
   that credential reaches the host. Before, such a model went to OpenAI. To keep those requests where they went, give
@@ -32,9 +37,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A client hinted at a provider keeps a model whose prefix is a new provider name or a models.dev id.
 - `amazon-bedrock/` and `google-vertex/` models are refused with a message that names `bedrock/` and `vertex_ai/`.
-
-- `empower/`, `github/` and `lambda_ai/` have no built-in route any more; set `base_url` to use them. GitHub Models
-  and the Lambda Inference API are retired, and the domain in Empower's old URL is offered for sale.
 
 ### Fixed
 

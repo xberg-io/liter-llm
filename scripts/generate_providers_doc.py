@@ -29,6 +29,12 @@ ENDPOINT_COLUMNS = ["chat", "embedding", "image", "audio", "moderation"]
 
 CHECK = ":white_check_mark:"
 DASH = "--"
+REQUIRED = "required"
+
+# Entries the router serves with a dedicated adapter although the registry gives them no route:
+# they have no `base_url` or are listed in `complex_providers`.
+# Mirrors `detect_builtin_provider` in crates/liter-llm/src/provider/mod.rs. ~keep
+ADAPTER_PREFIXES = frozenset({"anthropic", "azure", "bedrock", "github_copilot", "vertex_ai"})
 
 
 def load_registry(schema_path: Path) -> dict[str, Any]:
@@ -50,7 +56,31 @@ def endpoint_cell(provider: dict[str, Any], endpoint: str) -> str:
     return CHECK if endpoint in endpoints else DASH
 
 
-def providers_header(count: int) -> list[str]:
+def unrouted_providers(registry: dict[str, Any]) -> set[str]:
+    """Return the names of the entries that are refused unless the caller sets `base_url`.
+
+    The router reads the first `/` segment of a model as the provider, and routes a registry
+    entry only when it has a `base_url` and is not a complex provider.
+    """
+    by_prefix: dict[str, dict[str, Any]] = {}
+    for provider in registry["providers"]:
+        for alias in provider.get("aliases", []):
+            by_prefix.setdefault(alias, provider)
+    by_prefix.update({provider["name"]: provider for provider in registry["providers"]})
+    complex_providers = set(registry["complex_providers"])
+
+    unrouted = set()
+    for provider in registry["providers"]:
+        prefix = provider["name"].split("/")[0]
+        if prefix in ADAPTER_PREFIXES:
+            continue
+        owner = by_prefix[prefix]
+        if not owner.get("base_url") or owner["name"] in complex_providers:
+            unrouted.add(provider["name"])
+    return unrouted
+
+
+def providers_header(count: int, unrouted_count: int) -> list[str]:
     """Build the page metadata and introduction."""
     return [
         "---",
@@ -62,22 +92,28 @@ def providers_header(count: int) -> list[str]:
             f"Liter-llm supports **{count} providers** out of the box. "
             "Route requests to any provider using the `provider/model` prefix convention "
             "-- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` "
-            "routes to Anthropic. No extra configuration is needed beyond setting the "
-            "provider's API key."
+            "routes to Anthropic."
+        ),
+        "",
+        (
+            f"**{unrouted_count} providers** are marked `{REQUIRED}` in the `base_url` column. They have no "
+            "built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`."
         ),
         "",
     ]
 
 
-def providers_table(providers: list[dict[str, Any]]) -> list[str]:
+def providers_table(providers: list[dict[str, Any]], unrouted: set[str]) -> list[str]:
     """Build the provider capability table."""
     lines = [
-        "| Provider | Prefix | Chat | Embeddings | Image | Audio | Moderation |",
-        "| --- | --- | :---: | :---: | :---: | :---: | :---: |",
+        "| Provider | Prefix | `base_url` | Chat | Embeddings | Image | Audio | Moderation |",
+        "| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for provider in providers:
         cells = [endpoint_cell(provider, endpoint) for endpoint in ENDPOINT_COLUMNS]
-        lines.append(f"| {provider['display_name']} | {provider_prefix(provider)} | {' | '.join(cells)} |")
+        base_url = REQUIRED if provider["name"] in unrouted else DASH
+        row = [provider["display_name"], provider_prefix(provider), base_url, *cells]
+        lines.append(f"| {' | '.join(row)} |")
     return [*lines, "", f"*{len(providers)} providers total.*", ""]
 
 
@@ -207,16 +243,18 @@ def provider_registry_section() -> list[str]:
     ]
 
 
-def generate_markdown(providers: list[dict[str, Any]], unsupported: dict[str, str]) -> str:
+def generate_markdown(registry: dict[str, Any]) -> str:
     """Generate the full providers.md content."""
+    providers = registry["providers"]
+    unrouted = unrouted_providers(registry)
     sorted_providers = sorted(providers, key=lambda provider: provider["display_name"].lower())
     lines = [
-        *providers_header(len(sorted_providers)),
-        *providers_table(sorted_providers),
+        *providers_header(len(sorted_providers), len(unrouted)),
+        *providers_table(sorted_providers, unrouted),
         *usage_section(),
         *custom_provider_section(),
         *a2agent_section(),
-        *models_dev_section(unsupported),
+        *models_dev_section(registry["unsupported_catalog_providers"]),
         *provider_registry_section(),
     ]
 
@@ -242,10 +280,10 @@ def main() -> int:
         return 1
 
     registry = load_registry(SCHEMA_PATH)
-    providers = list(registry["providers"])
+    providers = registry["providers"]
     logger.info("Loaded %d providers from %s", len(providers), SCHEMA_PATH.name)
 
-    content = generate_markdown(providers, registry["unsupported_catalog_providers"])
+    content = generate_markdown(registry)
 
     if args.dry_run:
         print(content)

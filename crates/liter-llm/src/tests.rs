@@ -1348,12 +1348,6 @@ mod provider_tests {
     fn detect_litellm_sourced_providers() {
         let cases = [
             (
-                "cognition/swe-1.6",
-                "cognition",
-                "https://api.cognition.ai/v1",
-                "COGNITION_API_KEY",
-            ),
-            (
                 "cortecs/some-model",
                 "cortecs",
                 "https://api.cortecs.ai/v1",
