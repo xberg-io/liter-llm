@@ -5,7 +5,7 @@ version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
 outputs_pinned = true
-tree = 'sha256:4e1baad886448c545434145c841fada0b80ebb373147ddfb7c4b528242a0823d'
+tree = 'sha256:2237269ac8732ab8c1319079bbea4c70459b66c1195f3ce0d0685f0158a354bb'
 
 [[item]]
 kind = 'command'
@@ -23,7 +23,7 @@ digest = 'sha256:2bfa1ec2a0fc33c2b3890f5ab8d2b4a94a9ca44b0391ce891f6d992edfdd26a
 kind = 'skill'
 id = 'liter-llm'
 path = 'skills/liter-llm'
-digest = 'sha256:204064cf8289f077e011b10547c044c7692c09cee16e1bc071c9eec033c362d2'
+digest = 'sha256:328ba9742820dd998f530df1f6d6fb43d606496d1bfee9ca7bf8d1e68620a7cc'
 
 [[item]]
 kind = 'skill'
@@ -41,7 +41,7 @@ digest = 'sha256:8f8b17029cf91e8877105c4177886d12d5cbea8ef3f499f2c8cbf23b6d364dd
 kind = 'skill'
 id = 'liter-llm-running-the-proxy'
 path = 'skills/liter-llm-running-the-proxy'
-digest = 'sha256:c4cd9a29af369e398fd492feb4d6ac175193a8d66fc5584da524edc93421f4cb'
+digest = 'sha256:e550ba4c59b44e4902aeae8332199ad6774226abf498e3a35f331587b136c347'
 
 [[item]]
 kind = 'skill'
@@ -59,4 +59,4 @@ digest = 'sha256:3875699340d28a0b4ce2ebbfc5ca496f78999bbfa94300aa68b0a68a7c52113
 kind = 'skill'
 id = 'liter-llm-using-the-mcp-server'
 path = 'skills/liter-llm-using-the-mcp-server'
-digest = 'sha256:44266da0cb8d5ac9fabe09e6284cb827b56003039bf603b98b8961129e998854'
+digest = 'sha256:585ad0ea72559b0d93f23ac80eee333b8b35f00ef86b8d07adef05ec7b034f58'
