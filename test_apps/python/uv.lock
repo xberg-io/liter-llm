@@ -22,14 +22,14 @@ wheels = [
 
 [[package]]
 name = "liter-llm"
-version = "3.2.1"
+version = "3.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7c/3f/46278948d39661be184f3837d6ea8bb95ac9f5bbc09cb9fff1266b2da831/liter_llm-3.2.1.tar.gz", hash = "sha256:0d9d6036615f8dd1728c07ec8d6109a16ea35e03aa8f74ce45adfaba2e7a7026", size = 143981, upload-time = "2026-12-28T00:18:39.48Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/27/c1/80ac342a1a7b6dd3dd15d6b656770420907f25fed954e3d93ae230180235/liter_llm-3.3.0.tar.gz", hash = "sha256:830469ac3dc425e35212df94c362b987e5ebce46c7a017a54617207c8589223a", size = 144096, upload-time = "2026-12-29T00:16:41.848Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e2/20/47be7fb26602b5beedbf0d6d81b9b4908c24fb86ce2cc1d84578b6b07141/liter_llm-3.2.1-cp311-abi3-macosx_15_0_arm64.whl", hash = "sha256:b1d1f86cfa3344f6639790f5bb187df92722d6ef7932060792d7ce2ad9f416de", size = 10720097, upload-time = "2026-12-28T00:18:29.045Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/7d/1eae5de83e8abc9e40fc8a8fa6b513928ded3fd9dfe9150463e5193b8cb8/liter_llm-3.2.1-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:16bebdcea54ea1792eb29861e0248224899fc9288a55d0d9694e09bfdd79baba", size = 12915146, upload-time = "2026-12-28T00:18:31.826Z" },
-    { url = "https://files.pythonhosted.org/packages/70/9f/5ec1bd5f1e30fe62f1d78e41bc41399cf782709f2e00dbf1cdb12688c4bd/liter_llm-3.2.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7b02ac49bb32de7f3dcb20c5accc08c0c4145b73be34db62a7ce6f4bd1a6d955", size = 13600345, upload-time = "2026-12-28T00:18:34.604Z" },
-    { url = "https://files.pythonhosted.org/packages/89/76/81665a6541aee97622f4d7acd1b0a5ea3c18784bf74de813d061a1c62de3/liter_llm-3.2.1-cp311-abi3-win_amd64.whl", hash = "sha256:be4466d922d71e3b5e4db6deb9275ca6babd5b6daf41fe92bf01eac27c79a4a6", size = 13620645, upload-time = "2026-12-28T00:18:37.441Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/f8/21bad200e1c0d059898d52ea0849ca816dac8970bdfc439d4661a2569273/liter_llm-3.3.0-cp311-abi3-macosx_15_0_arm64.whl", hash = "sha256:153f6fc9487de9783e347a902da3a33938ed3b09368b57ab8e59838ace701d0c", size = 10739533, upload-time = "2026-12-29T00:16:34.157Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/9c/9026d86f36a048680800d054f54df8496261566dc8505bf8aaa80d440bbf/liter_llm-3.3.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:8a60a6e53f09610bca4a62c43e5f09b34b7271b83d500319c65a30445b0ad6a0", size = 12928364, upload-time = "2026-12-29T00:16:36.183Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/04/32436cd7ad391ffb6a39346b0ef68263e2a63f024c5afcd0bd4e3175839a/liter_llm-3.3.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9564491632eb00a8381f5e8a18f110d7e806a879acb355ddc2e8e149da5a5502", size = 13621625, upload-time = "2026-12-29T00:16:38.036Z" },
+    { url = "https://files.pythonhosted.org/packages/68/65/62dd8810a6c43c069f496ca69905e2973e7984c4db0e8710f299ebd3de8a/liter_llm-3.3.0-cp311-abi3-win_amd64.whl", hash = "sha256:50e8978c801d0b5b6642ed1dd9ed1650646ac4674a38d1e6461cffc3e6933f0e", size = 13641160, upload-time = "2026-12-29T00:16:40.065Z" },
 ]
 
 [[package]]
@@ -45,7 +45,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "liter-llm", specifier = "==3.2.1" },
+    { name = "liter-llm", specifier = "==3.3.0" },
     { name = "pytest", specifier = ">=7.4" },
     { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "pytest-timeout", specifier = ">=2.1" },

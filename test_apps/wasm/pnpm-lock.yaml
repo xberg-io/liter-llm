@@ -189,8 +189,8 @@ importers:
         specifier: ^26.0.0
         version: 26.6.12
       '@xberg-io/liter-llm-wasm':
-        specifier: 3.2.1
-        version: 3.2.1
+        specifier: 3.3.0
+        version: 3.3.0
       rollup:
         specifier: ^5.2.0
         version: 5.2.0
@@ -486,8 +486,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@xberg-io/liter-llm-wasm@3.2.1':
-    resolution: {integrity: sha512-Uqiv0de54rePz69sFrPS5CzL3gZGDO4WmvVg2ax+QrN/W9JD/VqRzCF7YY5k6k/86OrR/7eGv3IZnbPgwnY2Uw==}
+  '@xberg-io/liter-llm-wasm@3.3.0':
+    resolution: {integrity: sha512-5l41pXIFYbn2PdH3Yntl4P220m0Phb3z3XTo94EmCLjIKkDxYSbsnUC+ZQSTUWgRR/MykzfZL4svzxx3v4RUeg==}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -916,7 +916,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@xberg-io/liter-llm-wasm@3.2.1': {}
+  '@xberg-io/liter-llm-wasm@3.3.0': {}
 
   assertion-error@2.0.1: {}
 
