@@ -14,6 +14,10 @@
   "private": false,
   "description": "Universal LLM API client with Rust-powered polyglot bindings.",
   "license": "MIT",
+  "homepage": "https://docs.liter-llm.xberg.io",
+  "bugs": {
+    "url": "https://github.com/xberg-io/liter-llm/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/xberg-io/liter-llm",

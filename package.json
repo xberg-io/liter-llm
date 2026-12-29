@@ -1,6 +1,7 @@
 {
   "version": "3.3.1",
   "private": true,
+  "license": "MIT",
   "workspaces": [
     "crates/liter-llm-node",
     "crates/liter-llm-wasm",

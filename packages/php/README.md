@@ -213,7 +213,7 @@ To use the MCP server inside a coding agent, install the **liter-llm plugin** fr
 
 - **[Documentation](https://docs.liter-llm.xberg.io)** -- Full docs and API reference
 - **[GitHub Repository](https://github.com/xberg-io/liter-llm)** -- Source, issues, and discussions
-- **[Provider Registry](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json)** -- 174 supported providers
+- **[Provider Registry](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json)** -- 380+ supported providers
 
 ## Part of Xberg.io
 

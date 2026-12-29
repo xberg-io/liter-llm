@@ -28,7 +28,8 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
 ]
-urls.Homepage = "https://github.com/xberg-io/liter-llm"
+urls.Documentation = "https://docs.liter-llm.xberg.io"
+urls.Homepage = "https://docs.liter-llm.xberg.io"
 urls.Issues = "https://github.com/xberg-io/liter-llm/issues"
 urls.Repository = "https://github.com/xberg-io/liter-llm.git"
 scripts.liter-llm = "liter_llm_cli.cli:main"

@@ -4,6 +4,10 @@
   "mcpName": "io.github.xberg-io/liter-llm",
   "description": "CLI proxy for liter-llm — runs the native liter-llm binary shipped in a per-platform package, downloading it from GitHub releases only as a fallback.",
   "license": "MIT",
+  "homepage": "https://docs.liter-llm.xberg.io",
+  "bugs": {
+    "url": "https://github.com/xberg-io/liter-llm/issues"
+  },
   "author": {
     "name": "Na'aman Hirschfeld",
     "email": "naaman@xberg.io"

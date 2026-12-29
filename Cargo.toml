@@ -51,6 +51,7 @@ repository = "https://github.com/xberg-io/liter-llm"
 homepage = "https://xberg.io"
 authors = ["Na'aman Hirschfeld <naaman@xberg.io>", "Tobias Perlstein <tobias@xberg.io>"]
 keywords = ["llm", "openai", "api-client", "ai", "xberg"]
+documentation = "https://docs.liter-llm.xberg.io"
 
 [workspace.dependencies]
 ahash = "0.8"
