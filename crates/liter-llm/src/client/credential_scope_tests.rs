@@ -24,6 +24,7 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("ANTHROPIC_API_KEY", "anthropic-env"),
     ("GEMINI_API_KEY", "gemini-env"),
     ("DEEPSEEK_API_KEY", "deepseek-env"),
+    ("GREENPT_API_KEY", "greenpt-env"),
     ("COHERE_API_KEY", "cohere-env"),
     ("MISTRAL_API_KEY", "mistral-env"),
     ("VERTEXAI_PROJECT", "test-project"),
@@ -312,6 +313,24 @@ async fn a_bare_or_prefixed_model_gets_the_key_of_the_provider_it_reaches() {
             "deepseek-chat",
             "api.deepseek.com",
             ("authorization", "Bearer deepseek-env"),
+        ),
+        (
+            Call::Chat,
+            "greenpt/deepseek-v4.1-flash-1214",
+            "https://api.greenpt.ai/v1/chat/completions",
+            ("authorization", "Bearer greenpt-env"),
+        ),
+        (
+            Call::Stream,
+            "greenpt/glm-5.4",
+            "https://api.greenpt.ai/v1/chat/completions",
+            ("authorization", "Bearer greenpt-env"),
+        ),
+        (
+            Call::Embed,
+            "greenpt/qwen3-embedding-8b",
+            "https://api.greenpt.ai/v1/embeddings",
+            ("authorization", "Bearer greenpt-env"),
         ),
         // ~keep Bare `rerank-` is Cohere's v1 registry entry, `cohere/` its native v2 provider.
         (

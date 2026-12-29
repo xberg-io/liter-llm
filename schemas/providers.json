@@ -2827,7 +2827,7 @@
         "type": "bearer",
         "env_var": "GREENPT_API_KEY"
       },
-      "endpoints": ["chat"],
+      "endpoints": ["chat", "embedding"],
       "model_prefixes": ["greenpt/"],
       "from_catalog": true,
       "capabilities": {

@@ -141,7 +141,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Google PSE | `google_pse/` | -- | -- | -- | -- | -- | -- |
 | GradientAI | `gradient_ai/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | GraphN | `graphn/` | -- | :white_check_mark: | -- | -- | -- | -- |
-| GreenPT | `greenpt/` | -- | :white_check_mark: | -- | -- | -- | -- |
+| GreenPT | `greenpt/` | -- | :white_check_mark: | :white_check_mark: | -- | -- | -- |
 | Groq AI | `groq/` | -- | :white_check_mark: | -- | -- | :white_check_mark: | -- |
 | Helicone | `helicone/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Heroku | `heroku/` | required | :white_check_mark: | -- | -- | -- | -- |
