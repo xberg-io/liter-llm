@@ -1,6 +1,7 @@
 [package]
 include = [
     "/Cargo.toml",
+    "/LICENSE",
     "/Cargo.lock",
     "/src/**",
 ]
@@ -12,6 +13,9 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "CLI for liter-llm — start an OpenAI-compatible proxy server or MCP tool server."
+documentation.workspace = true
+readme = "../../README.md"
+categories = ["command-line-utilities", "web-programming::http-server"]
 keywords = ["llm", "proxy", "cli", "openai", "xberg"]
 
 # ~keep cargo-binstall support: release assets embed the version and use a `liter-llm-`

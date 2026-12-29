@@ -14,6 +14,11 @@
   "name": "xberg-io/liter-llm",
   "description": "Universal LLM API client with Rust-powered polyglot bindings.",
   "license": "MIT",
+  "homepage": "https://docs.liter-llm.xberg.io",
+  "support": {
+    "issues": "https://github.com/xberg-io/liter-llm/issues",
+    "source": "https://github.com/xberg-io/liter-llm"
+  },
   "type": "php-ext",
   "require": {
     "php": ">=8.3"

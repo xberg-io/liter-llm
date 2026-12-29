@@ -1,6 +1,8 @@
 [package]
 include = [
     "/Cargo.toml",
+    "/ATTRIBUTIONS.md",
+    "/LICENSE",
     "/Cargo.lock",
     "/src/**",
     "/README.md",
@@ -30,6 +32,7 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "Universal LLM API client — 382 providers, streaming, tool calling. Rust-powered, type-safe, compiled."
+documentation.workspace = true
 readme = "README.md"
 keywords = ["llm", "openai", "api-client", "ai", "xberg"]
 categories = ["api-bindings", "web-programming::http-client"]

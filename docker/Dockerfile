@@ -25,7 +25,10 @@ ENV RUST_LOG=info
 EXPOSE 4000
 
 LABEL org.opencontainers.image.source="https://github.com/xberg-io/liter-llm"
-LABEL org.opencontainers.image.description="LiterLLM — OpenAI-compatible LLM proxy and MCP server with 382 providers"
+LABEL org.opencontainers.image.title="liter-llm"
+LABEL org.opencontainers.image.description="LiterLLM — OpenAI-compatible LLM proxy and MCP server with 380+ providers"
+LABEL org.opencontainers.image.url="https://docs.liter-llm.xberg.io"
+LABEL org.opencontainers.image.documentation="https://docs.liter-llm.xberg.io"
 LABEL org.opencontainers.image.licenses="MIT"
 
 ENTRYPOINT ["liter-llm"]

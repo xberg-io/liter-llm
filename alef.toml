@@ -529,6 +529,7 @@ features = ["native-http", "full"]
 untagged_union_text_types = ["AssistantContent"]
 
 [crates.python]
+readme = "README.md"
 # ~keep Native LlmClient requires Send + Sync; Python async calls may drop clients off-thread.
 send_sync_types = ["DefaultClient"]
 module_name = "_internal_bindings"
@@ -2563,7 +2564,8 @@ search = '"version": "[^"]*"'
 replace = '"version": "{version}"'
 
 [crates.package_metadata]
-homepage = "https://github.com/xberg-io/liter-llm"
+homepage = "https://docs.liter-llm.xberg.io"
+documentation = "https://docs.liter-llm.xberg.io"
 issues = "https://github.com/xberg-io/liter-llm/issues"
 
 [crates.scaffold]
