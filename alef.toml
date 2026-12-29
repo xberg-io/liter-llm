@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "1.3.1"
+alef_version = "1.5.0"
 languages = [
   "python",
   "node",
@@ -955,6 +955,7 @@ e2e = [
   "cd e2e/python && uv run --no-sync pytest ../../scripts/tests/test_python_content_accessors.py -q",
   "cd e2e/python && uv run --no-sync pytest ../../scripts/tests/test_python_stub_matches_reply.py -q",
   "cd e2e/python && uv run --no-sync pytest ../../scripts/tests/test_python_blocked_networks.py -q",
+  "cd e2e/python && uv run --no-sync pytest ../../scripts/tests/test_python_stream_cancel.py -q",
 ]
 
 [crates.test.node]
@@ -2465,7 +2466,7 @@ name = "liter_llm_ffi"
 name = "LiterLlm"
 
 [crates.e2e.registry.packages.zig]
-version = "3.3.0"
+version = "3.3.1"
 
 [crates.e2e.registry.packages.homebrew]
 tap = "xberg-io/homebrew-tap"

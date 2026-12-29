@@ -13,6 +13,7 @@ on:
       - scripts/tests/test_python_content_accessors.py
       - scripts/tests/test_python_stub_matches_reply.py
       - scripts/tests/test_python_blocked_networks.py
+      - scripts/tests/test_python_stream_cancel.py
       - schemas/**
       - Cargo.toml
       - Cargo.lock

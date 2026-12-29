@@ -10,6 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-29
+
+### Changed
+
+- Updated the Rust dependencies and regenerated the bindings with alef 1.5.0.
+- Python: the type stubs declare data attributes as read-only properties, which is how the classes already behaved.
+
+### Fixed
+
+- Python: cancelling a `chat_stream` that is still waiting for the response headers closes its request
+  ([#685](https://github.com/xberg-io/liter-llm/issues/685)).
+- Go: `Free` on a nil handle does nothing instead of panicking, and `cmd/setup` checks and locks the cached native
+  library before it uses it.
+
 ## [3.3.0] - 2026-12-28
 
 ### Breaking changes

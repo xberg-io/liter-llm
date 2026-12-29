@@ -1,4 +1,6 @@
 # Brewfile — managed by alef. DO NOT EDIT.
-# alef:hash:3aa3acc907de377679f4c3d51c0ed25c9a49aa9a7634b3d413d87caac47d8cc3
+# alef:hash:ccf0897a05ef056d96d3fc7ab01352cb17fd73acefca9bd04fb1e0aa3bd2bf15
+# frozen_string_literal: true
+
 tap 'xberg-io/homebrew-tap'
 brew 'xberg-io/homebrew-tap/liter-llm'
