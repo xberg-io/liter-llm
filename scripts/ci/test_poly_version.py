@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def mise_pin() -> str:
     with (ROOT / "mise.toml").open("rb") as config:
-        return tomllib.load(config)["tools"]["github:Goldziher/poly"]
+        return tomllib.load(config)["tools"]["github:polylint/polylint"]
 
 
 def test_poly_version_is_the_mise_pin_as_a_release_tag() -> None:
@@ -25,7 +25,7 @@ def test_poly_version_is_the_mise_pin_as_a_release_tag() -> None:
 
 def test_missing_pin_fails(tmp_path: Path) -> None:
     (tmp_path / "mise.toml").write_text('[tools]\nnode = "26.12.1"\n')
-    with pytest.raises(ValueError, match=r"pins no github:Goldziher/poly"):
+    with pytest.raises(ValueError, match=r"pins no github:polylint/polylint"):
         poly_version.poly_version(tmp_path / "mise.toml")
 
 
@@ -64,7 +64,7 @@ def test_resolve_step_fails_without_a_pin(tmp_path: Path) -> None:
 
 
 def test_resolve_step_writes_the_pin(tmp_path: Path) -> None:
-    result = run_resolve_step(tmp_path, '[tools]\n"github:Goldziher/poly" = "0.32.5"\n')
+    result = run_resolve_step(tmp_path, '[tools]\n"github:polylint/polylint" = "0.32.5"\n')
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "github_output").read_text() == "version=v0.32.5\n"
 
@@ -74,7 +74,7 @@ def test_resolve_step_writes_the_pin(tmp_path: Path) -> None:
     ['"latest"', '"0.32"', '{ version = "0.32.5" }', '"v0.32.5-rc.1 junk"'],
 )
 def test_cli_rejects_a_pin_that_is_not_a_release_version(tmp_path: Path, pin: str) -> None:
-    (tmp_path / "mise.toml").write_text(f'[tools]\n"github:Goldziher/poly" = {pin}\n')
+    (tmp_path / "mise.toml").write_text(f'[tools]\n"github:polylint/polylint" = {pin}\n')
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/ci/poly_version.py"), str(tmp_path / "mise.toml")],
         capture_output=True,
@@ -95,4 +95,4 @@ def test_cli_exits_1_without_a_pin(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 1
-    assert "pins no github:Goldziher/poly" in result.stderr
+    assert "pins no github:polylint/polylint" in result.stderr

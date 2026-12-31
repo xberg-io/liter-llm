@@ -5,7 +5,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-TOOL = "github:Goldziher/poly"
+TOOL = "github:polylint/polylint"
 # ~keep A release tag: `latest`, a partial version or a table pin would install an unpinned poly.
 RELEASE = re.compile(r"v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?")
 
