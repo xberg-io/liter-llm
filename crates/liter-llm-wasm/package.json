@@ -11,6 +11,12 @@
   ],
   "name": "@xberg-io/liter-llm-wasm",
   "version": "3.3.1",
+  "keywords": [
+    "anthropic",
+    "api-client",
+    "llm",
+    "openai"
+  ],
   "private": false,
   "description": "Universal LLM API client with Rust-powered polyglot bindings.",
   "license": "MIT",
@@ -28,6 +34,7 @@
   },
   "type": "module",
   "files": [
+    "ATTRIBUTIONS.md",
     "pkg",
     "*.wasm",
     "*.d.ts",

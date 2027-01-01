@@ -7,7 +7,6 @@ minimumReleaseAgeExclude:
   - '@rollup/rollup-android-arm-eabi@4.63.5 || 5.2.1'
   - '@rollup/rollup-android-arm64@4.63.5 || 5.2.1'
   - '@rollup/rollup-darwin-arm64@4.63.5 || 5.2.1'
-  - '@rollup/rollup-darwin-x64@4.63.5 || 5.2.1'
   - '@rollup/rollup-freebsd-arm64@4.63.5 || 5.2.1'
   - '@rollup/rollup-freebsd-x64@4.63.5 || 5.2.1'
   - '@rollup/rollup-linux-arm-gnueabihf@4.63.5 || 5.2.1'

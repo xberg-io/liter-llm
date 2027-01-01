@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "1.5.0"
+alef_version = "1.6.0"
 languages = [
   "python",
   "node",
@@ -49,6 +49,13 @@ user_owned = [
   "test_apps/elixir/mix.exs",
   "test_apps/go/go.mod",
   "test_apps/homebrew/README.md",
+  # ~keep The Maven and Gradle wrapper scripts come from `mvn wrapper:wrapper` and `gradle wrapper`.
+  "e2e/java/mvnw",
+  "e2e/java/mvnw.cmd",
+  "test_apps/java/mvnw",
+  "test_apps/java/mvnw.cmd",
+  "test_apps/kotlin_android/gradlew",
+  "test_apps/kotlin_android/gradlew.bat",
   "test_apps/java/pom.xml",
   "test_apps/kotlin_android/build.gradle.kts",
   "test_apps/kotlin_android/gradle/wrapper/gradle-wrapper.properties",
@@ -58,10 +65,6 @@ user_owned = [
   "test_apps/zig/build.zig",
   "test_apps/zig/build.zig.zon",
 ]
-
-# ~keep Intel macOS is dropped: the last x86_64 macOS ONNX Runtime is 1.23.2.
-[workspace.targets]
-mac_intel = false
 
 [workspace.docs]
 reference_output = "docs-site/src/content/docs/reference"

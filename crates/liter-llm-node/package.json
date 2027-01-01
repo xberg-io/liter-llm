@@ -43,6 +43,7 @@
     }
   },
   "files": [
+    "ATTRIBUTIONS.md",
     "index.js",
     "binding.cjs",
     "index.mjs",

@@ -322,10 +322,8 @@ Future<RefreshOutcome> refreshCatalog({required CatalogRefreshConfig config}) =>
 /// HuggingFace Hub (e.g. a network failure on first use),
 /// `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
 /// `LiterLlmError.BadRequest` if the text cannot be tokenized.
-Future<PlatformInt64> countTokens({
-  required String model,
-  required String text,
-}) => RustLib.instance.api.crateCountTokens(model: model, text: text);
+Future<BigInt> countTokens({required String model, required String text}) =>
+    RustLib.instance.api.crateCountTokens(model: model, text: text);
 
 /// Count tokens for a full `ChatCompletionRequest`.
 ///
@@ -339,7 +337,7 @@ Future<PlatformInt64> countTokens({
 /// Returns `LiterLlmError.Network` if the tokenizer cannot be loaded,
 /// `LiterLlmError.InternalError` if a tokenizer cache lock is poisoned, or
 /// `LiterLlmError.BadRequest` if tokenization fails for any message.
-Future<PlatformInt64> countRequestTokens({
+Future<BigInt> countRequestTokens({
   required String model,
   required ChatCompletionRequest req,
 }) => RustLib.instance.api.crateCountRequestTokens(model: model, req: req);
@@ -368,9 +366,9 @@ Future<void> recordCostUsd({
 /// and emits a `tracing.warn!` with context.
 Future<void> checkBound({
   required String context,
-  required PlatformInt64 currentLen,
-  required PlatformInt64 incoming,
-  required PlatformInt64 limit,
+  required BigInt currentLen,
+  required BigInt incoming,
+  required BigInt limit,
 }) => RustLib.instance.api.crateCheckBound(
   context: context,
   currentLen: currentLen,
@@ -1013,13 +1011,13 @@ class AssistantMessage {
   int get hashCode =>
       content.hashCode ^
       name.hashCode ^
-      toolCalls.hashCode ^
+      _alefValueHash(toolCalls) ^
       refusal.hashCode ^
       reasoningContent.hashCode ^
-      thinkingBlocks.hashCode ^
-      thoughtSignatures.hashCode ^
-      serverToolBlocks.hashCode ^
-      citations.hashCode;
+      _alefValueHash(thinkingBlocks) ^
+      _alefValueHash(thoughtSignatures) ^
+      _alefValueHash(serverToolBlocks) ^
+      _alefValueHash(citations);
 
   @override
   bool operator ==(Object other) =>
@@ -1028,13 +1026,13 @@ class AssistantMessage {
           runtimeType == other.runtimeType &&
           content == other.content &&
           name == other.name &&
-          toolCalls == other.toolCalls &&
+          _alefValueEquals(toolCalls, other.toolCalls) &&
           refusal == other.refusal &&
           reasoningContent == other.reasoningContent &&
-          thinkingBlocks == other.thinkingBlocks &&
-          thoughtSignatures == other.thoughtSignatures &&
-          serverToolBlocks == other.serverToolBlocks &&
-          citations == other.citations;
+          _alefValueEquals(thinkingBlocks, other.thinkingBlocks) &&
+          _alefValueEquals(thoughtSignatures, other.thoughtSignatures) &&
+          _alefValueEquals(serverToolBlocks, other.serverToolBlocks) &&
+          _alefValueEquals(citations, other.citations);
 }
 
 @freezed
@@ -1194,7 +1192,7 @@ class BatchListResponse {
   @override
   int get hashCode =>
       object.hashCode ^
-      data.hashCode ^
+      _alefValueHash(data) ^
       hasMore.hashCode ^
       firstId.hashCode ^
       lastId.hashCode;
@@ -1205,7 +1203,7 @@ class BatchListResponse {
       other is BatchListResponse &&
           runtimeType == other.runtimeType &&
           object == other.object &&
-          data == other.data &&
+          _alefValueEquals(data, other.data) &&
           hasMore == other.hasMore &&
           firstId == other.firstId &&
           lastId == other.lastId;
@@ -1445,7 +1443,7 @@ class BudgetConfig {
 
   @override
   int get hashCode =>
-      globalLimit.hashCode ^ modelLimits.hashCode ^ enforcement.hashCode;
+      globalLimit.hashCode ^ _alefValueHash(modelLimits) ^ enforcement.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1453,7 +1451,7 @@ class BudgetConfig {
       other is BudgetConfig &&
           runtimeType == other.runtimeType &&
           globalLimit == other.globalLimit &&
-          modelLimits == other.modelLimits &&
+          _alefValueEquals(modelLimits, other.modelLimits) &&
           enforcement == other.enforcement;
 }
 
@@ -1477,7 +1475,7 @@ sealed class CacheBackend with _$CacheBackend {
 /// Configuration for the response cache.
 class CacheConfig {
   /// Maximum number of cached entries.
-  final PlatformInt64 maxEntries;
+  final BigInt maxEntries;
 
   /// Time-to-live for each cached entry.
   final PlatformInt64 ttl;
@@ -1850,7 +1848,7 @@ class ChatCompletionChunk {
       object.hashCode ^
       created.hashCode ^
       model.hashCode ^
-      choices.hashCode ^
+      _alefValueHash(choices) ^
       usage.hashCode ^
       systemFingerprint.hashCode ^
       serviceTier.hashCode;
@@ -1864,7 +1862,7 @@ class ChatCompletionChunk {
           object == other.object &&
           created == other.created &&
           model == other.model &&
-          choices == other.choices &&
+          _alefValueEquals(choices, other.choices) &&
           usage == other.usage &&
           systemFingerprint == other.systemFingerprint &&
           serviceTier == other.serviceTier;
@@ -2031,7 +2029,7 @@ class ChatCompletionRequest {
   @override
   int get hashCode =>
       model.hashCode ^
-      messages.hashCode ^
+      _alefValueHash(messages) ^
       temperature.hashCode ^
       topP.hashCode ^
       n.hashCode ^
@@ -2040,22 +2038,22 @@ class ChatCompletionRequest {
       maxTokens.hashCode ^
       presencePenalty.hashCode ^
       frequencyPenalty.hashCode ^
-      logitBias.hashCode ^
+      _alefValueHash(logitBias) ^
       user.hashCode ^
-      tools.hashCode ^
+      _alefValueHash(tools) ^
       toolChoice.hashCode ^
       parallelToolCalls.hashCode ^
       responseFormat.hashCode ^
       streamOptions.hashCode ^
       seed.hashCode ^
       reasoningEffort.hashCode ^
-      modalities.hashCode ^
+      _alefValueHash(modalities) ^
       logprobs.hashCode ^
       topLogprobs.hashCode ^
       maxCompletionTokens.hashCode ^
       serviceTier.hashCode ^
       store.hashCode ^
-      metadata.hashCode ^
+      _alefValueHash(metadata) ^
       prediction.hashCode ^
       audio.hashCode ^
       webSearchOptions.hashCode ^
@@ -2067,7 +2065,7 @@ class ChatCompletionRequest {
       other is ChatCompletionRequest &&
           runtimeType == other.runtimeType &&
           model == other.model &&
-          messages == other.messages &&
+          _alefValueEquals(messages, other.messages) &&
           temperature == other.temperature &&
           topP == other.topP &&
           n == other.n &&
@@ -2076,22 +2074,22 @@ class ChatCompletionRequest {
           maxTokens == other.maxTokens &&
           presencePenalty == other.presencePenalty &&
           frequencyPenalty == other.frequencyPenalty &&
-          logitBias == other.logitBias &&
+          _alefValueEquals(logitBias, other.logitBias) &&
           user == other.user &&
-          tools == other.tools &&
+          _alefValueEquals(tools, other.tools) &&
           toolChoice == other.toolChoice &&
           parallelToolCalls == other.parallelToolCalls &&
           responseFormat == other.responseFormat &&
           streamOptions == other.streamOptions &&
           seed == other.seed &&
           reasoningEffort == other.reasoningEffort &&
-          modalities == other.modalities &&
+          _alefValueEquals(modalities, other.modalities) &&
           logprobs == other.logprobs &&
           topLogprobs == other.topLogprobs &&
           maxCompletionTokens == other.maxCompletionTokens &&
           serviceTier == other.serviceTier &&
           store == other.store &&
-          metadata == other.metadata &&
+          _alefValueEquals(metadata, other.metadata) &&
           prediction == other.prediction &&
           audio == other.audio &&
           webSearchOptions == other.webSearchOptions &&
@@ -2145,7 +2143,7 @@ class ChatCompletionResponse {
       object.hashCode ^
       created.hashCode ^
       model.hashCode ^
-      choices.hashCode ^
+      _alefValueHash(choices) ^
       usage.hashCode ^
       systemFingerprint.hashCode ^
       serviceTier.hashCode;
@@ -2159,7 +2157,7 @@ class ChatCompletionResponse {
           object == other.object &&
           created == other.created &&
           model == other.model &&
-          choices == other.choices &&
+          _alefValueEquals(choices, other.choices) &&
           usage == other.usage &&
           systemFingerprint == other.systemFingerprint &&
           serviceTier == other.serviceTier;
@@ -2182,7 +2180,9 @@ class ChatCompletionTool {
 
   @override
   int get hashCode =>
-      toolType.hashCode ^ function.hashCode ^ alefCarriedCacheControl.hashCode;
+      toolType.hashCode ^
+      function.hashCode ^
+      _alefValueHash(alefCarriedCacheControl);
 
   @override
   bool operator ==(Object other) =>
@@ -2191,7 +2191,10 @@ class ChatCompletionTool {
           runtimeType == other.runtimeType &&
           toolType == other.toolType &&
           function == other.function &&
-          alefCarriedCacheControl == other.alefCarriedCacheControl;
+          _alefValueEquals(
+            alefCarriedCacheControl,
+            other.alefCarriedCacheControl,
+          );
 }
 
 /// A single completion choice.
@@ -2332,7 +2335,7 @@ class ClientOptions {
       maxRetries.hashCode ^
       maxResponseBytes.hashCode ^
       modelHint.hashCode ^
-      blockedNetworks.hashCode;
+      _alefValueHash(blockedNetworks);
 
   @override
   bool operator ==(Object other) =>
@@ -2346,7 +2349,7 @@ class ClientOptions {
           maxRetries == other.maxRetries &&
           maxResponseBytes == other.maxResponseBytes &&
           modelHint == other.modelHint &&
-          blockedNetworks == other.blockedNetworks;
+          _alefValueEquals(blockedNetworks, other.blockedNetworks);
 }
 
 /// Breakdown of tokens used in the completion portion of a request.
@@ -2627,7 +2630,7 @@ class CreateResponseRequest {
       model.hashCode ^
       input.hashCode ^
       instructions.hashCode ^
-      tools.hashCode ^
+      _alefValueHash(tools) ^
       temperature.hashCode ^
       maxOutputTokens.hashCode ^
       metadata.hashCode ^
@@ -2642,7 +2645,7 @@ class CreateResponseRequest {
           model == other.model &&
           input == other.input &&
           instructions == other.instructions &&
-          tools == other.tools &&
+          _alefValueEquals(tools, other.tools) &&
           temperature == other.temperature &&
           maxOutputTokens == other.maxOutputTokens &&
           metadata == other.metadata &&
@@ -2786,7 +2789,7 @@ class CustomProviderConfig {
       name.hashCode ^
       baseUrl.hashCode ^
       authHeader.hashCode ^
-      modelPrefixes.hashCode;
+      _alefValueHash(modelPrefixes);
 
   @override
   bool operator ==(Object other) =>
@@ -2796,7 +2799,7 @@ class CustomProviderConfig {
           name == other.name &&
           baseUrl == other.baseUrl &&
           authHeader == other.authHeader &&
-          modelPrefixes == other.modelPrefixes;
+          _alefValueEquals(modelPrefixes, other.modelPrefixes);
 }
 
 /// Result of decoding a `data:` URL — MIME type and the decoded byte payload.
@@ -2813,7 +2816,7 @@ class DecodedDataUrl {
   const DecodedDataUrl({required this.mime, required this.data});
 
   @override
-  int get hashCode => mime.hashCode ^ data.hashCode;
+  int get hashCode => mime.hashCode ^ _alefValueHash(data);
 
   @override
   bool operator ==(Object other) =>
@@ -2821,7 +2824,7 @@ class DecodedDataUrl {
       other is DecodedDataUrl &&
           runtimeType == other.runtimeType &&
           mime == other.mime &&
-          data == other.data;
+          _alefValueEquals(data, other.data);
 }
 
 /// Response from a delete operation.
@@ -2967,7 +2970,8 @@ class EmbeddingObject {
   });
 
   @override
-  int get hashCode => object.hashCode ^ embedding.hashCode ^ index.hashCode;
+  int get hashCode =>
+      object.hashCode ^ _alefValueHash(embedding) ^ index.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2975,7 +2979,7 @@ class EmbeddingObject {
       other is EmbeddingObject &&
           runtimeType == other.runtimeType &&
           object == other.object &&
-          embedding == other.embedding &&
+          _alefValueEquals(embedding, other.embedding) &&
           index == other.index;
 }
 
@@ -3055,7 +3059,7 @@ class EmbeddingResponse {
 
   @override
   int get hashCode =>
-      object.hashCode ^ data.hashCode ^ model.hashCode ^ usage.hashCode;
+      object.hashCode ^ _alefValueHash(data) ^ model.hashCode ^ usage.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -3063,7 +3067,7 @@ class EmbeddingResponse {
       other is EmbeddingResponse &&
           runtimeType == other.runtimeType &&
           object == other.object &&
-          data == other.data &&
+          _alefValueEquals(data, other.data) &&
           model == other.model &&
           usage == other.usage;
 }
@@ -3123,7 +3127,7 @@ class FileListResponse {
   });
 
   @override
-  int get hashCode => object.hashCode ^ data.hashCode ^ hasMore.hashCode;
+  int get hashCode => object.hashCode ^ _alefValueHash(data) ^ hasMore.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -3131,7 +3135,7 @@ class FileListResponse {
       other is FileListResponse &&
           runtimeType == other.runtimeType &&
           object == other.object &&
-          data == other.data &&
+          _alefValueEquals(data, other.data) &&
           hasMore == other.hasMore;
 }
 
@@ -3371,7 +3375,7 @@ class ImagesResponse {
   const ImagesResponse({required this.created, required this.data});
 
   @override
-  int get hashCode => created.hashCode ^ data.hashCode;
+  int get hashCode => created.hashCode ^ _alefValueHash(data);
 
   @override
   bool operator ==(Object other) =>
@@ -3379,13 +3383,13 @@ class ImagesResponse {
       other is ImagesResponse &&
           runtimeType == other.runtimeType &&
           created == other.created &&
-          data == other.data;
+          _alefValueEquals(data, other.data);
 }
 
 /// Configuration for the global per-client in-flight request limit.
 class InFlightLimitConfig {
   /// Maximum simultaneously outstanding provider requests. `None` means unlimited.
-  final PlatformInt64? maxInFlight;
+  final BigInt? maxInFlight;
 
   const InFlightLimitConfig({this.maxInFlight});
 
@@ -3599,7 +3603,7 @@ class LlmBudgetConfig {
 
   @override
   int get hashCode =>
-      globalLimit.hashCode ^ modelLimits.hashCode ^ enforcement.hashCode;
+      globalLimit.hashCode ^ _alefValueHash(modelLimits) ^ enforcement.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -3607,14 +3611,14 @@ class LlmBudgetConfig {
       other is LlmBudgetConfig &&
           runtimeType == other.runtimeType &&
           globalLimit == other.globalLimit &&
-          modelLimits == other.modelLimits &&
+          _alefValueEquals(modelLimits, other.modelLimits) &&
           enforcement == other.enforcement;
 }
 
 /// Response cache configuration.
 class LlmCacheConfig {
   /// Maximum number of cached entries.
-  final PlatformInt64? maxEntries;
+  final BigInt? maxEntries;
 
   /// Cache entry time-to-live, in seconds.
   final BigInt? ttlSeconds;
@@ -3637,7 +3641,7 @@ class LlmCacheConfig {
       maxEntries.hashCode ^
       ttlSeconds.hashCode ^
       backend.hashCode ^
-      backendConfig.hashCode;
+      _alefValueHash(backendConfig);
 
   @override
   bool operator ==(Object other) =>
@@ -3647,7 +3651,7 @@ class LlmCacheConfig {
           maxEntries == other.maxEntries &&
           ttlSeconds == other.ttlSeconds &&
           backend == other.backend &&
-          backendConfig == other.backendConfig;
+          _alefValueEquals(backendConfig, other.backendConfig);
 }
 
 /// Canonical configuration for an LLM client.
@@ -3785,12 +3789,12 @@ class LlmConfig {
       connectTimeoutSecs.hashCode ^
       maxRetries.hashCode ^
       maxResponseBytes.hashCode ^
-      blockedNetworks.hashCode ^
+      _alefValueHash(blockedNetworks) ^
       temperature.hashCode ^
       maxTokens.hashCode ^
       loadEnv.hashCode ^
-      headers.hashCode ^
-      providers.hashCode ^
+      _alefValueHash(headers) ^
+      _alefValueHash(providers) ^
       cache.hashCode ^
       budget.hashCode ^
       rateLimit.hashCode ^
@@ -3814,12 +3818,12 @@ class LlmConfig {
           connectTimeoutSecs == other.connectTimeoutSecs &&
           maxRetries == other.maxRetries &&
           maxResponseBytes == other.maxResponseBytes &&
-          blockedNetworks == other.blockedNetworks &&
+          _alefValueEquals(blockedNetworks, other.blockedNetworks) &&
           temperature == other.temperature &&
           maxTokens == other.maxTokens &&
           loadEnv == other.loadEnv &&
-          headers == other.headers &&
-          providers == other.providers &&
+          _alefValueEquals(headers, other.headers) &&
+          _alefValueEquals(providers, other.providers) &&
           cache == other.cache &&
           budget == other.budget &&
           rateLimit == other.rateLimit &&
@@ -3834,7 +3838,7 @@ class LlmConfig {
 /// Global per-client in-flight provider request limit.
 class LlmInFlightLimitConfig {
   /// Maximum simultaneously outstanding provider requests. `None` means unlimited.
-  final PlatformInt64? maxInFlight;
+  final BigInt? maxInFlight;
 
   const LlmInFlightLimitConfig({this.maxInFlight});
 
@@ -3875,7 +3879,7 @@ class LlmProviderConfig {
       name.hashCode ^
       baseUrl.hashCode ^
       authHeader.hashCode ^
-      modelPrefixes.hashCode;
+      _alefValueHash(modelPrefixes);
 
   @override
   bool operator ==(Object other) =>
@@ -3885,7 +3889,7 @@ class LlmProviderConfig {
           name == other.name &&
           baseUrl == other.baseUrl &&
           authHeader == other.authHeader &&
-          modelPrefixes == other.modelPrefixes;
+          _alefValueEquals(modelPrefixes, other.modelPrefixes);
 }
 
 /// Per-model rate limiting configuration.
@@ -4077,7 +4081,7 @@ class ModelInfo {
       supportsAudioInput.hashCode ^
       supportsAudioOutput.hashCode ^
       supportsPromptCaching.hashCode ^
-      tiers.hashCode;
+      _alefValueHash(tiers);
 
   @override
   bool operator ==(Object other) =>
@@ -4105,7 +4109,7 @@ class ModelInfo {
           supportsAudioInput == other.supportsAudioInput &&
           supportsAudioOutput == other.supportsAudioOutput &&
           supportsPromptCaching == other.supportsPromptCaching &&
-          tiers == other.tiers;
+          _alefValueEquals(tiers, other.tiers);
 }
 
 /// A model available from the API.
@@ -4228,7 +4232,7 @@ class ModelsListResponse {
   const ModelsListResponse({required this.object, required this.data});
 
   @override
-  int get hashCode => object.hashCode ^ data.hashCode;
+  int get hashCode => object.hashCode ^ _alefValueHash(data);
 
   @override
   bool operator ==(Object other) =>
@@ -4236,7 +4240,7 @@ class ModelsListResponse {
       other is ModelsListResponse &&
           runtimeType == other.runtimeType &&
           object == other.object &&
-          data == other.data;
+          _alefValueEquals(data, other.data);
 }
 
 /// Boolean flags for each moderation category.
@@ -4459,7 +4463,7 @@ class ModerationResponse {
   });
 
   @override
-  int get hashCode => id.hashCode ^ model.hashCode ^ results.hashCode;
+  int get hashCode => id.hashCode ^ model.hashCode ^ _alefValueHash(results);
 
   @override
   bool operator ==(Object other) =>
@@ -4468,7 +4472,7 @@ class ModerationResponse {
           runtimeType == other.runtimeType &&
           id == other.id &&
           model == other.model &&
-          results == other.results;
+          _alefValueEquals(results, other.results);
 }
 
 /// A single moderation classification result.
@@ -4569,7 +4573,7 @@ class OcrPage {
   int get hashCode =>
       index.hashCode ^
       markdown.hashCode ^
-      images.hashCode ^
+      _alefValueHash(images) ^
       dimensions.hashCode;
 
   @override
@@ -4579,7 +4583,7 @@ class OcrPage {
           runtimeType == other.runtimeType &&
           index == other.index &&
           markdown == other.markdown &&
-          images == other.images &&
+          _alefValueEquals(images, other.images) &&
           dimensions == other.dimensions;
 }
 
@@ -4613,7 +4617,7 @@ class OcrRequest {
   int get hashCode =>
       model.hashCode ^
       document.hashCode ^
-      pages.hashCode ^
+      _alefValueHash(pages) ^
       includeImageBase64.hashCode ^
       extraBody.hashCode;
 
@@ -4624,7 +4628,7 @@ class OcrRequest {
           runtimeType == other.runtimeType &&
           model == other.model &&
           document == other.document &&
-          pages == other.pages &&
+          _alefValueEquals(pages, other.pages) &&
           includeImageBase64 == other.includeImageBase64 &&
           extraBody == other.extraBody;
 }
@@ -4647,14 +4651,14 @@ class OcrResponse {
   });
 
   @override
-  int get hashCode => pages.hashCode ^ model.hashCode ^ usage.hashCode;
+  int get hashCode => _alefValueHash(pages) ^ model.hashCode ^ usage.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is OcrResponse &&
           runtimeType == other.runtimeType &&
-          pages == other.pages &&
+          _alefValueEquals(pages, other.pages) &&
           model == other.model &&
           usage == other.usage;
 }
@@ -4845,9 +4849,9 @@ class ProviderConfig {
       displayName.hashCode ^
       baseUrl.hashCode ^
       auth.hashCode ^
-      endpoints.hashCode ^
-      modelPrefixes.hashCode ^
-      paramMappings.hashCode;
+      _alefValueHash(endpoints) ^
+      _alefValueHash(modelPrefixes) ^
+      _alefValueHash(paramMappings);
 
   @override
   bool operator ==(Object other) =>
@@ -4858,9 +4862,9 @@ class ProviderConfig {
           displayName == other.displayName &&
           baseUrl == other.baseUrl &&
           auth == other.auth &&
-          endpoints == other.endpoints &&
-          modelPrefixes == other.modelPrefixes &&
-          paramMappings == other.paramMappings;
+          _alefValueEquals(endpoints, other.endpoints) &&
+          _alefValueEquals(modelPrefixes, other.modelPrefixes) &&
+          _alefValueEquals(paramMappings, other.paramMappings);
 }
 
 /// Configuration for per-model rate limits.
@@ -4964,7 +4968,7 @@ class RerankRequest {
   int get hashCode =>
       model.hashCode ^
       query.hashCode ^
-      documents.hashCode ^
+      _alefValueHash(documents) ^
       topN.hashCode ^
       returnDocuments.hashCode ^
       extraBody.hashCode;
@@ -4976,7 +4980,7 @@ class RerankRequest {
           runtimeType == other.runtimeType &&
           model == other.model &&
           query == other.query &&
-          documents == other.documents &&
+          _alefValueEquals(documents, other.documents) &&
           topN == other.topN &&
           returnDocuments == other.returnDocuments &&
           extraBody == other.extraBody;
@@ -4996,7 +5000,7 @@ class RerankResponse {
   const RerankResponse({this.id, required this.results, this.meta = null});
 
   @override
-  int get hashCode => id.hashCode ^ results.hashCode ^ meta.hashCode;
+  int get hashCode => id.hashCode ^ _alefValueHash(results) ^ meta.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -5004,7 +5008,7 @@ class RerankResponse {
       other is RerankResponse &&
           runtimeType == other.runtimeType &&
           id == other.id &&
-          results == other.results &&
+          _alefValueEquals(results, other.results) &&
           meta == other.meta;
 }
 
@@ -5117,7 +5121,7 @@ class ResponseObject {
       createdAt.hashCode ^
       model.hashCode ^
       status.hashCode ^
-      output.hashCode ^
+      _alefValueHash(output) ^
       usage.hashCode ^
       error.hashCode;
 
@@ -5131,7 +5135,7 @@ class ResponseObject {
           createdAt == other.createdAt &&
           model == other.model &&
           status == other.status &&
-          output == other.output &&
+          _alefValueEquals(output, other.output) &&
           usage == other.usage &&
           error == other.error;
 }
@@ -5246,7 +5250,7 @@ class SearchRequest {
       model.hashCode ^
       query.hashCode ^
       maxResults.hashCode ^
-      searchDomainFilter.hashCode ^
+      _alefValueHash(searchDomainFilter) ^
       country.hashCode ^
       extraBody.hashCode;
 
@@ -5258,7 +5262,7 @@ class SearchRequest {
           model == other.model &&
           query == other.query &&
           maxResults == other.maxResults &&
-          searchDomainFilter == other.searchDomainFilter &&
+          _alefValueEquals(searchDomainFilter, other.searchDomainFilter) &&
           country == other.country &&
           extraBody == other.extraBody;
 }
@@ -5274,14 +5278,14 @@ class SearchResponse {
   const SearchResponse({required this.results, required this.model});
 
   @override
-  int get hashCode => results.hashCode ^ model.hashCode;
+  int get hashCode => _alefValueHash(results) ^ model.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SearchResponse &&
           runtimeType == other.runtimeType &&
-          results == other.results &&
+          _alefValueEquals(results, other.results) &&
           model == other.model;
 }
 
@@ -5510,12 +5514,12 @@ class StreamDelta {
   int get hashCode =>
       role.hashCode ^
       content.hashCode ^
-      toolCalls.hashCode ^
+      _alefValueHash(toolCalls) ^
       refusal.hashCode ^
       reasoningContent.hashCode ^
-      thinkingBlocks.hashCode ^
-      serverToolBlocks.hashCode ^
-      citations.hashCode;
+      _alefValueHash(thinkingBlocks) ^
+      _alefValueHash(serverToolBlocks) ^
+      _alefValueHash(citations);
 
   @override
   bool operator ==(Object other) =>
@@ -5524,12 +5528,12 @@ class StreamDelta {
           runtimeType == other.runtimeType &&
           role == other.role &&
           content == other.content &&
-          toolCalls == other.toolCalls &&
+          _alefValueEquals(toolCalls, other.toolCalls) &&
           refusal == other.refusal &&
           reasoningContent == other.reasoningContent &&
-          thinkingBlocks == other.thinkingBlocks &&
-          serverToolBlocks == other.serverToolBlocks &&
-          citations == other.citations;
+          _alefValueEquals(thinkingBlocks, other.thinkingBlocks) &&
+          _alefValueEquals(serverToolBlocks, other.serverToolBlocks) &&
+          _alefValueEquals(citations, other.citations);
 }
 
 /// The streaming wire format a provider uses for its response stream.
@@ -5661,7 +5665,9 @@ class SystemMessage {
 
   @override
   int get hashCode =>
-      content.hashCode ^ name.hashCode ^ alefCarriedCacheControl.hashCode;
+      content.hashCode ^
+      name.hashCode ^
+      _alefValueHash(alefCarriedCacheControl);
 
   @override
   bool operator ==(Object other) =>
@@ -5670,7 +5676,10 @@ class SystemMessage {
           runtimeType == other.runtimeType &&
           content == other.content &&
           name == other.name &&
-          alefCarriedCacheControl == other.alefCarriedCacheControl;
+          _alefValueEquals(
+            alefCarriedCacheControl,
+            other.alefCarriedCacheControl,
+          );
 }
 
 /// A reasoning block a provider requires back unchanged: an Anthropic `thinking` block
@@ -5872,7 +5881,10 @@ class TranscriptionResponse {
 
   @override
   int get hashCode =>
-      text.hashCode ^ language.hashCode ^ duration.hashCode ^ segments.hashCode;
+      text.hashCode ^
+      language.hashCode ^
+      duration.hashCode ^
+      _alefValueHash(segments);
 
   @override
   bool operator ==(Object other) =>
@@ -5882,7 +5894,7 @@ class TranscriptionResponse {
           text == other.text &&
           language == other.language &&
           duration == other.duration &&
-          segments == other.segments;
+          _alefValueEquals(segments, other.segments);
 }
 
 /// A segment of transcribed audio with timing information.
@@ -6043,6 +6055,46 @@ class WaitForBatchConfig {
           maxIntervalSecs == other.maxIntervalSecs &&
           backoffMultiplier == other.backoffMultiplier &&
           timeoutSecs == other.timeoutSecs;
+}
+
+bool _alefValueEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_alefValueEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Map && b is Map) {
+    return a.length == b.length &&
+        a.keys.every(
+          (key) => b.containsKey(key) && _alefValueEquals(a[key], b[key]),
+        );
+  }
+  if (a is Set && b is Set) {
+    return a.length == b.length && a.containsAll(b);
+  }
+  if (a is (Object?, Object?) && b is (Object?, Object?)) {
+    return _alefValueEquals(a.$1, b.$1) && _alefValueEquals(a.$2, b.$2);
+  }
+  return a == b;
+}
+
+int _alefValueHash(Object? value) {
+  if (value is List) return Object.hashAll(value.map(_alefValueHash));
+  if (value is Map) {
+    return Object.hashAllUnordered(
+      value.entries.map(
+        (entry) => Object.hash(entry.key, _alefValueHash(entry.value)),
+      ),
+    );
+  }
+  if (value is Set) return Object.hashAllUnordered(value);
+  if (value is (Object?, Object?)) {
+    return Object.hash(_alefValueHash(value.$1), _alefValueHash(value.$2));
+  }
+  return value.hashCode;
 }
 
 extension AssistantContentTextExt on AssistantContent {

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the dependencies and regenerated the bindings with alef 1.6.0.
+- The packages carry `ATTRIBUTIONS.md` beside the licence.
+- Go: a catalog refresh error is returned as `*CatalogRefreshError` instead of `*Error`, and `errors.Is` matches its
+  variant's sentinel error.
+- Python: binding classes compare by value.
+- TypeScript: `cacheControl` is optional on the `ContentPart` variants.
+- Ruby: the native extension builds against magnus 0.10.
+
+### Added
+
+- C FFI: `literllm_last_error_type` returns the type name of the last typed error.
+
 ## [3.3.1] - 2026-12-29
 
 ### Changed

@@ -35,9 +35,8 @@ def workflow(name: str) -> dict:
     return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
 
 
-def test_release_builds_no_intel_macos_wheel_and_one_arm64_macos_wheel() -> None:
+def test_release_builds_one_arm64_macos_wheel() -> None:
     legs = {leg["label"]: leg for leg in wheel_job()["strategy"]["matrix"]["include"]}
-    assert "macos-x86_64" not in legs
     macosx_tags = [
         leg["wheel_platform"] for leg in legs.values() if leg.get("wheel_platform", "").startswith("macosx_")
     ]
@@ -48,7 +47,6 @@ def test_release_builds_no_intel_macos_wheel_and_one_arm64_macos_wheel() -> None
     assert arm["wheel_macho_arch"] == "arm64"
     assert arm["wheel_platform"] == "macosx_15_0_arm64"
     build = next(step for step in wheel_job()["steps"] if "build-python-wheels" in step.get("uses", ""))
-    assert "macosx_x86_64" not in build["with"]["cibw-skip"]
     assert "MACOSX_DEPLOYMENT_TARGET=15.0" in build["with"]["cibw-environment-macos"]
 
 

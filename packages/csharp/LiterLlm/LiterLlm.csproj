@@ -28,10 +28,12 @@
          the RIDs the build-ffi matrix actually produces. -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-arm64</RuntimeIdentifiers>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="../../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="ATTRIBUTIONS.md" Pack="true" PackagePath="/" />
     <!-- Thin meta-package: no runtimes/** payload here. Native closures ship in the
          per-RID XbergIo.LiterLlm.runtime.<rid> packages (see ../LiterLlm.Runtime); this
          package only carries the managed assembly plus runtime.json, which tells
@@ -49,5 +51,8 @@
 
   <ItemGroup>
     <Compile Include="../src/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

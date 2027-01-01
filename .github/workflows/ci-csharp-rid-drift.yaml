@@ -3,9 +3,9 @@ name: CI C# RID Drift
 # LiterLlm.csproj's <RuntimeIdentifiers> and publish.yaml's build-ffi matrix
 # both need to name the same RID set: the csproj declares which native
 # assets the NuGet package promises, the matrix is what actually builds
-# them. They drifted apart twice (macos-x86_64, then win-arm64) with no
-# check catching it. scripts/ci/check_csharp_rid_drift.py parses both files
-# and fails on any mismatch. Triggers list every file the check reads,
+# them. They have drifted apart before with no check catching it.
+# scripts/ci/check_csharp_rid_drift.py parses both files and fails on any
+# mismatch. Triggers list every file the check reads,
 # plus this workflow and the script itself, so the gate cannot itself go
 # stale the way ci-plugin.yaml's Cargo.toml-less filter once did.
 

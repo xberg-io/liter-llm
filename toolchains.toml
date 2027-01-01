@@ -20,5 +20,5 @@ task_sets = [
 "plugin:test" = "also runs scripts/verify_pi_package.py"
 
 [overrides."github:xberg-io/alef"]
-version = "1.5.0"
-reason = "3.3.1 is generated with 1.5.0, ahead of the baseline; drop this once the baseline pins it"
+version = "1.6.0"
+reason = "the bindings are generated with 1.6.0, ahead of the baseline; drop this once the baseline pins it"
