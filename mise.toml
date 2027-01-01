@@ -102,6 +102,7 @@ run = [
   scripts/ci/test_php_smoke.py \
   scripts/ci/test_python_wheel_check.py \
   scripts/ci/test_python_wheel_release_path.py \
+  scripts/ci/test_binding_release_path.py \
   scripts/ci/test_schema_copies.py \
   scripts/ci/test_changelog_entry.py \
   scripts/ci/test_ai_rulez_version.py \
