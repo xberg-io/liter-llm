@@ -22,7 +22,14 @@ languages = [
 # and generated binding crates build under `-D warnings`.
 # ~keep `large_enum_variant`: the new AssistantMessage fields push the generated
 # `__AlefWire*Message` enums past clippy's variant-size threshold.
-extra_clippy_allows = ["single_match", "collapsible_match", "redundant_closure", "large_enum_variant"]
+# ~keep `unneeded_struct_pattern`: alef writes `Variant { .. }` arms for unit variants (xberg-io/alef#1567).
+extra_clippy_allows = [
+  "single_match",
+  "collapsible_match",
+  "redundant_closure",
+  "large_enum_variant",
+  "unneeded_struct_pattern",
+]
 
 # ~keep These are create-once seeds that alef re-renders on every run but refuses to
 # overwrite, so `alef verify` reported them as DRIFTED forever and `alef generate` could

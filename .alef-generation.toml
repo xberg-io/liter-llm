@@ -21,7 +21,7 @@
 # Do not hand-edit; it is rewritten by `alef generate`/`alef all` on every successful run.
 
 [crates]
-liter-llm = "9dd6477eda83ae2724f882fc66fed931af75151b398645e441a79d65621ddbe4"
+liter-llm = "579bd48f71c47ef2cb51e610565e1bf0c4cdadde824637ae9a205d317491fff1"
 
 [pages]
 ".agents/skills/api/SKILL.md" = "99e611104390a34f138391fcb91ffcb5a20a197555439091bac5716b5a1c3bf0:6f86fbc1691a542d59f53ef2942a23b1bc4312a0b05711b92010ced4c610c2b5"
