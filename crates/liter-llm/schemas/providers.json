@@ -5898,6 +5898,27 @@
       "streaming_format": "sse"
     },
     {
+      "name": "quicksilverpro",
+      "display_name": "QuickSilver Pro",
+      "base_url": "https://api.quicksilverpro.io/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "QUICKSILVERPRO_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["quicksilverpro/"],
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": true,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "qwen_ai_platform",
       "display_name": "Qianwen AI Platform",
       "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
