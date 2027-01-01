@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - C FFI: `literllm_last_error_type` returns the type name of the last typed error.
+- Rust: `TokenCountClient::count_provider_tokens` returns the token count Vertex AI's `countTokens` reports for a
+  Gemini chat request, without generating. Other providers and models return `EndpointNotSupported`.
 
 ## [3.3.1] - 2026-12-29
 
