@@ -1,4 +1,4 @@
-baseline = "v1.31.0"
+baseline = "v1.34.0"
 task_sets = [
   "alef",
   "alef-publish",
@@ -18,7 +18,3 @@ task_sets = [
 [task_overrides]
 "alef:snippets" = "stages the Java dependencies and the Kotlin build before alef snippets check"
 "plugin:test" = "also runs scripts/verify_pi_package.py"
-
-[overrides."github:xberg-io/alef"]
-version = "1.6.0"
-reason = "the bindings are generated with 1.6.0, ahead of the baseline; drop this once the baseline pins it"
