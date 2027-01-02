@@ -13,6 +13,8 @@
 
 Universal LLM API client for Go. Access 382 LLM providers through a single interface backed by the Rust core.
 
+{% include 'partials/models_dev.md' %}
+
 > **Version {{ version }}**
 > Report issues at [github.com/xberg-io/liter-llm](https://github.com/xberg-io/liter-llm/issues).
 

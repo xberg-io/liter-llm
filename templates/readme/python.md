@@ -6,6 +6,8 @@
 
 {{ description }}
 
+{% include 'partials/models_dev.md' %}
+
 ## What This Package Provides
 
 - **Python-native client** — async/await, streaming, tools, structured output, and typed request/response objects.

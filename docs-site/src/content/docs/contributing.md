@@ -5,6 +5,16 @@ title: "Contributing to liter-llm"
 
 Thank you for your interest in contributing to liter-llm! This guide will help you get started with development.
 
+## Providers and models
+
+[models.dev](https://models.dev) is the source of truth for model data. Start there for a new or wrong model, price,
+token limit or capability: once models.dev has it, the daily sync brings it here. Never edit `catalog.json` by hand.
+
+A request for a new provider starts at models.dev too. Provider routes live in
+[`schemas/providers.json`](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json) and are reviewed by hand: an entry is added only when the provider's own
+documentation names the base URL, and every models.dev provider is either served or listed in
+`unsupported_catalog_providers` with the reason.
+
 ## Development Setup
 
 ### mise Installation

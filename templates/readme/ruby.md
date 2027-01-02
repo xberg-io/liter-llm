@@ -6,6 +6,8 @@
 
 {{ description }}
 
+{% include 'partials/models_dev.md' %}
+
 ## What This Package Provides
 
 - **Ruby-native client** — chat, streaming, tools, structured output, and provider routing through Ruby objects.
