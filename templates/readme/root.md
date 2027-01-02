@@ -13,6 +13,8 @@
 
 **One API for every LLM — in your language, without the rewrites.**
 
+{% include 'partials/models_dev.md' %}
+
 ## What and Why?
 
 liter-llm gives you a single, consistent way to call any large language model. Reach 382 providers — OpenAI, Anthropic, Google, Bedrock, and more — through one client, and switch models by changing a name instead of your code. The same client ships to 14 languages, all built on one Rust core, so you get identical behavior everywhere. Need a gateway? Point your existing OpenAI SDK at the built-in, drop-in proxy — no rewrites, no separate service to run.

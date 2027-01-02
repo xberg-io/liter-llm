@@ -390,7 +390,7 @@ jobs:
           version: ${{ needs.prepare.outputs.version }}
 
   build-dart-native:
-    name: Build Dart native lib (${{ matrix.label }})
+    name: Build Dart native lib (${{ matrix.rid }})
     needs: [prepare, check-pub]
     if: >-
       ${{ !inputs.plugins-only && (needs.prepare.outputs.release_dart == 'true' && (needs.prepare.outputs.is_tag == 'true' || needs.prepare.outputs.dry_run == 'true') && (needs.check-pub.outputs.exists != 'true' || needs.prepare.outputs.force_republish == 'true')) }}
@@ -398,18 +398,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: macos-arm64
+          - rid: macos-arm64
             runner: macos-26
             lib_name: libliter_llm_dart.dylib
-            pub_name: libliter_llm_dart.dylib
-          - label: linux-x86_64
+          - rid: linux-x64
             runner: ubuntu-latest
             lib_name: libliter_llm_dart.so
-            pub_name: libliter_llm_dart_x86_64.so
-          - label: linux-arm64
+          - rid: linux-arm64
             runner: ubuntu-24.04-arm
             lib_name: libliter_llm_dart.so
-            pub_name: libliter_llm_dart_aarch64.so
+          - rid: windows-x64
+            runner: windows-latest
+            lib_name: liter_llm_dart.dll
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -421,22 +421,17 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@v1
         with:
-          cache-key-prefix: dart-native-${{ matrix.label }}
+          cache-key-prefix: dart-native-${{ matrix.rid }}
           use-sccache: false
 
       - name: Build liter-llm-dart cdylib
         run: cargo build -p liter-llm-dart --release
 
-      - name: Rename lib to publish name
-        shell: bash
-        run: |
-          cp target/release/${{ matrix.lib_name }} ${{ matrix.pub_name }}
-
       - name: Upload native lib
         uses: actions/upload-artifact@v7
         with:
-          name: dart-native-${{ matrix.label }}
-          path: ${{ matrix.pub_name }}
+          name: dart-native-${{ matrix.rid }}
+          path: target/release/${{ matrix.lib_name }}
           if-no-files-found: error
           retention-days: 7
 
@@ -451,32 +446,56 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.checkout_ref }}
 
-      - name: Download macOS arm64 native lib
+      - name: Download the native libraries
         uses: actions/download-artifact@v8
         with:
-          name: dart-native-macos-arm64
+          pattern: dart-native-*
           path: dart-natives
 
-      - name: Download Linux x86_64 native lib
-        uses: actions/download-artifact@v8
-        with:
-          name: dart-native-linux-x86_64
-          path: dart-natives
-
-      - name: Download Linux arm64 native lib
-        uses: actions/download-artifact@v8
-        with:
-          name: dart-native-linux-arm64
-          path: dart-natives
-
+      # ~keep The paths and names are the ones packages/dart/lib/src/library_resolver_io.dart opens.
       - name: Bundle native libs into Dart package
         shell: bash
         run: |
-          BRIDGE_DIR="packages/dart/lib/src/liter_llm_bridge_generated"
-          ls dart-natives/
-          cp dart-natives/libliter_llm_dart.dylib "$BRIDGE_DIR/"
-          cp dart-natives/libliter_llm_dart_x86_64.so "$BRIDGE_DIR/"
-          cp dart-natives/libliter_llm_dart_aarch64.so "$BRIDGE_DIR/"
+          bundle() {
+            dest="packages/dart/lib/src/native/$1"
+            mkdir -p "$dest"
+            cp "dart-natives/dart-native-$1/$2" "$dest/"
+          }
+          bundle linux-x64 libliter_llm_dart.so
+          bundle linux-arm64 libliter_llm_dart.so
+          bundle macos-arm64 libliter_llm_dart.dylib
+          bundle windows-x64 liter_llm_dart.dll
+
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      # ~keep Loads a copy, so `dart pub get` leaves nothing in the package that gets published.
+      - name: Load the bundled library from a consumer project on Linux
+        shell: bash
+        run: |
+          check="$RUNNER_TEMP/dart-load-check"
+          mkdir -p "$check/consumer/bin"
+          cp -R packages/dart "$check/package"
+          cat > "$check/consumer/pubspec.yaml" <<'YAML'
+          name: load_check
+          environment:
+            sdk: ">=3.13.0 <4.0.0"
+          dependencies:
+            liter_llm:
+              path: ../package
+          YAML
+          cat > "$check/consumer/bin/load.dart" <<'DART'
+          import 'package:liter_llm/liter_llm.dart';
+
+          Future<void> main() async {
+            await RustLib.init();
+          }
+          DART
+          cd "$check/consumer"
+          dart pub get
+          dart run bin/load.dart
 
       - uses: actions/upload-artifact@v7
         with:
@@ -624,13 +643,15 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           python3 - <<'EOF'
-          import json, os
+          import json, os, shutil
+          shutil.copy("crates/liter-llm-wasm/ATTRIBUTIONS.md", "crates/liter-llm-wasm/pkg/ATTRIBUTIONS.md")
           path = "crates/liter-llm-wasm/pkg/package.json"
           with open(path) as f:
             pkg = json.load(f)
           pkg["name"] = "@xberg-io/liter-llm-wasm"
           pkg["version"] = os.environ["VERSION"]
           pkg["publishConfig"] = {"registry": "https://registry.npmjs.org/", "access": "public"}
+          pkg["files"].append("ATTRIBUTIONS.md")
           with open(path, "w") as f:
             json.dump(pkg, f, indent=2)
           EOF
@@ -774,7 +795,7 @@ jobs:
             lib_ext: dylib
           - label: windows-x86_64
             runner: windows-latest
-            target: x86_64-pc-windows-gnu
+            target: x86_64-pc-windows-msvc
             lib_ext: dll
     steps:
       - uses: actions/checkout@v7
@@ -2312,7 +2333,7 @@ jobs:
           tag: ${{ needs.prepare.outputs.tag }}
           version: ${{ needs.prepare.outputs.version }}
           lib-name: liter_llm_nif
-          targets: "aarch64-apple-darwin,aarch64-unknown-linux-gnu,x86_64-unknown-linux-gnu,x86_64-pc-windows-gnu"
+          targets: "aarch64-apple-darwin,aarch64-unknown-linux-gnu,x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc"
           output-path: packages/elixir/checksum-Elixir.LiterLlm.Native.exs
 
       - name: Commit updated checksum file to main

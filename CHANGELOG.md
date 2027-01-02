@@ -15,7 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   variant's sentinel error.
 - Python: binding classes compare by value.
 - TypeScript: `cacheControl` is optional on the `ContentPart` variants.
+- The READMEs, docs home, providers page and contributing guides state that models.dev is the source of truth for
+  model data, and that provider and model requests start there.
+
+### Fixed
+
+- Dart: the published package carries its native library for Linux x64 and arm64, macOS arm64 and Windows x64 where
+  the loader looks for it. 3.3.1 could not load on Linux or Windows
+  ([#701](https://github.com/xberg-io/liter-llm/issues/701)).
+- Elixir: the Windows NIF is built for `x86_64-pc-windows-msvc`, the target the package asks for
+  ([#702](https://github.com/xberg-io/liter-llm/issues/702)).
+- Docs: the error table names the types each binding generates
+  ([#703](https://github.com/xberg-io/liter-llm/issues/703)).
 - Ruby: the native extension builds against magnus 0.10.
+- WASM: the published npm package carries `ATTRIBUTIONS.md`.
 
 ### Added
 

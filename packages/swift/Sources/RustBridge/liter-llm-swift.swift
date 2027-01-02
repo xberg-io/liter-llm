@@ -2529,6 +2529,11 @@ public class BudgetConfig: BudgetConfigRefMut {
         }
     }
 }
+extension BudgetConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ global_limit: Optional<Double>, _ model_limits: GenericIntoRustString, _ enforcement: Enforcement) {
+        self.init(ptr: __swift_bridge__$BudgetConfig$new(global_limit.intoFfiRepr(), { let rustString = model_limits.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), {enforcement.isOwned = false; return enforcement.ptr;}()))
+    }
+}
 public class BudgetConfigRefMut: BudgetConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
@@ -3828,6 +3833,11 @@ public class ClientOptions: ClientOptionsRefMut {
         if isOwned {
             __swift_bridge__$ClientOptions$_free(ptr)
         }
+    }
+}
+extension ClientOptions {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ api_key: GenericIntoRustString, _ base_url: Optional<GenericIntoRustString>, _ timeout_secs: Optional<UInt64>, _ connect_timeout_secs: Optional<UInt64>, _ max_retries: Optional<UInt32>, _ max_response_bytes: Optional<UInt64>, _ model_hint: Optional<GenericIntoRustString>, _ blocked_networks: GenericIntoRustString) {
+        self.init(ptr: __swift_bridge__$ClientOptions$new({ let rustString = api_key.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(base_url) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), timeout_secs.intoFfiRepr(), connect_timeout_secs.intoFfiRepr(), max_retries.intoFfiRepr(), max_response_bytes.intoFfiRepr(), { if let rustString = optionalStringIntoRustString(model_hint) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { let rustString = blocked_networks.intoRustString(); rustString.isOwned = false; return rustString.ptr }()))
     }
 }
 public class ClientOptionsRefMut: ClientOptionsRef {
@@ -6480,6 +6490,11 @@ public class LlmBudgetConfig: LlmBudgetConfigRefMut {
         }
     }
 }
+extension LlmBudgetConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ global_limit: Optional<Double>, _ model_limits: GenericIntoRustString, _ enforcement: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$LlmBudgetConfig$new(global_limit.intoFfiRepr(), { let rustString = model_limits.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(enforcement) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
+    }
+}
 public class LlmBudgetConfigRefMut: LlmBudgetConfigRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
@@ -6566,6 +6581,11 @@ public class LlmCacheConfig: LlmCacheConfigRefMut {
         if isOwned {
             __swift_bridge__$LlmCacheConfig$_free(ptr)
         }
+    }
+}
+extension LlmCacheConfig {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ max_entries: Optional<UInt>, _ ttl_seconds: Optional<UInt64>, _ backend: Optional<GenericIntoRustString>, _ backend_config: GenericIntoRustString) {
+        self.init(ptr: __swift_bridge__$LlmCacheConfig$new(max_entries.intoFfiRepr(), ttl_seconds.intoFfiRepr(), { if let rustString = optionalStringIntoRustString(backend) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { let rustString = backend_config.intoRustString(); rustString.isOwned = false; return rustString.ptr }()))
     }
 }
 public class LlmCacheConfigRefMut: LlmCacheConfigRef {
@@ -8266,6 +8286,11 @@ public class OcrRequest: OcrRequestRefMut {
         }
     }
 }
+extension OcrRequest {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ model: GenericIntoRustString, _ document: OcrDocument, _ pages: GenericIntoRustString, _ include_image_base64: Optional<Bool>, _ extra_body: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$OcrRequest$new({ let rustString = model.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), {document.isOwned = false; return document.ptr;}(), { let rustString = pages.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), include_image_base64.intoFfiRepr(), { if let rustString = optionalStringIntoRustString(extra_body) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
+    }
+}
 public class OcrRequestRefMut: OcrRequestRef {
     public override init(ptr: UnsafeMutableRawPointer) {
         super.init(ptr: ptr)
@@ -9681,6 +9706,11 @@ public class SearchRequest: SearchRequestRefMut {
         if isOwned {
             __swift_bridge__$SearchRequest$_free(ptr)
         }
+    }
+}
+extension SearchRequest {
+    public convenience init<GenericIntoRustString: IntoRustString>(_ model: GenericIntoRustString, _ query: GenericIntoRustString, _ max_results: Optional<UInt32>, _ search_domain_filter: GenericIntoRustString, _ country: Optional<GenericIntoRustString>, _ extra_body: Optional<GenericIntoRustString>) {
+        self.init(ptr: __swift_bridge__$SearchRequest$new({ let rustString = model.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = query.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), max_results.intoFfiRepr(), { let rustString = search_domain_filter.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(country) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(extra_body) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()))
     }
 }
 public class SearchRequestRefMut: SearchRequestRef {

@@ -13,6 +13,8 @@
 
 {{ description }}
 
+{% include 'partials/models_dev.md' %}
+
 ## What This Package Provides
 
 - **One provider surface** — chat, streaming, embeddings, images, audio, search, OCR, tools, and structured output across the provider registry.

@@ -13,6 +13,8 @@
 
 Universal LLM API client with Rust-powered polyglot bindings.
 
+{% include 'partials/models_dev.md' %}
+
 ## What This Package Provides
 
 - **Stable C ABI** — direct calls into the Rust client from C, C++, and secondary bindings.

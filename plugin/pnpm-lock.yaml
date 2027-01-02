@@ -186,7 +186,7 @@ importers:
   .:
     dependencies:
       '@opencode/plugin':
-        specifier: ^2.7.0
+        specifier: ^2.0.26
         version: 2.7.0(redis@6.4.0)
 
 packages:
