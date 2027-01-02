@@ -643,13 +643,15 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           python3 - <<'EOF'
-          import json, os
+          import json, os, shutil
+          shutil.copy("crates/liter-llm-wasm/ATTRIBUTIONS.md", "crates/liter-llm-wasm/pkg/ATTRIBUTIONS.md")
           path = "crates/liter-llm-wasm/pkg/package.json"
           with open(path) as f:
             pkg = json.load(f)
           pkg["name"] = "@xberg-io/liter-llm-wasm"
           pkg["version"] = os.environ["VERSION"]
           pkg["publishConfig"] = {"registry": "https://registry.npmjs.org/", "access": "public"}
+          pkg["files"].append("ATTRIBUTIONS.md")
           with open(path, "w") as f:
             json.dump(pkg, f, indent=2)
           EOF

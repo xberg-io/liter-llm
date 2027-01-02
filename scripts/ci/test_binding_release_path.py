@@ -1,6 +1,9 @@
-"""The native libraries publish.yaml builds for Dart and Elixir are the ones the published packages load."""
+"""What publish.yaml builds for the Dart, Elixir and WASM packages is what the published packages need."""
 
+import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -52,3 +55,15 @@ def test_elixir_builds_and_checksums_exactly_the_declared_nif_targets() -> None:
         if "generate-elixir-checksums" in step.get("uses", "")
     ]
     assert [set(value.split(",")) for value in checksums] == [targets]
+
+
+def test_wasm_package_publishes_the_attributions(tmp_path: Path) -> None:
+    crate = tmp_path / "crates/liter-llm-wasm"
+    (crate / "pkg").mkdir(parents=True)
+    (crate / "ATTRIBUTIONS.md").write_text("attributions")
+    # ~keep wasm-pack writes a `files` allowlist, and npm leaves out whatever it does not name.
+    (crate / "pkg/package.json").write_text(json.dumps({"files": ["liter_llm_wasm.js"]}))
+    step = next(s for s in jobs()["build-wasm"]["steps"] if s.get("name") == "Patch pkg/package.json")
+    subprocess.run(["bash", "-euc", step["run"]], cwd=tmp_path, env={**os.environ, "VERSION": "1.2.3"}, check=True)
+    assert json.loads((crate / "pkg/package.json").read_text())["files"] == ["liter_llm_wasm.js", "ATTRIBUTIONS.md"]
+    assert (crate / "pkg/ATTRIBUTIONS.md").read_text() == "attributions"
