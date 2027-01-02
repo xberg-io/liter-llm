@@ -1,6 +1,7 @@
 [package]
 include = [
     "/Cargo.toml",
+    "/ATTRIBUTIONS.md",
     "/LICENSE",
     "/Cargo.lock",
     "/src/**",

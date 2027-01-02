@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1331110127; // alef:dart-schema-salt original=1547161798
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 959386195; // alef:dart-schema-salt original=1547161798
 
 // Section: executor
 
@@ -1282,9 +1282,9 @@ fn wire__crate__check_bound_impl(
             };
             let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_context = <String>::sse_decode(&mut deserializer);
-            let api_current_len = <i64>::sse_decode(&mut deserializer);
-            let api_incoming = <i64>::sse_decode(&mut deserializer);
-            let api_limit = <i64>::sse_decode(&mut deserializer);
+            let api_current_len = <u64>::sse_decode(&mut deserializer);
+            let api_incoming = <u64>::sse_decode(&mut deserializer);
+            let api_limit = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, AlefBridgeError>((move || {
@@ -5760,7 +5760,7 @@ const _: fn() = || {
     }
     {
         let CacheConfig = None::<crate::CacheConfig>.unwrap();
-        let _: i64 = CacheConfig.max_entries;
+        let _: u64 = CacheConfig.max_entries;
         let _: i64 = CacheConfig.ttl;
         let _: crate::CacheBackend = CacheConfig.backend;
     }
@@ -6117,7 +6117,7 @@ const _: fn() = || {
     }
     {
         let InFlightLimitConfig = None::<crate::InFlightLimitConfig>.unwrap();
-        let _: Option<i64> = InFlightLimitConfig.max_in_flight;
+        let _: Option<u64> = InFlightLimitConfig.max_in_flight;
     }
     {
         let JsonSchemaFormat = None::<crate::JsonSchemaFormat>.unwrap();
@@ -6212,7 +6212,7 @@ const _: fn() = || {
     }
     {
         let LlmCacheConfig = None::<crate::LlmCacheConfig>.unwrap();
-        let _: Option<i64> = LlmCacheConfig.max_entries;
+        let _: Option<u64> = LlmCacheConfig.max_entries;
         let _: Option<u64> = LlmCacheConfig.ttl_seconds;
         let _: Option<String> = LlmCacheConfig.backend;
         let _: Option<std::collections::HashMap<String, String>> = LlmCacheConfig.backend_config;
@@ -6245,7 +6245,7 @@ const _: fn() = || {
     }
     {
         let LlmInFlightLimitConfig = None::<crate::LlmInFlightLimitConfig>.unwrap();
-        let _: Option<i64> = LlmInFlightLimitConfig.max_in_flight;
+        let _: Option<u64> = LlmInFlightLimitConfig.max_in_flight;
     }
     {
         let LlmProviderConfig = None::<crate::LlmProviderConfig>.unwrap();
@@ -7127,7 +7127,7 @@ impl SseDecode for crate::CacheBackend {
 impl SseDecode for crate::CacheConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_maxEntries = <i64>::sse_decode(deserializer);
+        let mut var_maxEntries = <u64>::sse_decode(deserializer);
         let mut var_ttl = <i64>::sse_decode(deserializer);
         let mut var_backend = <crate::CacheBackend>::sse_decode(deserializer);
         return crate::CacheConfig {
@@ -8047,7 +8047,7 @@ impl SseDecode for crate::ImagesResponse {
 impl SseDecode for crate::InFlightLimitConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_maxInFlight = <Option<i64>>::sse_decode(deserializer);
+        let mut var_maxInFlight = <Option<u64>>::sse_decode(deserializer);
         return crate::InFlightLimitConfig {
             max_in_flight: var_maxInFlight,
         };
@@ -8680,7 +8680,7 @@ impl SseDecode for crate::LlmBudgetConfig {
 impl SseDecode for crate::LlmCacheConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_maxEntries = <Option<i64>>::sse_decode(deserializer);
+        let mut var_maxEntries = <Option<u64>>::sse_decode(deserializer);
         let mut var_ttlSeconds = <Option<u64>>::sse_decode(deserializer);
         let mut var_backend = <Option<String>>::sse_decode(deserializer);
         let mut var_backendConfig = <Option<std::collections::HashMap<String, String>>>::sse_decode(deserializer);
@@ -8750,7 +8750,7 @@ impl SseDecode for crate::LlmConfig {
 impl SseDecode for crate::LlmInFlightLimitConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_maxInFlight = <Option<i64>>::sse_decode(deserializer);
+        let mut var_maxInFlight = <Option<u64>>::sse_decode(deserializer);
         return crate::LlmInFlightLimitConfig {
             max_in_flight: var_maxInFlight,
         };
@@ -13761,7 +13761,7 @@ impl SseEncode for crate::CacheBackend {
 impl SseEncode for crate::CacheConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i64>::sse_encode(self.max_entries, serializer);
+        <u64>::sse_encode(self.max_entries, serializer);
         <i64>::sse_encode(self.ttl, serializer);
         <crate::CacheBackend>::sse_encode(self.backend, serializer);
     }
@@ -14447,7 +14447,7 @@ impl SseEncode for crate::ImagesResponse {
 impl SseEncode for crate::InFlightLimitConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<i64>>::sse_encode(self.max_in_flight, serializer);
+        <Option<u64>>::sse_encode(self.max_in_flight, serializer);
     }
 }
 
@@ -14962,7 +14962,7 @@ impl SseEncode for crate::LlmBudgetConfig {
 impl SseEncode for crate::LlmCacheConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<i64>>::sse_encode(self.max_entries, serializer);
+        <Option<u64>>::sse_encode(self.max_entries, serializer);
         <Option<u64>>::sse_encode(self.ttl_seconds, serializer);
         <Option<String>>::sse_encode(self.backend, serializer);
         <Option<std::collections::HashMap<String, String>>>::sse_encode(self.backend_config, serializer);
@@ -15001,7 +15001,7 @@ impl SseEncode for crate::LlmConfig {
 impl SseEncode for crate::LlmInFlightLimitConfig {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<i64>>::sse_encode(self.max_in_flight, serializer);
+        <Option<u64>>::sse_encode(self.max_in_flight, serializer);
     }
 }
 

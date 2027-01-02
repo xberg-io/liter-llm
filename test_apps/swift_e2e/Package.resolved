@@ -1,13 +1,13 @@
 {
-  "originHash" : "e0ed9feb77f71b90eae741e538f608af60a427ca6e1d03694f52278f05dc6379",
+  "originHash" : "1a1e1bb8cc3ed1ee59febfbcf4864beed8c8b676f72e71aca29378d94954ef95",
   "pins" : [
     {
       "identity" : "liter-llm",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/xberg-io/liter-llm",
       "state" : {
-        "branch" : "release/swift/2.0.0",
-        "revision" : "c2fd4cc7c7a58f382556815b820bd3a25e0a9cbb"
+        "branch" : "release/swift/3.3.1",
+        "revision" : "3953e7fc34b8278fb1979e016d77048a899d5e56"
       }
     }
   ],

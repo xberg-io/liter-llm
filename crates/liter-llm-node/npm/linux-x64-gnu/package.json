@@ -11,6 +11,17 @@
   ],
   "name": "@xberg-io/liter-llm-linux-x64-gnu",
   "version": "3.3.1",
+  "description": "Universal LLM API client with Rust-powered polyglot bindings. (linux-x64-gnu native binary)",
+  "homepage": "https://docs.liter-llm.xberg.io",
+  "bugs": {
+    "url": "https://github.com/xberg-io/liter-llm/issues"
+  },
+  "keywords": [
+    "anthropic",
+    "api-client",
+    "llm",
+    "openai"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -18,6 +29,7 @@
   },
   "main": "liter-llm-node.linux-x64-gnu.node",
   "files": [
+    "ATTRIBUTIONS.md",
     "liter-llm-node.linux-x64-gnu.node"
   ],
   "os": [

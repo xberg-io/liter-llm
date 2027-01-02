@@ -255,7 +255,7 @@ typedef struct LITERLLMDecodedDataUrl LITERLLMDecodedDataUrl;
 /**
  * Default client implementation backed by `reqwest`.
  *
- * Sends requests to 174 LLM providers with automatic provider detection
+ * Sends requests to 382 LLM providers with automatic provider detection
  * and per-request routing. The provider is resolved at construction time
  * from `model_hint` (or defaults to OpenAI), but individual requests can
  * override the provider via model name prefix (e.g. `"anthropic/claude-3-5-sonnet"`
@@ -786,9 +786,9 @@ typedef struct LITERLLMWaitForBatchConfig LITERLLMWaitForBatchConfig;
 
 
 enum LiterllmErrorCode
-#if __STDC_VERSION__ >= 202311L
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : int32_t
-#endif // __STDC_VERSION__ >= 202311L
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
   LiterllmErrorCodeNone = 0,
   LiterllmErrorCodeConversion = 1,
@@ -820,11 +820,13 @@ enum LiterllmErrorCode
   LiterLlmLiterLlmErrorIdempotencyInFlight = 119,
   LiterLlmLiterLlmErrorProviderQuotaExceeded = 120,
 };
+#ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
 typedef enum LiterllmErrorCode LiterllmErrorCode;
 #else
 typedef int32_t LiterllmErrorCode;
 #endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
 
 typedef uint64_t LiterllmHandle;
 
@@ -834,6 +836,10 @@ typedef uint64_t LiterllmHandle;
  */
 typedef void (*LiterllmStreamCallback)(const char *chunk_json,
                                        void *user_data);
+
+#ifdef __cplusplus
+extern "C" {
+#endif // __cplusplus
 
 /**
  * Return the last error code (0 means no error).
@@ -860,6 +866,17 @@ const char *literllm_last_error_context(void);
  * The returned pointer is borrowed from thread-local storage and must NOT be freed.
  */
 const char *literllm_last_error_variant(void);
+
+/**
+ * Return the type name of the last typed error, such as `ClientError`. Variant names can repeat
+ * across error types, so this is what tells them apart.
+ * The pointer is NULL when the last error did not come from a typed error value, and is borrowed
+ * and valid until the next FFI call on this thread.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * The returned pointer is borrowed from thread-local storage and must NOT be freed.
+ */
+const char *literllm_last_error_type(void);
 
 /**
  * Return the last error's `status_code` value (the zero value when there is no typed error).
@@ -10921,7 +10938,7 @@ uintptr_t literllm_all_providers_len(void);
 /**
  * Return the capability flags for a named provider.
  *
- * Performs an O(n) linear scan over the embedded registry (174 entries).
+ * Performs an O(n) linear scan over the embedded registry.
  * Returns an owned value so bindings can pass capability data without
  * borrowing registry internals.
  *
@@ -11493,5 +11510,9 @@ char *literllm_liter_llm_error_error_type(const LITERLLMLiterLlmError *err);
  * Passing a null pointer is a no-op.
  */
 void literllm_liter_llm_error_error_type_free(char *ptr);
+
+#ifdef __cplusplus
+}  // extern "C"
+#endif  // __cplusplus
 
 #endif  /* LITERLLM_H */

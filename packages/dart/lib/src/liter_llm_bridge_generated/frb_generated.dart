@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1331110127; // alef:dart-schema-salt original=1547161798
+  int get rustContentHash => 959386195; // alef:dart-schema-salt original=1547161798
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -217,9 +217,9 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateCheckBound({
     required String context,
-    required PlatformInt64 currentLen,
-    required PlatformInt64 incoming,
-    required PlatformInt64 limit,
+    required BigInt currentLen,
+    required BigInt incoming,
+    required BigInt limit,
   });
 
   Future<void> crateClearCatalogOverlay();
@@ -245,12 +245,12 @@ abstract class RustLibApi extends BaseApi {
     required BigInt completionTokens,
   });
 
-  Future<PlatformInt64> crateCountRequestTokens({
+  Future<BigInt> crateCountRequestTokens({
     required String model,
     required ChatCompletionRequest req,
   });
 
-  Future<PlatformInt64> crateCountTokens({
+  Future<BigInt> crateCountTokens({
     required String model,
     required String text,
   });
@@ -1814,18 +1814,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<void> crateCheckBound({
     required String context,
-    required PlatformInt64 currentLen,
-    required PlatformInt64 incoming,
-    required PlatformInt64 limit,
+    required BigInt currentLen,
+    required BigInt incoming,
+    required BigInt limit,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(context, serializer);
-          sse_encode_i_64(currentLen, serializer);
-          sse_encode_i_64(incoming, serializer);
-          sse_encode_i_64(limit, serializer);
+          sse_encode_u_64(
+            _alefCheckNamedU64(currentLen, 'currentLen'),
+            serializer,
+          );
+          sse_encode_u_64(_alefCheckNamedU64(incoming, 'incoming'), serializer);
+          sse_encode_u_64(_alefCheckNamedU64(limit, 'limit'), serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2033,7 +2036,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<PlatformInt64> crateCountRequestTokens({
+  Future<BigInt> crateCountRequestTokens({
     required String model,
     required ChatCompletionRequest req,
   }) {
@@ -2051,7 +2054,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_i_64,
+          decodeSuccessData: sse_decode_u_64,
           decodeErrorData:
               sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAlefBridgeError,
         ),
@@ -2068,7 +2071,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<PlatformInt64> crateCountTokens({
+  Future<BigInt> crateCountTokens({
     required String model,
     required String text,
   }) {
@@ -2086,7 +2089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_i_64,
+          decodeSuccessData: sse_decode_u_64,
           decodeErrorData:
               sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAlefBridgeError,
         ),
@@ -7630,7 +7633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 3)
       throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return CacheConfig(
-      maxEntries: dco_decode_i_64(arr[0]),
+      maxEntries: dco_decode_u_64(arr[0]),
       ttl: dco_decode_i_64(arr[1]),
       backend: dco_decode_cache_backend(arr[2]),
     );
@@ -8329,7 +8332,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 1)
       throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
     return InFlightLimitConfig(
-      maxInFlight: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      maxInFlight: dco_decode_opt_box_autoadd_u_64(arr[0]),
     );
   }
 
@@ -8697,7 +8700,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 4)
       throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return LlmCacheConfig(
-      maxEntries: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      maxEntries: dco_decode_opt_box_autoadd_u_64(arr[0]),
       ttlSeconds: dco_decode_opt_box_autoadd_u_64(arr[1]),
       backend: dco_decode_opt_String(arr[2]),
       backendConfig: dco_decode_opt_Map_String_String_None(arr[3]),
@@ -8746,7 +8749,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 1)
       throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
     return LlmInFlightLimitConfig(
-      maxInFlight: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      maxInFlight: dco_decode_opt_box_autoadd_u_64(arr[0]),
     );
   }
 
@@ -10905,7 +10908,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   CacheConfig sse_decode_cache_config(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_maxEntries = sse_decode_i_64(deserializer);
+    var var_maxEntries = sse_decode_u_64(deserializer);
     var var_ttl = sse_decode_i_64(deserializer);
     var var_backend = sse_decode_cache_backend(deserializer);
     return CacheConfig(
@@ -11737,7 +11740,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_maxInFlight = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maxInFlight = sse_decode_opt_box_autoadd_u_64(deserializer);
     return InFlightLimitConfig(maxInFlight: var_maxInFlight);
   }
 
@@ -12376,7 +12379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   LlmCacheConfig sse_decode_llm_cache_config(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_maxEntries = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maxEntries = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_ttlSeconds = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_backend = sse_decode_opt_String(deserializer);
     var var_backendConfig = sse_decode_opt_Map_String_String_None(deserializer);
@@ -12449,7 +12452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_maxInFlight = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maxInFlight = sse_decode_opt_box_autoadd_u_64(deserializer);
     return LlmInFlightLimitConfig(maxInFlight: var_maxInFlight);
   }
 
@@ -15083,7 +15086,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_cache_config(CacheConfig self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_64(self.maxEntries, serializer);
+    sse_encode_u_64(
+      _alefCheckNamedU64(self.maxEntries, 'maxEntries'),
+      serializer,
+    );
     sse_encode_i_64(self.ttl, serializer);
     sse_encode_cache_backend(self.backend, serializer);
   }
@@ -15738,7 +15744,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_i_64(self.maxInFlight, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxInFlight, 'maxInFlight'),
+      serializer,
+    );
   }
 
   @protected
@@ -16325,7 +16334,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_i_64(self.maxEntries, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxEntries, 'maxEntries'),
+      serializer,
+    );
     sse_encode_opt_box_autoadd_u_64(
       _alefCheckNamedOptionalU64(self.ttlSeconds, 'ttlSeconds'),
       serializer,
@@ -16392,7 +16404,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_box_autoadd_i_64(self.maxInFlight, serializer);
+    sse_encode_opt_box_autoadd_u_64(
+      _alefCheckNamedOptionalU64(self.maxInFlight, 'maxInFlight'),
+      serializer,
+    );
   }
 
   @protected

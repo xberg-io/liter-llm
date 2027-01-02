@@ -46,9 +46,9 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "liter-llm", specifier = "==3.3.1" },
-    { name = "pytest", specifier = ">=7.4" },
-    { name = "pytest-asyncio", specifier = ">=0.23" },
-    { name = "pytest-timeout", specifier = ">=2.1" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-asyncio", specifier = ">=1.5" },
+    { name = "pytest-timeout", specifier = ">=2.4" },
 ]
 
 [[package]]

@@ -11,8 +11,8 @@ A RID has to survive all three stages for a consumer to load the binding:
 3. ``build-csharp-package``'s ``CSHARP_RIDS`` stages that native and packs it
    into the per-RID runtime package.
 
-1 and 2 drifted apart twice (macos-x86_64, then win-arm64: a RID declared with
-no matching matrix leg, so that RID resolved no native asset). Stage 3 is worse
+1 and 2 have drifted apart before (a RID declared with no matching matrix leg,
+so that RID resolved no native asset). Stage 3 is worse
 when it drifts and was missed entirely for a while — the runtime packages were
 never packed at all, so runtime.json pointed at packages that did not exist on
 nuget.org for *every* RID and the binding could not load anywhere.
