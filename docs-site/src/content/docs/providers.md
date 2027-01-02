@@ -5,6 +5,8 @@ title: "Supported Providers"
 
 Liter-llm supports **382 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
 
+**[models.dev](https://models.dev) is the source of truth for model data.** The model catalog (models, pricing, token limits, modalities and capabilities) is generated from it, synced daily and never edited by hand. A release embeds the catalog it was built with; [catalog refresh](/guides/catalog-refresh/) can update a running process. Provider routes are reviewed by hand in [schemas/providers.json](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json), which must serve every models.dev provider or list [why not](#modelsdev-providers).
+
 **62 providers** are marked `required` in the `base_url` column. They have no built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`.
 
 | Provider | Prefix | `base_url` | Chat | Embeddings | Image | Audio | Moderation |

@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The READMEs, docs home, providers page and contributing guides state that models.dev is the source of truth for
+  model data, and that provider and model requests start there.
+
 ## [3.3.1] - 2026-12-29
 
 ### Changed

@@ -52,6 +52,16 @@ For language-specific commands, use the namespace pattern: `mise run rust:test`,
 
 This library handles provider API keys. Never log a request or response wholesale, keep credential-bearing structs redacted in their `Debug` implementation, and treat a provider's tool-call payload as untrusted input rather than as something to execute.
 
+## Providers and models
+
+[models.dev](https://models.dev) is the source of truth for model data. Start there for a new or wrong model, price,
+token limit or capability: once models.dev has it, the daily sync brings it here. Never edit `catalog.json` by hand.
+
+A request for a new provider starts at models.dev too. Provider routes live in
+[`schemas/providers.json`](schemas/providers.json) and are reviewed by hand: an entry is added only when the provider's own
+documentation names the base URL, and every models.dev provider is either served or listed in
+`unsupported_catalog_providers` with the reason.
+
 ## Commit guidelines
 
 Prefix your commit messages with a type:

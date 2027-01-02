@@ -96,6 +96,15 @@ def providers_header(count: int, unrouted_count: int) -> list[str]:
         ),
         "",
         (
+            "**[models.dev](https://models.dev) is the source of truth for model data.** The model catalog (models, "
+            "pricing, token limits, modalities and capabilities) is generated from it, synced daily and never edited "
+            "by hand. A release embeds the catalog it was built with; [catalog refresh](/guides/catalog-refresh/) "
+            "can update a running process. Provider routes are reviewed by hand in "
+            "[schemas/providers.json](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json), which "
+            "must serve every models.dev provider or list [why not](#modelsdev-providers)."
+        ),
+        "",
+        (
             f"**{unrouted_count} providers** are marked `{REQUIRED}` in the `base_url` column. They have no "
             "built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`."
         ),

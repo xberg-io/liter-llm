@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   variant's sentinel error.
 - Python: binding classes compare by value.
 - TypeScript: `cacheControl` is optional on the `ContentPart` variants.
+- The READMEs, docs home, providers page and contributing guides state that models.dev is the source of truth for
+  model data, and that provider and model requests start there.
 
 ### Fixed
 
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs: the error table names the types each binding generates
   ([#703](https://github.com/xberg-io/liter-llm/issues/703)).
 - Ruby: the native extension builds against magnus 0.10.
+- WASM: the published npm package carries `ATTRIBUTIONS.md`.
 
 ### Added
 
