@@ -59,6 +59,7 @@ ADAPTER_URLS = {
 # ~keep Every entry states why, and an entry whose host left the registry fails the run.
 EXCEPTIONS: dict[str, tuple[str, str]] = {
     "api.llamagate.dev": ("tls", "TCP connections time out; no shutdown notice from LlamaGate found."),
+    "gateway.dothoosh.com": ("tls", "TCP connections time out; no shutdown notice from DotHoosh found."),
     "api.giga.chat": ("tls", "Certificate chains to the Russian Trusted Root CA, outside system stores."),
 }
 
