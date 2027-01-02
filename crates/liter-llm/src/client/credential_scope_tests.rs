@@ -25,6 +25,7 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("GEMINI_API_KEY", "gemini-env"),
     ("DEEPSEEK_API_KEY", "deepseek-env"),
     ("GREENPT_API_KEY", "greenpt-env"),
+    ("AIAPI_NETWORK_API_KEY", "aiapi-network-env"),
     ("COHERE_API_KEY", "cohere-env"),
     ("MISTRAL_API_KEY", "mistral-env"),
     ("VERTEXAI_PROJECT", "test-project"),
@@ -331,6 +332,18 @@ async fn a_bare_or_prefixed_model_gets_the_key_of_the_provider_it_reaches() {
             "greenpt/qwen3-embedding-8b",
             "https://api.greenpt.ai/v1/embeddings",
             ("authorization", "Bearer greenpt-env"),
+        ),
+        (
+            Call::Chat,
+            "aiapi-network/glm-5.3-flash",
+            "https://api.aiapi.network/v1/chat/completions",
+            ("authorization", "Bearer aiapi-network-env"),
+        ),
+        (
+            Call::Stream,
+            "aiapi-network/gpt-6.1-terra",
+            "https://api.aiapi.network/v1/chat/completions",
+            ("authorization", "Bearer aiapi-network-env"),
         ),
         // ~keep Bare `rerank-` is Cohere's v1 registry entry, `cohere/` its native v2 provider.
         (

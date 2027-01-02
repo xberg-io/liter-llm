@@ -280,6 +280,27 @@
       "streaming_format": "sse"
     },
     {
+      "name": "aiapi-network",
+      "display_name": "AI API (aiapi.network)",
+      "base_url": "https://api.aiapi.network/v1",
+      "auth": {
+        "type": "bearer",
+        "env_var": "AIAPI_NETWORK_API_KEY"
+      },
+      "endpoints": ["chat"],
+      "model_prefixes": ["aiapi-network/"],
+      "capabilities": {
+        "vision": true,
+        "reasoning": true,
+        "structured_output": false,
+        "function_calling": true,
+        "audio_in": false,
+        "audio_out": false,
+        "video_in": false
+      },
+      "streaming_format": "sse"
+    },
+    {
       "name": "aigrow",
       "display_name": "AIGROW",
       "base_url": "https://aigrow.gg/v1",

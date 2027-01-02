@@ -1,9 +1,9 @@
 ---
-description: "Complete list of 382 supported LLM providers"
+description: "Complete list of 383 supported LLM providers"
 title: "Supported Providers"
 ---
 
-Liter-llm supports **382 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
+Liter-llm supports **383 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
 
 **62 providers** are marked `required` in the `base_url` column. They have no built-in route: a request fails until you set `base_url`, and you pass the key in `api_key`.
 
@@ -20,6 +20,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Adzuki AI | `adzuki/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | AgentRouter | `agentrouter/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Agnes AI | `agnes/` | -- | :white_check_mark: | -- | -- | -- | -- |
+| AI API (aiapi.network) | `aiapi-network/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | AI Power Grid | `aipg/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | AI Stupid Level | `aistupidlevel/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | ai& | `aiand/` | -- | :white_check_mark: | -- | -- | -- | -- |
@@ -392,7 +393,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Zhipu AI Coding Plan | `zhipuai-coding-plan/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Zro | `zro/` | -- | :white_check_mark: | -- | -- | -- | -- |
 
-*382 providers total.*
+*383 providers total.*
 
 ## Usage
 

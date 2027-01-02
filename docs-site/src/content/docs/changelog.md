@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `aiapi-network/` routes to AI API (aiapi.network), an OpenAI-compatible endpoint, with the key in
+  `AIAPI_NETWORK_API_KEY`.
+
 ## [3.3.1] - 2026-12-29
 
 ### Changed
