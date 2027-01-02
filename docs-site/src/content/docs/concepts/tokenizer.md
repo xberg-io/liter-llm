@@ -83,3 +83,25 @@ Token counting is useful in two scenarios:
 
 1. **Pre-flight context-window checks.** Count tokens before sending to avoid a `ContextWindowExceeded` error and trim the conversation history if needed.
 2. **Budget estimation.** Combine with [Cost Estimation](/concepts/cost-estimation/) to project cost before committing to a request.
+
+## Provider-reported counts (Vertex AI Gemini)
+
+The functions above compute a local estimate, and for Gemini they use a proxy tokenizer. From Rust, you can ask
+Vertex AI for its own count of a chat request before you send it. This needs no `tokenizer` feature.
+
+```rust,ignore
+use liter_llm::TokenCountClient;
+
+let count = client.count_provider_tokens(request).await?;
+println!("{} tokens for {}", count.total_tokens, count.model);
+```
+
+It calls `countTokens` with the same routing, project, location, credentials and request translation as `chat`,
+and sends no generation request.
+
+- Only Gemini models on `vertex_ai` are supported. Other providers and models return `EndpointNotSupported`.
+- `toolConfig` and safety settings are not sent, because `countTokens` does not accept them.
+- A request with `extra_body.cached_content` is refused with `BadRequest`: the count would leave out the cached tokens.
+- A denied call returns `Authentication`. Nothing falls back to a local estimate.
+- Tower middleware (budgets, rate limits, hooks, guardrails, cache) does not see the call.
+- The language bindings do not expose it.

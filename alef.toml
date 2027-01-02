@@ -714,6 +714,8 @@ types = [
   "BatchClient",
   "FileClient",
   "ResponseClient",
+  "TokenCountClient",
+  "ProviderTokenCount",
   "BoxFuture",
   "BoxStream",
   "ClientConfig",
@@ -887,6 +889,8 @@ types = [
   "UnknownResponseStreamEvent",
 ]
 methods = [
+  # ~keep Provider-reported token counts (#698) are a Rust-only API.
+  "DefaultClient.count_provider_tokens",
   "DefaultClient.chat_raw",
   "DefaultClient.chat_stream_raw",
   # ~keep `CallOptions` is Rust-only (excluded above), so the per-request variants stay core-crate-only.

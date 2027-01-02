@@ -11,6 +11,7 @@ pub mod llm_config;
 pub mod managed;
 /// Options for a single call ([`CallOptions`]).
 pub mod options;
+mod token_count;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -51,6 +52,7 @@ pub use llm_config::{
     LlmRateLimitConfig,
 };
 pub use options::CallOptions;
+pub use token_count::{ProviderTokenCount, TokenCountClient};
 
 use crate::types::batch::BatchStatus;
 use std::time::Duration;
@@ -3875,6 +3877,9 @@ mod per_client_policy_tests;
 
 #[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
 mod transport_tests;
+
+#[cfg(all(test, feature = "native-http", not(target_arch = "wasm32")))]
+mod token_count_tests;
 
 #[cfg(all(test, feature = "native-http", feature = "tower", not(target_arch = "wasm32")))]
 mod composed_stack_tests;
