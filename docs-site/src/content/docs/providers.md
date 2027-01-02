@@ -1,9 +1,9 @@
 ---
-description: "Complete list of 382 supported LLM providers"
+description: "Complete list of 383 supported LLM providers"
 title: "Supported Providers"
 ---
 
-Liter-llm supports **382 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
+Liter-llm supports **383 providers** out of the box. Route requests to any provider using the `provider/model` prefix convention -- for example, `openai/gpt-4o` routes to OpenAI and `anthropic/claude-3-opus` routes to Anthropic.
 
 **[models.dev](https://models.dev) is the source of truth for model data.** The model catalog (models, pricing, token limits, modalities and capabilities) is generated from it, synced daily and never edited by hand. A release embeds the catalog it was built with; [catalog refresh](/guides/catalog-refresh/) can update a running process. Provider routes are reviewed by hand in [schemas/providers.json](https://github.com/xberg-io/liter-llm/blob/main/schemas/providers.json), which must serve every models.dev provider or list [why not](#modelsdev-providers).
 
@@ -281,6 +281,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Pydantic AI Agents | `pydantic_ai_agents/` | required | -- | -- | -- | -- | -- |
 | Qianwen AI Platform | `qwen_ai_platform/` | -- | :white_check_mark: | :white_check_mark: | -- | -- | -- |
 | Qiniu | `qiniu-ai/` | -- | :white_check_mark: | -- | -- | -- | -- |
+| QuickSilver Pro | `quicksilverpro/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | RAGFlow | `ragflow/` | required | :white_check_mark: | -- | -- | -- | -- |
 | Recraft | `recraft/` | -- | -- | -- | :white_check_mark: | -- | -- |
 | Reducto | `reducto/` | required | -- | -- | -- | -- | -- |
@@ -394,7 +395,7 @@ Liter-llm supports **382 providers** out of the box. Route requests to any provi
 | Zhipu AI Coding Plan | `zhipuai-coding-plan/` | -- | :white_check_mark: | -- | -- | -- | -- |
 | Zro | `zro/` | -- | :white_check_mark: | -- | -- | -- | -- |
 
-*382 providers total.*
+*383 providers total.*
 
 ## Usage
 

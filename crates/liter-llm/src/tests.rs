@@ -1345,6 +1345,15 @@ mod provider_tests {
     }
 
     #[test]
+    fn detect_quicksilverpro() {
+        let p = detect_provider("quicksilverpro/glm-5.4").expect("provider should be detected");
+        assert_eq!(p.name(), "quicksilverpro");
+        assert_eq!(p.base_url(), "https://api.quicksilverpro.io/v1");
+        assert_eq!(p.env_var(), Some("QUICKSILVERPRO_API_KEY"));
+        assert_eq!(p.strip_model_prefix("quicksilverpro/glm-5.4"), "glm-5.4");
+    }
+
+    #[test]
     fn detect_litellm_sourced_providers() {
         let cases = [
             (
@@ -2223,14 +2232,14 @@ mod capability_tests {
         assert!(!providers.is_empty(), "registry should have at least one provider");
     }
 
-    /// The total number of providers in the embedded registry must equal 382.
+    /// The total number of providers in the embedded registry must equal 383.
     #[test]
-    fn schema_provider_count_is_382() {
+    fn schema_provider_count_is_383() {
         let providers = all_providers().expect("registry should load");
         assert_eq!(
             providers.len(),
-            382,
-            "expected 382 providers in providers.json, found {}",
+            383,
+            "expected 383 providers in providers.json, found {}",
             providers.len()
         );
     }
